@@ -1,18 +1,21 @@
 import { Button } from "@/components/ui/button";
+import PriceLimitHint from "@/components/support-items/price-limit-hint";
 import { Input } from "@/components/ui/input";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { getPriceLimit } from "@/lib/support-item-utils";
 import { trpc } from "@/lib/trpc";
-import { decimalToCurrencyString } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { SupportItem, SupportItemRates } from "@/generated/browser";
 import { Check, Pencil, Trash, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 interface CustomRatesCellProps {
+	code?: string | null;
 	value?: string;
 	setValue: (value: string) => void;
 }
 
-function CustomRatesCell({ value, setValue }: CustomRatesCellProps) {
+function CustomRatesCell({ code, value, setValue }: CustomRatesCellProps) {
 	return (
 		<TableCell className="p-2">
 			<span className="flex items-center gap-1">
@@ -23,13 +26,44 @@ function CustomRatesCell({ value, setValue }: CustomRatesCellProps) {
 					className="h-min w-14 p-1"
 				/>
 			</span>
+			<PriceLimitHint
+				code={code}
+				rate={value}
+				onUseCap={(priceLimit) => setValue(priceLimit.toFixed(2))}
+			/>
+		</TableCell>
+	);
+}
+
+interface RateCellProps {
+	code?: string | null;
+	rate: SupportItemRates["weekdayRate"];
+}
+
+function RateCell({ code, rate }: RateCellProps) {
+	const priceLimit = code && rate ? getPriceLimit(code) : undefined;
+	const isOver = priceLimit !== undefined && Number(rate) > priceLimit;
+
+	return (
+		<TableCell className={`p-2 ${isOver ? "text-destructive" : ""}`}>
+			{rate && formatCurrency(Number(rate))}
+			{isOver && <p className="text-xs">Over NDIS cap</p>}
 		</TableCell>
 	);
 }
 
 interface CustomRatesRowProps {
 	clientId: string;
-	rate: SupportItemRates & { supportItem: Pick<SupportItem, "description"> };
+	rate: SupportItemRates & {
+		supportItem: Pick<
+			SupportItem,
+			| "description"
+			| "weekdayCode"
+			| "weeknightCode"
+			| "saturdayCode"
+			| "sundayCode"
+		>;
+	};
 }
 
 export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
@@ -99,6 +133,13 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 	}
 
 	function onDelete() {
+		if (
+			!confirm(
+				`Delete ${rate.supportItem.description} custom rates? This Client will be charged the Support Item's standard rates.`
+			)
+		)
+			return;
+
 		deleteCustomRate({ id: rate.id }).then(() =>
 			trpcUtils.supportItem.getCustomRatesForClient.invalidate({
 				id: clientId
@@ -110,15 +151,32 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 		return (
 			<TableRow key={rate.id}>
 				<TableCell className="p-2">{rate.supportItem.description}</TableCell>
-				<CustomRatesCell value={weekdayRate} setValue={setWeekdayRate} />
-				<CustomRatesCell value={weeknightRate} setValue={setWeeknightRate} />
-				<CustomRatesCell value={saturdayRate} setValue={setSaturdayRate} />
-				<CustomRatesCell value={sundayRate} setValue={setSundayRate} />
+				<CustomRatesCell
+					code={rate.supportItem.weekdayCode}
+					value={weekdayRate}
+					setValue={setWeekdayRate}
+				/>
+				<CustomRatesCell
+					code={rate.supportItem.weeknightCode}
+					value={weeknightRate}
+					setValue={setWeeknightRate}
+				/>
+				<CustomRatesCell
+					code={rate.supportItem.saturdayCode}
+					value={saturdayRate}
+					setValue={setSaturdayRate}
+				/>
+				<CustomRatesCell
+					code={rate.supportItem.sundayCode}
+					value={sundayRate}
+					setValue={setSundayRate}
+				/>
 
 				<TableCell className="gap-2">
 					<Button
 						variant="ghost"
 						size="icon"
+						aria-label="Save"
 						onClick={onUpdate}
 						disabled={!isDirty}
 					>
@@ -127,6 +185,7 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 					<Button
 						variant="ghost"
 						size="icon"
+						aria-label="Cancel"
 						onClick={() => handleEditChange(false)}
 					>
 						<X className="h-4 w-4" />
@@ -139,22 +198,18 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 	return (
 		<TableRow key={rate.id}>
 			<TableCell className="p-2">{rate.supportItem.description}</TableCell>
-			<TableCell className="p-2">
-				{rate.weekdayRate && decimalToCurrencyString(rate.weekdayRate)}
-			</TableCell>
-			<TableCell className="p-2">
-				{rate.weeknightRate && decimalToCurrencyString(rate.weeknightRate)}
-			</TableCell>
-			<TableCell className="p-2">
-				{rate.saturdayRate && decimalToCurrencyString(rate.saturdayRate)}
-			</TableCell>
-			<TableCell className="p-2">
-				{rate.sundayRate && decimalToCurrencyString(rate.sundayRate)}
-			</TableCell>
+			<RateCell code={rate.supportItem.weekdayCode} rate={rate.weekdayRate} />
+			<RateCell
+				code={rate.supportItem.weeknightCode}
+				rate={rate.weeknightRate}
+			/>
+			<RateCell code={rate.supportItem.saturdayCode} rate={rate.saturdayRate} />
+			<RateCell code={rate.supportItem.sundayCode} rate={rate.sundayRate} />
 			<TableCell className="gap-2">
 				<Button
 					variant="ghost"
 					size="icon"
+					aria-label="Edit"
 					onClick={() => handleEditChange(true)}
 				>
 					<Pencil className="h-4 w-4" />
@@ -162,6 +217,7 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 				<Button
 					variant="ghost"
 					size="icon"
+					aria-label="Delete"
 					onClick={() => onDelete()}
 					className="text-red-500"
 				>

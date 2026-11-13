@@ -150,7 +150,11 @@ export const supportItemRouter = router({
 				include: {
 					supportItem: {
 						select: {
-							description: true
+							description: true,
+							weekdayCode: true,
+							weeknightCode: true,
+							saturdayCode: true,
+							sundayCode: true
 						}
 					}
 				}

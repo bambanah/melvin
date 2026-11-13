@@ -1,6 +1,7 @@
 import InfiniteList from "@/components/shared/infinite-list";
 import ListPage from "@/components/shared/list-page";
 import type { SupportItemListOutput } from "@/server/api/routers/support-item-router";
+import { getPriceLimit } from "@/lib/support-item-utils";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import { Users } from "lucide-react";
@@ -12,6 +13,14 @@ const extraRateCount = (supportItem: SupportItemListOutput) =>
 		supportItem.saturdayCode,
 		supportItem.sundayCode
 	].filter(Boolean).length;
+
+const isOverPriceLimit = (supportItem: SupportItemListOutput) =>
+	(["weekday", "weeknight", "saturday", "sunday"] as const).some((period) => {
+		const code = supportItem[`${period}Code`];
+		const rate = supportItem[`${period}Rate`];
+		const priceLimit = code && rate ? getPriceLimit(code) : undefined;
+		return priceLimit !== undefined && Number(rate) > priceLimit;
+	});
 
 function SupportItemList() {
 	const queryResult = trpc.supportItem.list.useInfiniteQuery(
@@ -58,6 +67,11 @@ function SupportItemList() {
 									{extraRates > 0 && (
 										<span className="text-foreground/50 text-xs">
 											+{extraRates} day {extraRates === 1 ? "rate" : "rates"}
+										</span>
+									)}
+									{isOverPriceLimit(supportItem) && (
+										<span className="text-destructive text-xs">
+											Over NDIS cap
 										</span>
 									)}
 								</div>

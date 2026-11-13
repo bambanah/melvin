@@ -1,4 +1,5 @@
 import SupportItemSelect from "@/components/forms/support-item-select";
+import PriceLimitHint from "@/components/support-items/price-limit-hint";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -128,12 +129,12 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 
 						{(
 							[
-								["Weekday Daytime", "weekdayRate"],
-								["Weekday Evening", "weeknightRate"],
-								["Saturday", "saturdayRate"],
-								["Sunday", "sundayRate"]
+								["Weekday Daytime", "weekdayRate", "weekdayCode"],
+								["Weekday Evening", "weeknightRate", "weeknightCode"],
+								["Saturday", "saturdayRate", "saturdayCode"],
+								["Sunday", "sundayRate", "sundayCode"]
 							] as const
-						).map(([label, accessor]) => (
+						).map(([label, accessor, codeAccessor]) => (
 							<FormField
 								key={accessor}
 								control={form.control}
@@ -158,6 +159,15 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 												{...field}
 											/>
 										</FormControl>
+										<PriceLimitHint
+											code={supportItem?.[codeAccessor]}
+											rate={field.value}
+											onUseCap={(priceLimit) =>
+												form.setValue(accessor, priceLimit.toFixed(2), {
+													shouldValidate: true
+												})
+											}
+										/>
 										<FormMessage />
 									</FormItem>
 								)}

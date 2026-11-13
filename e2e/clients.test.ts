@@ -19,9 +19,7 @@ test("Can create, edit, and delete clients", async ({ page }) => {
 	await page.getByRole("button", { name: "Create" }).click();
 
 	await waitForAlert(page, "Client Created");
-	await expect(page).toHaveURL("/dashboard/clients");
-
-	await page.getByRole("link").filter({ hasText: client.name }).click();
+	await expect(page).toHaveURL(/\/dashboard\/clients\/(?!create)[^/]+$/);
 
 	await page.getByRole("button", { name: "Client actions" }).click();
 

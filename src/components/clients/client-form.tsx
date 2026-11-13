@@ -50,8 +50,6 @@ const ClientForm = ({ existingClient }: Props) => {
 	const submitCallback = (successMessage: string) => {
 		trpcUtils.clients.list.invalidate();
 		toast.success(successMessage);
-
-		router.back();
 	};
 
 	const onSubmit = (data: ClientSchema) => {
@@ -61,13 +59,19 @@ const ClientForm = ({ existingClient }: Props) => {
 					id: existingClient.id,
 					client: data
 				})
-				.then(() => submitCallback("Client updated"));
+				.then(() => {
+					submitCallback("Client updated");
+					router.back();
+				});
 		} else {
 			createClientMutation
 				.mutateAsync({
 					client: data
 				})
-				.then(() => submitCallback("Client created"));
+				.then((client) => {
+					submitCallback("Client created");
+					router.replace(`/dashboard/clients/${client.id}`);
+				});
 		}
 	};
 

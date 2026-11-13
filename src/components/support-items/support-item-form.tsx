@@ -18,6 +18,7 @@ import {
 	SelectTrigger,
 	SelectValue
 } from "@/components/ui/select";
+import PriceLimitHint from "@/components/support-items/price-limit-hint";
 import { trpc } from "@/lib/trpc";
 import type {
 	SupportItemFormValues,
@@ -28,8 +29,36 @@ import { SupportItemByIdOutput } from "@/server/api/routers/support-item-router"
 import { zodResolver } from "@hookform/resolvers/zod";
 import { RateType } from "@/generated/browser";
 import { useRouter } from "next/router";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { toast } from "react-toastify";
+
+type Day = "weekday" | "weeknight" | "saturday" | "sunday";
+
+const DayPriceLimitHint = ({
+	form,
+	day
+}: {
+	form: UseFormReturn<SupportItemFormValues, unknown, SupportItemSchema>;
+	day: Day;
+}) => {
+	const [code, rate] = useWatch({
+		control: form.control,
+		name: [`${day}Code`, `${day}Rate`]
+	});
+
+	return (
+		<PriceLimitHint
+			code={code}
+			rate={rate}
+			onUseCap={(priceLimit) =>
+				form.setValue(`${day}Rate`, priceLimit, {
+					shouldDirty: true,
+					shouldValidate: true
+				})
+			}
+		/>
+	);
+};
 
 interface Props {
 	existingSupportItem?: SupportItemByIdOutput;
@@ -213,6 +242,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 															{...field}
 														/>
 													</FormControl>
+													<DayPriceLimitHint form={form} day={day} />
 													<FormMessage />
 												</FormItem>
 											)}
