@@ -110,17 +110,19 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 						trpcUtils.supportItem.byId.invalidate({
 							id: existingSupportItem.id
 						});
-						router.push("/dashboard/support-items");
+						router.replace(
+							`/dashboard/support-items/${existingSupportItem.id}`
+						);
 					}, toastSaveError)
 			: createSupportItemMutation
 					.mutateAsync({
 						supportItem: data
 					})
-					.then(() => {
+					.then((supportItem) => {
 						toast.success("Support Item created");
 
 						trpcUtils.supportItem.list.invalidate();
-						router.push("/dashboard/support-items");
+						router.replace(`/dashboard/support-items/${supportItem.id}`);
 					}, toastSaveError);
 
 	return (

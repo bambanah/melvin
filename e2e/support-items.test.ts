@@ -21,13 +21,10 @@ test("Can create, update, and delete support items", async ({ page }) => {
 	await page.getByRole("button", { name: "Create" }).click();
 
 	await waitForAlert(page, "Support Item Created");
-	await expect(page).toHaveURL("/dashboard/support-items");
-
-	await page
-		.getByRole("link")
-		.filter({ hasText: supportItem.description })
-		.first()
-		.click();
+	await expect(page).toHaveURL(/\/dashboard\/support-items\/(?!create)[^/]+$/);
+	await expect(
+		page.getByRole("heading", { name: supportItem.description })
+	).toBeVisible();
 
 	await page.getByRole("link", { name: "Edit" }).click();
 
@@ -35,13 +32,10 @@ test("Can create, update, and delete support items", async ({ page }) => {
 	await page.getByRole("button", { name: "Update" }).click();
 	await waitForAlert(page, "Support Item Updated");
 
-	await expect(page).toHaveURL("/dashboard/support-items");
-
-	await page
-		.getByRole("link")
-		.filter({ hasText: newSupportItem.description })
-		.first()
-		.click();
+	await expect(page).toHaveURL(/\/dashboard\/support-items\/[^/]+$/);
+	await expect(
+		page.getByRole("heading", { name: newSupportItem.description })
+	).toBeVisible();
 	await page.getByRole("button", { name: "Support item actions" }).click();
 	page.once("dialog", (dialog) => {
 		dialog.accept().catch(() => {});

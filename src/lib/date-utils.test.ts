@@ -2,6 +2,7 @@ import {
 	formatActivityDuration,
 	formatDuration,
 	getDuration,
+	isHoliday,
 	stripTimezone
 } from "@/lib/date-utils";
 
@@ -125,4 +126,39 @@ test("stripTimezone anchors on the local calendar day of a UTC-negative zone", (
 	const twice = stripTimezone(reinterpret(once, "America/New_York"));
 	expect(once.toISOString()).toBe("2024-01-15T00:00:00.000Z");
 	expect(twice.toISOString()).toBe("2024-01-14T00:00:00.000Z");
+});
+
+test("Should mark a fixed-date holiday in any year", () => {
+	expect(isHoliday(new Date(2020, 11, 25))).toBe(true);
+	expect(isHoliday(new Date(2031, 0, 26))).toBe(true);
+	expect(isHoliday(new Date(2020, 11, 23))).toBe(false);
+});
+
+test("Should not mark Christmas Eve as a holiday", () => {
+	expect(isHoliday(new Date(2026, 11, 24))).toBe(false);
+});
+
+test("Should mark Good Friday and Easter Monday but not the days between", () => {
+	expect(isHoliday(new Date(2026, 3, 3))).toBe(true);
+	expect(isHoliday(new Date(2026, 3, 4))).toBe(false);
+	expect(isHoliday(new Date(2026, 3, 6))).toBe(true);
+	expect(isHoliday(new Date(2027, 2, 26))).toBe(true);
+	expect(isHoliday(new Date(2027, 2, 29))).toBe(true);
+	expect(isHoliday(new Date(2025, 3, 18))).toBe(true);
+	expect(isHoliday(new Date(2025, 3, 21))).toBe(true);
+});
+
+test("Should mark the substitute Monday or Tuesday when a holiday falls on a weekend", () => {
+	// Australia Day 2025 and New Year's Day 2028 fall on a weekend
+	expect(isHoliday(new Date(2025, 0, 27))).toBe(true);
+	expect(isHoliday(new Date(2028, 0, 3))).toBe(true);
+	// Christmas 2027 is a Saturday and Boxing Day a Sunday
+	expect(isHoliday(new Date(2027, 11, 27))).toBe(true);
+	expect(isHoliday(new Date(2027, 11, 28))).toBe(true);
+	// Christmas 2022 is a Sunday, so Boxing Day stays on Monday and Christmas moves to Tuesday
+	expect(isHoliday(new Date(2022, 11, 27))).toBe(true);
+	expect(isHoliday(new Date(2022, 11, 28))).toBe(false);
+	// No substitute when the holiday is already a weekday
+	expect(isHoliday(new Date(2026, 0, 27))).toBe(false);
+	expect(isHoliday(new Date(2025, 11, 29))).toBe(false);
 });

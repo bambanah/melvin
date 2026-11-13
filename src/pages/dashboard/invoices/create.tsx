@@ -3,21 +3,25 @@ import CreateInvoiceForm from "@/components/invoices/invoice-form";
 import Layout from "@/components/shared/layout";
 import { InvoiceSchema } from "@/schema/invoice-schema";
 import { ActivityPendingOutput } from "@/server/api/routers/activity-router";
+import { isAfterToday } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
-/** Clients with Pending Activities, alphabetical by name. */
+/** Clients with Pending Activities up to today, alphabetical by name. */
 const pendingClientIds = (pending: ActivityPendingOutput) =>
 	Object.entries(pending)
+		.filter(([, activities]) => activities.some((a) => !isAfterToday(a.date)))
 		.sort(([a], [b]) => a.localeCompare(b))
 		.map(([, [activity]]) => activity.client?.id);
 
 const CreateInvoice = () => {
 	const router = useRouter();
 	const [nextClientId, setNextClientId] = useState<string>();
+	const queryClientId =
+		typeof router.query.client === "string" ? router.query.client : undefined;
 
 	const trpcUtils = trpc.useUtils();
 	const createInvoiceMutation = trpc.invoice.create.useMutation();
@@ -64,14 +68,16 @@ const CreateInvoice = () => {
 					onDone={() => router.push("/dashboard/invoices")}
 				/>
 			)}
-			{/* Mounts once Pending is known, so it opens on the first such Client. */}
-			{pending && (
+			{/* Mounts once Pending and ?client= are known, so it opens on the right Client. */}
+			{pending && router.isReady && (
 				<CreateInvoiceForm
 					key={nextClientId}
-					defaultClientId={nextClientId ?? pendingClientIds(pending)[0]}
+					defaultClientId={
+						nextClientId ?? queryClientId ?? pendingClientIds(pending)[0]
+					}
 					onSubmit={onSubmit}
 					onSubmitAndNext={
-						Object.keys(pending).length > 1 ? onSubmitAndNext : undefined
+						pendingClientIds(pending).length > 1 ? onSubmitAndNext : undefined
 					}
 				/>
 			)}

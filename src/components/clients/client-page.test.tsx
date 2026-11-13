@@ -59,4 +59,20 @@ describe("ClientPage", () => {
 
 		expect(confirm).toHaveBeenCalledWith("Delete Ann? This can't be undone.");
 	});
+
+	it("links Log activity to the form prefilled with this Client", async () => {
+		const user = userEvent.setup();
+		render(<ClientPage clientId="c1" />);
+
+		await user.click(screen.getByRole("button", { name: "Client actions" }));
+		const href = screen
+			.getByText("Log activity")
+			.closest("a")!
+			.getAttribute("href")!;
+
+		const params = new URL(href, "http://x").searchParams;
+		expect(href.startsWith("/dashboard/activities/create?")).toBe(true);
+		expect(params.get("client")).toBe("c1");
+		expect(params.get("redirectUrl")).toBe("/dashboard/clients/c1");
+	});
 });

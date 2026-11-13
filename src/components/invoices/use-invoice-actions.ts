@@ -29,31 +29,42 @@ export function useInvalidateInvoice(invoiceId: string) {
 /**
  * Downloads (or shares) the invoice's PDF as `<fileName>.pdf` - the frozen
  * version when a `versionNumber` is given, otherwise whatever the server
- * resolves for the invoice.
+ * resolves for the invoice. Toasts on failure rather than rejecting.
  */
 export function useDownloadInvoicePdf(invoiceId: string) {
 	const trpcUtils = trpc.useUtils();
 
 	return async (fileName: string, versionNumber?: number) => {
-		const dataUrl = await trpcUtils.pdf.forInvoice.fetch({
-			invoiceId,
-			returnBase64: true,
-			versionNumber
-		});
+		try {
+			const dataUrl = await trpcUtils.pdf.forInvoice.fetch({
+				invoiceId,
+				returnBase64: true,
+				versionNumber
+			});
 
-		await downloadOrSharePdf(dataUrl, `${fileName}.pdf`);
+			await downloadOrSharePdf(dataUrl, `${fileName}.pdf`);
+		} catch (error) {
+			toastInvoiceError("Failed to download invoice")(error);
+		}
 	};
 }
 
 /**
  * Sends draft invoices, then downloads each one's newly frozen version's PDF.
+ * Toasts on failure rather than rejecting.
  */
 export function useSendAndDownloadInvoices() {
 	const sendMutation = trpc.invoice.send.useMutation();
 	const trpcUtils = trpc.useUtils();
 
 	return async (ids: string[]) => {
-		const { invoices } = await sendMutation.mutateAsync({ ids });
+		let invoices;
+		try {
+			({ invoices } = await sendMutation.mutateAsync({ ids }));
+		} catch (error) {
+			toastInvoiceError("Failed to send invoices")(error);
+			return;
+		}
 
 		// Let the refetch land before the (slow) PDF fetch starts - issued in
 		// the same tick they'd share an HTTP batch, and the page would sit on
@@ -64,14 +75,18 @@ export function useSendAndDownloadInvoices() {
 		]);
 
 		for (const invoice of invoices) {
-			const dataUrl = await trpcUtils.pdf.forInvoice.fetch({
-				invoiceId: invoice.id,
-				returnBase64: true
-			});
-			await downloadOrSharePdf(
-				dataUrl,
-				`${currentDisplayInvoiceNo(invoice)}.pdf`
-			);
+			const fileName = currentDisplayInvoiceNo(invoice);
+			try {
+				const dataUrl = await trpcUtils.pdf.forInvoice.fetch({
+					invoiceId: invoice.id,
+					returnBase64: true
+				});
+				await downloadOrSharePdf(dataUrl, `${fileName}.pdf`);
+			} catch {
+				toast.error(
+					`${fileName} was sent, but its PDF failed to download - download it from the invoice page`
+				);
+			}
 		}
 	};
 }

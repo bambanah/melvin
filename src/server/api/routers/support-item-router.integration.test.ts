@@ -237,12 +237,32 @@ test("a client's custom rate drives the invoice total over the support item defa
 // returns today (cursor contract + Decimal serialization) so the better-auth
 // migration (#418), which reworks context/session, can't silently drift it.
 
+test("supportItem.list orders support items by description", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	for (const description of ["Transport", "Community Access", "Self Care"])
+		await prisma.supportItem.create({
+			data: {
+				description,
+				weekdayCode: "01_001_0125_6_1",
+				weekdayRate: 100,
+				ownerId: user.id
+			}
+		});
+
+	const { supportItems } = await caller.supportItem.list({});
+	expect(supportItems.map((s) => s.description)).toEqual([
+		"Community Access",
+		"Self Care",
+		"Transport"
+	]);
+});
+
 test("supportItem.list cursor advances across pages without overlap or gaps", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	// Distinct createdAt values give the createdAt-desc list a stable order
-	// (item-3, item-2, item-1) so the cursor round-trip is deterministic.
 	const idByOrder: string[] = [];
 	for (let i = 1; i <= 3; i++) {
 		const created = await prisma.supportItem.create({
@@ -250,14 +270,12 @@ test("supportItem.list cursor advances across pages without overlap or gaps", as
 				description: `Item ${i}`,
 				weekdayCode: `01_001_0125_6_${i}`,
 				weekdayRate: 100,
-				ownerId: user.id,
-				createdAt: new Date(`2024-01-0${i}T00:00:00.000Z`)
+				ownerId: user.id
 			}
 		});
 		idByOrder.push(created.id);
 	}
-	// createdAt desc => newest (item-3) first.
-	const expectedOrder = [...idByOrder].reverse();
+	const expectedOrder = idByOrder;
 
 	const page1 = await caller.supportItem.list({ limit: 2 });
 	expect(page1.supportItems).toHaveLength(2);

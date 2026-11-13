@@ -19,6 +19,7 @@ import { InvoiceStatus } from "@/generated/browser";
 import {
 	Car,
 	Clock,
+	Copy,
 	EllipsisVertical,
 	FileText,
 	Pencil,
@@ -103,6 +104,11 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 			? activity.invoice
 			: undefined;
 
+	const duplicateHref = `/dashboard/activities/create?${new URLSearchParams({
+		from: activity.id,
+		redirectUrl: "/dashboard/activities"
+	})}`;
+
 	const hasTimes = Boolean(activity.startTime && activity.endTime);
 	const durationMinutes = hasTimes
 		? differenceInMinutes(
@@ -126,15 +132,15 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 				title={activity.supportItem.description}
 				subline={supportItemCode}
 				actions={
-					lockedInvoice ? (
-						<Button asChild variant="outline" size="sm">
-							<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
-								<FileText />
-								Amend {lockedInvoice.invoiceNo} to edit
-							</Link>
-						</Button>
-					) : (
-						<>
+					<>
+						{lockedInvoice ? (
+							<Button asChild variant="outline" size="sm">
+								<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
+									<FileText />
+									Amend {lockedInvoice.displayInvoiceNo} to edit
+								</Link>
+							</Button>
+						) : (
 							<Button
 								asChild
 								variant="outline"
@@ -146,25 +152,36 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 									Edit
 								</Link>
 							</Button>
+						)}
 
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button
-										variant="ghost"
-										size="icon"
-										aria-label="Activity actions"
-									>
-										<EllipsisVertical />
-									</Button>
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end">
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									variant="ghost"
+									size="icon"
+									aria-label="Activity actions"
+								>
+									<EllipsisVertical />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end">
+								{!lockedInvoice && (
 									<Link href={`/dashboard/activities/${activity.id}/edit`}>
 										<DropdownMenuItem className="cursor-pointer sm:hidden">
 											<Pencil className="mr-2 h-4 w-4" />
 											<span>Edit</span>
 										</DropdownMenuItem>
 									</Link>
+								)}
 
+								<Link href={duplicateHref}>
+									<DropdownMenuItem className="cursor-pointer">
+										<Copy className="mr-2 h-4 w-4" />
+										<span>Duplicate</span>
+									</DropdownMenuItem>
+								</Link>
+
+								{!lockedInvoice && (
 									<DropdownMenuItem
 										onClick={() => deleteActivity()}
 										className="text-destructive focus:text-destructive cursor-pointer"
@@ -172,10 +189,10 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 										<Trash className="mr-2 h-4 w-4" />
 										<span>Delete</span>
 									</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
-						</>
-					)
+								)}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</>
 				}
 			>
 				<FactGrid>
@@ -210,7 +227,7 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 								className="flex items-center gap-2"
 							>
 								<span className="decoration-foreground/30 hover:decoration-foreground underline underline-offset-4 transition-colors">
-									{activity.invoice.invoiceNo}
+									{activity.invoice.displayInvoiceNo}
 								</span>
 								<InvoiceStatusBadge invoiceStatus={activity.invoice.status} />
 							</Link>

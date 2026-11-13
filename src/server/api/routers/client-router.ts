@@ -43,24 +43,12 @@ export const clientRouter = router({
 						take,
 						select: {
 							...defaultClientSelect,
-							invoices: {
-								take: 1,
-								select: {
-									id: true,
-									invoiceNo: true,
-									billTo: true,
-									date: true
-								},
-								orderBy: {
-									createdAt: "desc"
-								}
-							}
+							invoices: false,
+							_count: { select: { invoices: true } }
 						},
 						where: includeInactive ? undefined : { active: true },
 						cursor,
-						orderBy: {
-							createdAt: "desc"
-						}
+						orderBy: [{ name: "asc" }, { id: "asc" }]
 					})
 			});
 

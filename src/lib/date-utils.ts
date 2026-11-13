@@ -2,15 +2,16 @@ import { round } from "./generic-utils";
 
 import { TZDate, tz } from "@date-fns/tz";
 import {
+	addDays,
 	differenceInMinutes,
 	format,
 	getHours,
 	getMinutes,
+	isSameDay,
+	isWeekend,
 	parse,
-	setDate,
 	setHours,
-	setMinutes,
-	setMonth
+	setMinutes
 } from "date-fns";
 
 /**
@@ -77,22 +78,60 @@ export const formatDuration = (duration: number) => {
 	return durationString;
 };
 
-// TODO: Implement dynamic holidays
-// (e.g. Easter occurs on the Sunday after the first full moon following the vernal equinox)
-const holiday = (day: number, month: number) =>
-	format(setMonth(setDate(new Date(), day), month), "dd/MM/yyyy");
+const HOLIDAYS = new Set(["01/01", "26/01", "25/04", "25/12", "26/12"]);
 
-const HOLIDAYS = new Set([
-	holiday(1, 0),
-	holiday(26, 0),
-	holiday(25, 3),
-	holiday(24, 11),
-	holiday(25, 11),
-	holiday(26, 11)
-]);
+/** Easter Sunday, by the anonymous Gregorian algorithm. */
+const easterSunday = (year: number) => {
+	const a = year % 19;
+	const b = Math.floor(year / 100);
+	const c = year % 100;
+	const d = Math.floor(b / 4);
+	const e = b % 4;
+	const f = Math.floor((b + 8) / 25);
+	const g = Math.floor((b - f + 1) / 3);
+	const h = (19 * a + b - d - g + 15) % 30;
+	const i = Math.floor(c / 4);
+	const k = c % 4;
+	const l = (32 + 2 * e + 2 * i - h - k) % 7;
+	const m = Math.floor((a + 11 * h + 22 * l) / 451);
+	const month = Math.floor((h + l - 7 * m + 114) / 31);
+	const day = ((h + l - 7 * m + 114) % 31) + 1;
+	return new Date(year, month - 1, day);
+};
 
+/** Holidays observed on the next free weekday when they fall on a weekend. */
+const SUBSTITUTED = ["01/01", "26/01", "25/12", "26/12"];
+
+const substituteHolidays = (year: number) => {
+	const taken: Date[] = [];
+	for (const key of SUBSTITUTED) {
+		let date = parse(`${key}/${year}`, "dd/MM/yyyy", new Date());
+		if (!isWeekend(date)) continue;
+		do date = addDays(date, 1);
+		while (
+			isWeekend(date) ||
+			HOLIDAYS.has(format(date, "dd/MM")) ||
+			taken.some((t) => isSameDay(t, date))
+		);
+		taken.push(date);
+	}
+	return taken;
+};
+
+/**
+ * National public holidays: fixed dates, their weekend substitutes, and Good
+ * Friday and Easter Monday.
+ */
 export function isHoliday(date: Date | string) {
-	return HOLIDAYS.has(format(new Date(date), "dd/MM/yyyy"));
+	const day = new Date(date);
+	if (HOLIDAYS.has(format(day, "dd/MM"))) return true;
+	const year = day.getFullYear();
+	const easter = easterSunday(year);
+	return [
+		addDays(easter, -2),
+		addDays(easter, 1),
+		...substituteHolidays(year)
+	].some((holiday) => isSameDay(day, holiday));
 }
 
 /**
@@ -105,6 +144,10 @@ export const stripTimezone = (date: Date) => {
 		Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0)
 	);
 };
+
+/** Whether a stored date falls after today, i.e. the work isn't delivered yet. */
+export const isAfterToday = (date: Date | string) =>
+	new Date(date) > stripTimezone(new Date());
 
 /** A stored time span, e.g. "2:35pm - 4:35pm". */
 export const formatTimeSpan = (startTime: Date, endTime: Date) =>

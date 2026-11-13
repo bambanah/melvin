@@ -14,13 +14,16 @@ const extraRateCount = (supportItem: SupportItemListOutput) =>
 		supportItem.sundayCode
 	].filter(Boolean).length;
 
-const isOverPriceLimit = (supportItem: SupportItemListOutput) =>
-	(["weekday", "weeknight", "saturday", "sunday"] as const).some((period) => {
-		const code = supportItem[`${period}Code`];
-		const rate = supportItem[`${period}Rate`];
-		const priceLimit = code && rate ? getPriceLimit(code) : undefined;
-		return priceLimit !== undefined && Number(rate) > priceLimit;
-	});
+/** Each capped Day Rate's difference from its NDIS cap. */
+const capDifferences = (supportItem: SupportItemListOutput) =>
+	(["weekday", "weeknight", "saturday", "sunday"] as const).flatMap(
+		(period) => {
+			const code = supportItem[`${period}Code`];
+			const rate = supportItem[`${period}Rate`];
+			const priceLimit = code && rate ? getPriceLimit(code) : undefined;
+			return priceLimit === undefined ? [] : [Number(rate) - priceLimit];
+		}
+	);
 
 function SupportItemList() {
 	const queryResult = trpc.supportItem.list.useInfiniteQuery(
@@ -41,6 +44,7 @@ function SupportItemList() {
 				{(supportItems) =>
 					supportItems.map((supportItem) => {
 						const extraRates = extraRateCount(supportItem);
+						const differences = capDifferences(supportItem);
 
 						return (
 							<ListPage.Item
@@ -69,10 +73,16 @@ function SupportItemList() {
 											+{extraRates} day {extraRates === 1 ? "rate" : "rates"}
 										</span>
 									)}
-									{isOverPriceLimit(supportItem) && (
+									{differences.some((d) => d > 0) ? (
 										<span className="text-destructive text-xs">
 											Over NDIS cap
 										</span>
+									) : (
+										differences.some((d) => d < 0) && (
+											<span className="text-foreground/50 text-xs">
+												Below NDIS cap
+											</span>
+										)
 									)}
 								</div>
 							</ListPage.Item>

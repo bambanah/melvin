@@ -20,7 +20,8 @@ import Loading from "@/components/ui/loading";
 import { InvoiceStatus } from "@/generated/browser";
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
 import { utcDate } from "@/lib/date-utils";
-import { currentDisplayInvoiceNo } from "@/lib/invoice-utils";
+import { currentDisplayInvoiceNo, invoiceEmailHref } from "@/lib/invoice-utils";
+import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
@@ -28,6 +29,7 @@ import {
 	DollarSign,
 	Dumbbell,
 	EllipsisVertical,
+	Mail,
 	Pencil,
 	Plane,
 	Trash2,
@@ -62,7 +64,7 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 
 	const markAsPaid = () => {
 		markPaidMutation
-			.mutateAsync({ ids: [invoiceId] })
+			.mutateAsync({ ids: [invoiceId], paidAt: todayDate() })
 			.then(invalidateInvoice, toastInvoiceError("Failed to mark as paid"));
 	};
 
@@ -114,6 +116,8 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 				forDisplay: true
 			})
 		: (invoice.versions?.[0]?.total ?? 0);
+
+	const emailHref = invoiceEmailHref(invoice, total);
 
 	return (
 		<DetailPage>
@@ -168,6 +172,14 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 											<span>Edit</span>
 										</DropdownMenuItem>
 									</Link>
+								)}
+								{emailHref && (
+									<a href={emailHref}>
+										<DropdownMenuItem className="cursor-pointer">
+											<Mail className="mr-2 h-4 w-4" />
+											<span>Email invoice</span>
+										</DropdownMenuItem>
+									</a>
 								)}
 								{isSent && (
 									<DropdownMenuItem

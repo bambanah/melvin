@@ -13,25 +13,37 @@ interface ClientSelectProps extends Omit<
 function ClientSelect({
 	excludeClientId,
 	excludeClientIds,
+	value,
 	...props
 }: ClientSelectProps) {
-	const { data: { clients } = {} } = trpc.clients.list.useQuery({});
+	// Inactive Clients load too, so editing their past work still shows who it was for
+	const { data: { clients } = {} } = trpc.clients.list.useQuery({
+		includeInactive: true
+	});
 
 	const options = useMemo(() => {
 		const excluded = new Set([excludeClientId, ...(excludeClientIds ?? [])]);
 
 		return (
 			clients
-				?.filter((client) => !excluded.has(client.id))
+				?.filter(
+					(client) =>
+						(client.active || client.id === value) && !excluded.has(client.id)
+				)
 				.map((client) => ({
 					label: client.name,
 					value: client.id
 				})) ?? []
 		);
-	}, [clients, excludeClientId, excludeClientIds]);
+	}, [clients, excludeClientId, excludeClientIds, value]);
 
 	return (
-		<FormSelect options={options} placeholder="Select a client..." {...props} />
+		<FormSelect
+			options={options}
+			placeholder="Select a client..."
+			value={value}
+			{...props}
+		/>
 	);
 }
 

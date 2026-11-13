@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,7 +69,10 @@ describe("LogPaymentDialog", () => {
 			).toBe(true)
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Mark as Paid" }));
-		expect(markPaid).toHaveBeenCalledWith({ ids: ["i1", "i2", "i3"] });
+		expect(markPaid).toHaveBeenCalledWith({
+			ids: ["i1", "i2", "i3"],
+			paidAt: expect.any(Date)
+		});
 	});
 
 	it("leaves the choice to the user when the match is ambiguous", async () => {
@@ -80,5 +83,19 @@ describe("LogPaymentDialog", () => {
 			screen.getAllByRole("checkbox").some((box) => box.ariaChecked === "true")
 		).toBe(false);
 		expect(screen.getByRole("button", { name: "Mark as Paid" })).toBeDisabled();
+	});
+
+	it("records the payment on the chosen day", async () => {
+		matches.invoiceIds = [["i1"]];
+		await enterPayment();
+
+		fireEvent.change(screen.getByLabelText("Paid on"), {
+			target: { value: "2026-07-24" }
+		});
+		await userEvent.click(screen.getByRole("button", { name: "Mark as Paid" }));
+		expect(markPaid).toHaveBeenCalledWith({
+			ids: ["i1"],
+			paidAt: new Date("2026-07-24T00:00:00Z")
+		});
 	});
 });

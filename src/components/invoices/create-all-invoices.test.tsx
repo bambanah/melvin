@@ -31,8 +31,9 @@ vi.mock("@/lib/trpc", () => ({
 import { ActivityPendingOutput } from "@/server/api/routers/activity-router";
 import { CreateAllInvoices } from "./create-all-invoices";
 
-const activity = (id: string, clientId: string) => ({
+const activity = (id: string, clientId: string, date = "2026-01-05") => ({
 	id,
+	date: new Date(date),
 	client: { id: clientId, name: "Sam" }
 });
 
@@ -101,5 +102,28 @@ describe("CreateAllInvoices", () => {
 		await waitFor(() => expect(toast.error).toHaveBeenCalled());
 		expect(mutateAsync).not.toHaveBeenCalled();
 		expect(onDone).not.toHaveBeenCalled();
+	});
+
+	it("leaves out Activities dated after today", async () => {
+		invoiceNos.set("c1", "A-2").set("c2", "B-7").set("c3", "C-1");
+		const onDone = vi.fn();
+		const withFuture = {
+			Sam: [
+				activity("a1", "c1"),
+				activity("a2", "c1", "2999-01-01"),
+				activity("a3", "c2"),
+				activity("a4", "c3", "2999-01-01")
+			]
+		} as unknown as ActivityPendingOutput;
+		render(<CreateAllInvoices pending={withFuture} onDone={onDone} />);
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Create all 2 invoices" })
+		);
+
+		await waitFor(() => expect(onDone).toHaveBeenCalled());
+		expect(
+			mutateAsync.mock.calls.map(([{ invoice }]) => invoice.activityIds)
+		).toEqual([["a1"], ["a3"]]);
 	});
 });

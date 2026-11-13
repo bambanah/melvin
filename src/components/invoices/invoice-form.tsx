@@ -17,7 +17,7 @@ import {
 	PopoverContent,
 	PopoverTrigger
 } from "@/components/ui/popover";
-import { stripTimezone, utcDate } from "@/lib/date-utils";
+import { isAfterToday, stripTimezone, utcDate } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
@@ -93,16 +93,23 @@ const InvoiceForm = ({
 	useEffect(() => {
 		if (nextInvoiceNo && !existingInvoice)
 			form.setValue("invoiceNo", nextInvoiceNo, { shouldValidate: true });
+	}, [existingInvoice, form, nextInvoiceNo]);
 
-		form.setValue("billTo", billTo ?? "", { shouldValidate: true });
-	}, [billTo, existingInvoice, form, nextInvoiceNo]);
+	// An existing invoice keeps its own Bill To unless its Client is changed.
+	const billToFromClient = clientId !== existingInvoice?.clientId;
+	useEffect(() => {
+		if (billToFromClient)
+			form.setValue("billTo", billTo ?? "", { shouldValidate: true });
+	}, [billTo, billToFromClient, form]);
+
+	const showLatestInvoiceNo = !existingInvoice && !!latestInvoiceNo;
 
 	const { data: { activities } = {} } = trpc.activity.list.useQuery({
 		clientId,
 		assigned: false
 	});
 
-	// A new Invoice picks up all of its Client's Pending Activities by default.
+	// A new Invoice picks up its Client's delivered Pending Activities by default.
 	const preselectedClientId = useRef<string>(undefined);
 	useEffect(() => {
 		if (existingInvoice || !clientId || !activities) return;
@@ -110,7 +117,7 @@ const InvoiceForm = ({
 		preselectedClientId.current = clientId;
 		form.setValue(
 			"activityIds",
-			activities.map((a) => a.id),
+			activities.filter((a) => !isAfterToday(a.date)).map((a) => a.id),
 			{ shouldValidate: true }
 		);
 	}, [activities, clientId, existingInvoice, form]);
@@ -201,10 +208,14 @@ const InvoiceForm = ({
 									<FormDescription
 										className={cn([
 											"overflow-y-hidden transition-[max-height] duration-500 ease-in-out",
-											billTo ? "max-h-5" : "max-h-0"
+											billToFromClient && billTo ? "max-h-5" : "max-h-0"
 										])}
 									>
-										{billTo ? "Loaded from client information" : <br />}
+										{billToFromClient && billTo ? (
+											"Loaded from client information"
+										) : (
+											<br />
+										)}
 									</FormDescription>
 									<FormMessage />
 								</FormItem>
@@ -222,10 +233,14 @@ const InvoiceForm = ({
 									<FormDescription
 										className={cn([
 											"overflow-y-hidden transition-[max-height] duration-500 ease-in-out",
-											billTo ? "max-h-5" : "max-h-0"
+											showLatestInvoiceNo ? "max-h-5" : "max-h-0"
 										])}
 									>
-										Previous invoice was {latestInvoiceNo}
+										{showLatestInvoiceNo ? (
+											`Previous invoice was ${latestInvoiceNo}`
+										) : (
+											<br />
+										)}
 									</FormDescription>
 									<FormMessage />
 								</FormItem>

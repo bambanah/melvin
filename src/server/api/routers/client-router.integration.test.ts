@@ -30,6 +30,35 @@ test("clients.list defaults to active-only, with an opt-in to include inactive",
 	);
 });
 
+test("clients.list orders clients by name", async () => {
+	const caller = callerFor(await createTestUser());
+
+	for (const name of ["Sam", "Ann", "Kim"])
+		await caller.clients.create({ client: { name } });
+
+	const { clients } = await caller.clients.list({});
+	expect(clients.map((c) => c.name)).toEqual(["Ann", "Kim", "Sam"]);
+});
+
+test("clients.list counts every invoice a client has", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const client = await caller.clients.create({ client: { name: "Ann" } });
+	for (const invoiceNo of ["INV-1", "INV-2", "INV-3"])
+		await caller.invoice.create({
+			invoice: {
+				clientId: client.id,
+				invoiceNo,
+				activityIds: [],
+				activitiesToCreate: []
+			}
+		});
+
+	const { clients } = await caller.clients.list({});
+	expect(clients[0]?._count.invoices).toBe(3);
+});
+
 test("clients.update can reactivate a deactivated client", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);

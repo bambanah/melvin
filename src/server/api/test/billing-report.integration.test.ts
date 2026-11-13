@@ -89,6 +89,7 @@ test("excludes another provider's sent invoices", async () => {
 	await setupSentInvoice("Theirs");
 
 	const report = await mine.caller.report.billing({
+		today: new Date(),
 		financialYear: FINANCIAL_YEAR
 	});
 
@@ -122,6 +123,7 @@ test("excludes draft invoices", async () => {
 	await createInvoice(caller, client.id, "INV-DRAFT", [draftActivity.id]);
 
 	const report = await caller.report.billing({
+		today: new Date(),
 		financialYear: FINANCIAL_YEAR
 	});
 
@@ -155,9 +157,46 @@ test("counts an amended invoice once, at its latest version's total", async () =
 	await caller.invoice.send({ ids: [invoice.id] });
 
 	const report = await caller.report.billing({
+		today: new Date(),
 		financialYear: FINANCIAL_YEAR
 	});
 
 	expect(report.totalBilled).toBe(100);
 	expect(report.invoiceCount).toBe(1);
+});
+
+test("lists each invoice with its paid date", async () => {
+	const mine = await setupSentInvoice("Mine");
+	await mine.caller.invoice.markPaid({
+		ids: [mine.invoice.id],
+		paidAt: new Date()
+	});
+
+	const report = await mine.caller.report.billing({
+		today: new Date(),
+		financialYear: FINANCIAL_YEAR
+	});
+
+	expect(report.invoices).toEqual([
+		{
+			invoiceNo: "INV-Mine",
+			date: "2024-08-01",
+			clientName: "Mine's client",
+			total: 100,
+			paidDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+		}
+	]);
+});
+
+test("defaults to the financial year of the provider's today", async () => {
+	const { caller } = await setupProvider("Solo");
+
+	const report = await caller.report.billing({
+		today: new Date("2025-07-01")
+	});
+
+	expect(report.selectedFinancialYear).toBe(2025);
+	expect(report.years.find((year) => year.financialYear === 2025)).toEqual(
+		expect.objectContaining({ partial: true })
+	);
 });

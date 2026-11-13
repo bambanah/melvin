@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { stripTimezone } from "@/lib/date-utils";
+import { isAfterToday, stripTimezone } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { ActivityPendingOutput } from "@/server/api/routers/activity-router";
 import { Loader2 } from "lucide-react";
@@ -11,10 +11,13 @@ type Props = {
 	onDone?: () => void;
 };
 
-// `pending` is keyed by Client name, which two Clients can share.
+// `pending` is keyed by Client name, which two Clients can share. Work dated
+// after today isn't delivered yet, so it isn't billed.
 const pendingByClient = (pending: ActivityPendingOutput) => {
 	const byClient = Map.groupBy(
-		Object.values(pending).flat(),
+		Object.values(pending)
+			.flat()
+			.filter((activity) => !isAfterToday(activity.date)),
 		(activity) => activity.client?.id
 	);
 	byClient.delete(undefined);
@@ -22,8 +25,8 @@ const pendingByClient = (pending: ActivityPendingOutput) => {
 };
 
 /**
- * Creates one draft Invoice per Client with Pending Activities, each with its
- * Client's next invoice number, Bill To and every Pending Activity, skipping
+ * Creates one draft Invoice per Client with Pending Activities up to today, each
+ * with its Client's next invoice number, Bill To and those Activities, skipping
  * Clients with no next number. Shows only when there are 2 or more such
  * Clients.
  */

@@ -249,6 +249,39 @@ test("datesWithActivity names the candidate dates that already hold an Activity 
 	expect(dates).toEqual(["2024-03-04"]);
 });
 
+test("clashes names the dates where the Regular Time overlaps another Client's Activity", async () => {
+	const { caller, client, supportItem } = await setUp();
+	const otherClient = await caller.clients.create({ client: { name: "Sam" } });
+	await setRegularTime(caller, client.id, supportItem.id, false);
+
+	// The Regular Time is 14:35 - 16:35.
+	const addOn = (
+		clientId: string,
+		date: string,
+		startTime: string,
+		endTime: string
+	) =>
+		caller.activity.add({
+			activity: {
+				clientId,
+				supportItemId: supportItem.id,
+				date: new Date(date),
+				startTime,
+				endTime
+			}
+		});
+	await addOn(otherClient.id, "2024-03-04", "14:00", "15:00");
+	await addOn(otherClient.id, "2024-03-05", "13:35", "14:35");
+	await addOn(client.id, "2024-03-06", "14:00", "15:00");
+
+	const clashes = await caller.regularTime.clashes({
+		clientId: client.id,
+		dates: ["2024-03-04", "2024-03-05", "2024-03-06"].map((d) => new Date(d))
+	});
+
+	expect(clashes).toEqual({ "2024-03-04": "Overlaps Sam 2:00pm - 3:00pm" });
+});
+
 test("list offers only active Clients that have a Regular Time", async () => {
 	const { caller, client, supportItem } = await setUp();
 	const inactive = await caller.clients.create({ client: { name: "Former" } });

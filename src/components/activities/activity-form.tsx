@@ -20,12 +20,13 @@ import {
 	PopoverTrigger
 } from "@/components/ui/popover";
 import { InvoiceStatus } from "@/generated/browser";
-import { stripTimezone } from "@/lib/date-utils";
+import { stripTimezone, toHHmm } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { ActivitySchema, activitySchema } from "@/schema/activity-schema";
 import {
 	ABT_DISTANCE_FIELD,
+	type ExistingActivityValues,
 	activityFormDefaults,
 	mergeTransportItems,
 	otherTransportItems,
@@ -47,7 +48,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
@@ -58,9 +59,11 @@ interface Props {
 		tripId?: string | null;
 		trip?: { id: string } | null;
 	};
+	/** A new Activity's starting values, copied from another Activity */
+	template?: ExistingActivityValues;
 }
 
-const ActivityForm = ({ existingActivity }: Props) => {
+const ActivityForm = ({ existingActivity, template }: Props) => {
 	const router = useRouter();
 
 	const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
@@ -73,6 +76,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 	const modifyActivityMutation = trpc.activity.modify.useMutation();
 	const removeFromTripMutation = trpc.trip.removeActivity.useMutation();
 	const { data: { defaultSupportItemId } = {} } = trpc.user.fetch.useQuery();
+	const { data: regularTimes } = trpc.regularTime.list.useQuery();
 
 	const handleRemoveFromTrip = async () => {
 		if (!existingActivity?.tripId || !existingActivity?.id) return;
@@ -102,7 +106,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 	const form = useForm<ActivitySchema>({
 		resolver: zodResolver(activitySchema),
 		mode: "onBlur",
-		defaultValues: activityFormDefaults(existingActivity)
+		defaultValues: activityFormDefaults(existingActivity ?? template)
 	});
 
 	const clientId = form.watch("clientId");
@@ -130,6 +134,8 @@ const ActivityForm = ({ existingActivity }: Props) => {
 	// overwrite both an existing Activity's saved travel and any manual override
 	// typed here.
 	const autoFilledClientId = useRef(existingActivity?.client?.id ?? null);
+	// Set when the Client's Regular Time filled the form and doesn't claim travel
+	const noTravelClientId = useRef<string | null>(null);
 
 	useEffect(() => {
 		if (!clientId) {
@@ -145,10 +151,42 @@ const ActivityForm = ({ existingActivity }: Props) => {
 		if (autoFilledClientId.current === clientId) return;
 
 		autoFilledClientId.current = clientId;
-		const travel = standaloneTravelDefaults(client);
+		const travel = standaloneTravelDefaults(
+			noTravelClientId.current === clientId ? null : client
+		);
 		form.setValue("transitDistance", travel.transitDistance);
 		form.setValue("transitDuration", travel.transitDuration);
 	}, [client, clientId, form, isFetchingClient]);
+
+	// An Activity with no times yet starts from the Client's Regular Time
+	const prefillRegularTime = useCallback(
+		(id: string) => {
+			const regularTime = regularTimes?.find((rt) => rt.clientId === id);
+			noTravelClientId.current = null;
+			if (
+				!regularTime ||
+				form.getValues("startTime") ||
+				form.getValues("endTime")
+			)
+				return;
+			form.setValue("startTime", toHHmm(regularTime.startTime));
+			form.setValue("endTime", toHHmm(regularTime.endTime));
+			form.setValue("supportItemId", regularTime.supportItemId);
+			if (!regularTime.claimsTravel) noTravelClientId.current = id;
+		},
+		[form, regularTimes]
+	);
+
+	// Opened from a Client-filtered list, a new Activity starts on that Client
+	const clientParam = existingActivity ? null : searchParams?.get("client");
+	const appliedClientParam = useRef(false);
+	useEffect(() => {
+		if (!clientParam || !regularTimes || appliedClientParam.current) return;
+		appliedClientParam.current = true;
+		if (form.getValues("clientId")) return;
+		form.setValue("clientId", clientParam);
+		prefillRegularTime(clientParam);
+	}, [clientParam, form, prefillRegularTime, regularTimes]);
 
 	// Returning the save keeps the submit button disabled while it runs, and the
 	// server's message (an overlap, or a sent invoice) tells the user what to fix.
@@ -203,7 +241,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 				<div className="flex items-center gap-2">
 					<Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
 					<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-						This Activity is on {lockedInvoice.invoiceNo}, which is{" "}
+						This Activity is on {lockedInvoice.displayInvoiceNo}, which is{" "}
 						{lockedInvoice.status.toLowerCase()}
 					</p>
 				</div>
@@ -213,7 +251,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 				<Button asChild variant="outline" size="sm">
 					<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
 						<FileText />
-						Open {lockedInvoice.invoiceNo}
+						Open {lockedInvoice.displayInvoiceNo}
 					</Link>
 				</Button>
 			</div>
@@ -261,7 +299,10 @@ const ActivityForm = ({ existingActivity }: Props) => {
 							<FormItem className="shrink grow basis-1/2">
 								<FormLabel required>Client</FormLabel>
 								<ClientSelect
-									onValueChange={field.onChange}
+									onValueChange={(id) => {
+										field.onChange(id);
+										prefillRegularTime(id);
+									}}
 									value={field.value}
 								/>
 								<FormMessage />

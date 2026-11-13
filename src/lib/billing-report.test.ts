@@ -3,7 +3,11 @@ import type {
 	InvoiceVersionLine
 } from "@/schema/invoice-version-schema";
 import { describe, expect, test } from "vitest";
-import { buildBillingReport, type ReportInvoice } from "./billing-report";
+import {
+	buildBillingReport,
+	invoiceRowsCsv,
+	type ReportInvoice
+} from "./billing-report";
 
 /**
  * A frozen Invoice Version line. Fixed literals only - no value is derived
@@ -44,11 +48,12 @@ const invoice = (
 	date: string,
 	client: string,
 	lines: InvoiceVersionLine[],
-	options: { backfilled?: boolean } = {}
+	options: { backfilled?: boolean; paidAt?: string } = {}
 ): ReportInvoice => ({
 	date,
 	clientId: client.toLowerCase(),
 	clientName: client,
+	paidAt: options.paidAt ?? null,
 	content: content(lines, options)
 });
 
@@ -381,5 +386,50 @@ describe("empty input", () => {
 		expect(result.years).toEqual([
 			{ financialYear: 2025, label: "FY 25-26", total: 0, partial: true }
 		]);
+	});
+});
+
+describe("Invoice rows", () => {
+	test("lists the selected year's invoices by date with their paid date", () => {
+		const result = report([
+			invoice("2025-09-01", "Bob", [line({ total: 250.5 })]),
+			invoice("2025-08-01", "Alice", [line({ total: 100 })], {
+				paidAt: "2025-08-20T03:00:00.000Z"
+			}),
+			invoice("2024-08-01", "Alice", [line({ total: 999 })])
+		]);
+
+		expect(result.invoices).toEqual([
+			{
+				invoiceNo: "INV-001",
+				date: "2025-08-01",
+				clientName: "Alice",
+				total: 100,
+				paidDate: "2025-08-20"
+			},
+			{
+				invoiceNo: "INV-001",
+				date: "2025-09-01",
+				clientName: "Bob",
+				total: 250.5,
+				paidDate: null
+			}
+		]);
+	});
+
+	test("renders as CSV, quoting fields that contain commas or quotes", () => {
+		expect(
+			invoiceRowsCsv([
+				{
+					invoiceNo: "INV-1a",
+					date: "2025-08-01",
+					clientName: 'Smith, "Al"',
+					total: 250.5,
+					paidDate: null
+				}
+			])
+		).toBe(
+			'Invoice #,Date,Client,Total,Paid\nINV-1a,2025-08-01,"Smith, ""Al""",250.50,'
+		);
 	});
 });

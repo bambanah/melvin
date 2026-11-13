@@ -16,7 +16,9 @@ import { MissingPaymentDetails } from "@/components/invoices/missing-payment-det
 describe("MissingPaymentDetails", () => {
 	it("names each missing field and links to Account", () => {
 		bankDetails.mockReturnValue({
+			name: "Sam",
 			abn: null,
+			bankName: "Sample Bank",
 			bsb: "123456",
 			bankNumber: null
 		});
@@ -32,9 +34,26 @@ describe("MissingPaymentDetails", () => {
 		).toBe("/dashboard/account");
 	});
 
-	it("shows nothing when the ABN and bank details are set", () => {
+	it("names a missing bank name, which leaves every payment detail off the PDF", () => {
 		bankDetails.mockReturnValue({
+			name: "Sam",
 			abn: BigInt("12345678901"),
+			bankName: null,
+			bsb: "123456",
+			bankNumber: "987654321"
+		});
+		render(<MissingPaymentDetails />);
+
+		expect(
+			screen.getByText("Your invoices are missing your bank name")
+		).toBeTruthy();
+	});
+
+	it("shows nothing when the name, ABN and bank details are set", () => {
+		bankDetails.mockReturnValue({
+			name: "Sam",
+			abn: BigInt("12345678901"),
+			bankName: "Sample Bank",
 			bsb: "123456",
 			bankNumber: "987654321"
 		});

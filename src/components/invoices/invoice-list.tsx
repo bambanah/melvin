@@ -19,15 +19,19 @@ import {
 import Tooltip from "@/components/ui/tooltip";
 import { InvoiceStatus } from "@/generated/browser";
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
+import { currentDisplayInvoiceNo, invoiceEmailHref } from "@/lib/invoice-utils";
+import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import { InvoiceListOutput } from "@/server/api/routers/invoice-router";
 import { utcDate } from "@/lib/date-utils";
+import { formatCurrency } from "@/lib/utils";
 import { ColumnDef } from "@tanstack/react-table";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import {
 	Copy,
 	Download,
 	Loader2,
+	Mail,
 	MoreHorizontal,
 	Pencil,
 	Search,
@@ -35,9 +39,9 @@ import {
 	X
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "react-toastify";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
 import { InvoiceStatusBadge } from "../ui/badge";
 import {
 	filterFromUrl,
@@ -107,6 +111,12 @@ function useInvoiceFilters() {
 	return { status, clientId, search, updateUrl, reset };
 }
 
+function sentAgo(sentAt: Date) {
+	const days = differenceInCalendarDays(new Date(), sentAt);
+	if (days === 0) return "Sent today";
+	return `Sent ${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
 function SendAndDownloadItem({ invoiceId }: { invoiceId: string }) {
 	const sendAndDownload = useSendAndDownloadInvoices();
 
@@ -133,15 +143,8 @@ function SendDraftsButton({ invoiceIds }: { invoiceIds: string[] }) {
 
 	const send = async () => {
 		setIsSending(true);
-		try {
-			await sendAndDownload(invoiceIds);
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Failed to send invoices"
-			);
-		} finally {
-			setIsSending(false);
-		}
+		await sendAndDownload(invoiceIds);
+		setIsSending(false);
 	};
 
 	return (
@@ -221,7 +224,9 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 		search: debouncedSearch || undefined
 	});
 
-	const { data: clientsData } = trpc.clients.list.useQuery({});
+	const { data: clientsData } = trpc.clients.list.useQuery({
+		includeInactive: true
+	});
 	const { data: pending } = trpc.activity.pending.useQuery(undefined, {
 		enabled: !propClientId
 	});
@@ -250,7 +255,10 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 			currentStatus === InvoiceStatus.CREATED
 				? sendMutation.mutateAsync({ ids: [invoiceId] })
 				: targetStatus === InvoiceStatus.PAID
-					? markPaidMutation.mutateAsync({ ids: [invoiceId] })
+					? markPaidMutation.mutateAsync({
+							ids: [invoiceId],
+							paidAt: todayDate()
+						})
 					: targetStatus === InvoiceStatus.SENT &&
 						  currentStatus === InvoiceStatus.PAID
 						? unmarkPaidMutation.mutateAsync({ ids: [invoiceId] })
@@ -271,6 +279,15 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 		reset();
 	};
 
+	// Locked invoices show the latest version's frozen total, not a live
+	// recompute.
+	const invoiceTotal = (invoice: InvoiceListOutput) =>
+		invoice.status === InvoiceStatus.CREATED
+			? getTotalCostOfActivities(invoice.activities, rateContext, {
+					forDisplay: true
+				})
+			: (invoice.versions?.[0]?.total ?? 0);
+
 	const columns: ColumnDef<InvoiceListOutput>[] = [
 		{
 			id: "date",
@@ -280,7 +297,8 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 			cell: ({ row }) => <>{format(utcDate(row.original.date), "dd/MM/yy")}</>
 		},
 		{
-			accessorKey: "invoiceNo",
+			id: "invoiceNo",
+			accessorFn: currentDisplayInvoiceNo,
 			header: ({ column }) => (
 				<SortingHeader column={column}>Invoice #</SortingHeader>
 			),
@@ -305,14 +323,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 		{
 			id: "total-cost",
 			accessorFn: (invoice) => {
-				// Locked invoices show the latest version's frozen total, not a
-				// live recompute.
-				const totalCost =
-					invoice.status === InvoiceStatus.CREATED
-						? getTotalCostOfActivities(invoice.activities, rateContext, {
-								forDisplay: true
-							})
-						: (invoice.versions?.[0]?.total ?? 0);
+				const totalCost = invoiceTotal(invoice);
 
 				return totalCost > 0
 					? totalCost.toLocaleString(undefined, {
@@ -331,35 +342,49 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 				<SortingHeader column={column}>Status</SortingHeader>
 			),
 			cell: ({ row }) => (
-				<DropdownMenu>
-					<DropdownMenuTrigger>
-						<InvoiceStatusBadge
-							invoiceStatus={row.original.status}
-							className="cursor-pointer"
-						/>
-					</DropdownMenuTrigger>
-					<DropdownMenuContent>
-						{[InvoiceStatus.CREATED, InvoiceStatus.SENT, InvoiceStatus.PAID]
-							.filter((status) => status !== row.original.status)
-							.map((status) => (
-								<DropdownMenuItem
-									key={status}
-									onClick={() =>
-										markInvoiceAs(row.original.id, row.original.status, status)
-									}
-									className="cursor-pointer"
-								>
-									<InvoiceStatusBadge invoiceStatus={status} />
-								</DropdownMenuItem>
-							))}
-					</DropdownMenuContent>
-				</DropdownMenu>
+				<div className="flex items-center gap-2">
+					<DropdownMenu>
+						<DropdownMenuTrigger>
+							<InvoiceStatusBadge
+								invoiceStatus={row.original.status}
+								className="cursor-pointer"
+							/>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent>
+							{[InvoiceStatus.CREATED, InvoiceStatus.SENT, InvoiceStatus.PAID]
+								.filter((status) => status !== row.original.status)
+								.map((status) => (
+									<DropdownMenuItem
+										key={status}
+										onClick={() =>
+											markInvoiceAs(
+												row.original.id,
+												row.original.status,
+												status
+											)
+										}
+										className="cursor-pointer"
+									>
+										<InvoiceStatusBadge invoiceStatus={status} />
+									</DropdownMenuItem>
+								))}
+						</DropdownMenuContent>
+					</DropdownMenu>
+					{row.original.status === InvoiceStatus.SENT &&
+						row.original.versions?.[0] && (
+							<span className="text-foreground/60 text-xs">
+								{sentAgo(row.original.versions[0].sentAt)}
+							</span>
+						)}
+				</div>
 			)
 		},
 		{
 			id: "actions",
 			cell: ({ row }) => {
 				const invoice = row.original;
+				const emailHref = invoiceEmailHref(invoice, invoiceTotal(invoice));
+				const isDraft = invoice.status === InvoiceStatus.CREATED;
 
 				return (
 					<div className="flex items-center">
@@ -381,24 +406,33 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent>
-								<Link href={`/dashboard/invoices/${invoice.id}/edit`}>
-									<DropdownMenuItem className="cursor-pointer">
-										<Pencil className="mr-2 h-4 w-4" />
-										<span>Edit</span>
-									</DropdownMenuItem>
-								</Link>
-								{invoice.status === InvoiceStatus.CREATED &&
-									invoice.activities.length > 0 && (
-										<SendAndDownloadItem invoiceId={invoice.id} />
-									)}
+								{isDraft && (
+									<Link href={`/dashboard/invoices/${invoice.id}/edit`}>
+										<DropdownMenuItem className="cursor-pointer">
+											<Pencil className="mr-2 h-4 w-4" />
+											<span>Edit</span>
+										</DropdownMenuItem>
+									</Link>
+								)}
+								{isDraft && invoice.activities.length > 0 && (
+									<SendAndDownloadItem invoiceId={invoice.id} />
+								)}
+								{emailHref && (
+									<a href={emailHref}>
+										<DropdownMenuItem className="cursor-pointer">
+											<Mail className="mr-2 h-4 w-4" />
+											<span>Email invoice</span>
+										</DropdownMenuItem>
+									</a>
+								)}
 								{invoice.client.invoiceEmail && (
 									<DropdownMenuItem
 										className="cursor-pointer"
 										onClick={() => {
 											if (invoice.client.invoiceEmail)
-												navigator.clipboard.writeText(
-													invoice.client.invoiceEmail
-												);
+												navigator.clipboard
+													.writeText(invoice.client.invoiceEmail)
+													.then(() => toast.success("Email copied"));
 										}}
 									>
 										<Copy className="mr-2 h-4 w-4" />
@@ -406,11 +440,13 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 									</DropdownMenuItem>
 								)}
 
-								<DeleteEntityButton
-									entityId={invoice.id}
-									entityType={"invoice"}
-									confirmMessage={`Delete invoice ${invoice.invoiceNo}? This can't be undone.`}
-								/>
+								{isDraft && !invoice.versions?.length && (
+									<DeleteEntityButton
+										entityId={invoice.id}
+										entityType={"invoice"}
+										confirmMessage={`Delete invoice ${invoice.invoiceNo}? This can't be undone.`}
+									/>
+								)}
 							</DropdownMenuContent>
 						</DropdownMenu>
 					</div>
@@ -423,7 +459,11 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 		<ListPage>
 			<ListPage.Header
 				title="Invoices"
-				createNewHref="/dashboard/invoices/create"
+				createNewHref={
+					effectiveClientId
+						? `/dashboard/invoices/create?client=${effectiveClientId}`
+						: "/dashboard/invoices/create"
+				}
 				extraButtons={
 					<>
 						{pending && <CreateAllInvoicesButton pending={pending} />}
@@ -463,7 +503,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 							updateUrl({ status: value as StatusFilter })
 						}
 					>
-						<SelectTrigger className="w-full sm:w-36">
+						<SelectTrigger className="w-full sm:w-44">
 							<SelectValue placeholder="Paid Status" />
 						</SelectTrigger>
 						<SelectContent>
@@ -507,6 +547,18 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 			</div>
 
 			{invoices && <DataTable columns={columns} data={invoices.invoices} />}
+			{invoices && invoices.invoices.length > 0 && (
+				<p className="text-foreground/60 text-right text-sm tabular-nums">
+					{invoices.invoices.length}{" "}
+					{invoices.invoices.length === 1 ? "invoice" : "invoices"}, total{" "}
+					{formatCurrency(
+						invoices.invoices.reduce(
+							(sum, invoice) => sum + invoiceTotal(invoice),
+							0
+						)
+					)}
+				</p>
+			)}
 		</ListPage>
 	);
 }

@@ -1,4 +1,5 @@
 import type { InvoiceVersionContent } from "@/schema/invoice-version-schema";
+import { format } from "date-fns";
 import { utcDate } from "./date-utils";
 import {
 	financialYearLabel,
@@ -19,6 +20,7 @@ export interface ReportInvoice {
 	date: Date | string;
 	clientId: string;
 	clientName: string;
+	paidAt: Date | string | null;
 	content: InvoiceVersionContent;
 }
 
@@ -59,6 +61,15 @@ export interface TravelTotal {
 	total: number;
 }
 
+/** Dates are `yyyy-MM-dd`, ready for a spreadsheet. */
+export interface InvoiceRow {
+	invoiceNo: string;
+	date: string;
+	clientName: string;
+	total: number;
+	paidDate: string | null;
+}
+
 export interface PreviousYearComparison {
 	financialYear: FinancialYear;
 	label: string;
@@ -85,6 +96,7 @@ export interface BillingReport {
 		shareOfTotal: number;
 	};
 	backfilledCount: number;
+	invoices: InvoiceRow[];
 }
 
 const TRAVEL_KINDS: { kind: TravelKind; label: string }[] = [
@@ -179,7 +191,8 @@ export function buildBillingReport(
 		travel: travelTotals(selected, totalBilled),
 		backfilledCount: selected.filter(
 			(invoice) => invoice.content.backfilled === true
-		).length
+		).length,
+		invoices: invoiceRows(selected)
 	};
 }
 
@@ -308,4 +321,39 @@ function travelTotals(invoices: DatedInvoice[], totalBilled: number) {
 	const subtotal = money(rows.reduce((sum, row) => sum + row.total, 0));
 
 	return { rows, subtotal, shareOfTotal: shareOf(subtotal, totalBilled) };
+}
+
+const isoDate = (value: Date | string) => format(utcDate(value), "yyyy-MM-dd");
+
+function invoiceRows(invoices: DatedInvoice[]): InvoiceRow[] {
+	return invoices
+		.map((invoice) => ({
+			invoiceNo: invoice.content.header.displayInvoiceNo,
+			date: isoDate(invoice.date),
+			clientName: invoice.clientName,
+			total: money(invoice.content.total),
+			paidDate: invoice.paidAt ? isoDate(invoice.paidAt) : null
+		}))
+		.sort(
+			(a, b) =>
+				a.date.localeCompare(b.date) || a.invoiceNo.localeCompare(b.invoiceNo)
+		);
+}
+
+const csvField = (value: string) =>
+	/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+
+export function invoiceRowsCsv(rows: InvoiceRow[]): string {
+	return [
+		["Invoice #", "Date", "Client", "Total", "Paid"],
+		...rows.map((row) => [
+			row.invoiceNo,
+			row.date,
+			row.clientName,
+			row.total.toFixed(2),
+			row.paidDate ?? ""
+		])
+	]
+		.map((fields) => fields.map(csvField).join(","))
+		.join("\n");
 }

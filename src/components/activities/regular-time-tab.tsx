@@ -14,19 +14,27 @@ const dateKey = (date: Date) => format(date, "yyyy-MM-dd");
 
 /**
  * The days in the week up to `opened` whose weekday had an Activity the week
- * before, leaving out those that already have one. `existing` holds yyyy-MM-dd.
+ * before, leaving out those that already have one or would clash with another
+ * Client's. `existing` and `clashes` are keyed by yyyy-MM-dd.
  */
-const repeatedDays = (opened: Date, existing: Set<string>) =>
+const repeatedDays = (
+	opened: Date,
+	existing: Set<string>,
+	clashes: Record<string, string>
+) =>
 	Array.from({ length: 7 }, (_, i) => subDays(opened, i)).filter(
 		(day) =>
-			existing.has(dateKey(subDays(day, 7))) && !existing.has(dateKey(day))
+			existing.has(dateKey(subDays(day, 7))) &&
+			!existing.has(dateKey(day)) &&
+			!clashes[dateKey(day)]
 	);
 
 /**
  * Applies a Client's Regular Time to chosen days, newest first and never in the
  * future. `date` is the day the dialog was opened for. It is ticked by default,
  * as is each day in the week up to it whose weekday the Client had an Activity
- * on the week before, unless the Client already has an Activity on it. Opens
+ * on the week before, unless the Client already has an Activity on it or the
+ * Regular Time would overlap another Client's. Opens
  * on the first Client, stays open after creating and moves on to the next Client nothing has been created
  * for yet, so the Provider can work through each Client in turn. 'Repeat last
  * week' does that week's repeat for every Client in one go, skipping any Client
@@ -61,12 +69,18 @@ export function RegularTimeTab({ date }: { date: Date }) {
 			{ clientId: clientId ?? "", dates: days.map(stripTimezone) },
 			{ enabled: !!clientId }
 		);
+	const { data: clashes } = trpc.regularTime.clashes.useQuery(
+		{ clientId: clientId ?? "", dates: days.map(stripTimezone) },
+		{ enabled: !!clientId }
+	);
 	const existing = new Set(datesWithActivity);
-	const repeated = new Set(repeatedDays(opened, existing).map(dateKey));
+	const repeated = new Set(
+		repeatedDays(opened, existing, clashes ?? {}).map(dateKey)
+	);
 
 	const isDefaultTicked = (day: Date) => {
 		const key = dateKey(day);
-		if (existing.has(key)) return false;
+		if (existing.has(key) || clashes?.[key]) return false;
 		return key === openedKey || repeated.has(key);
 	};
 	const isTicked = (day: Date) =>
@@ -86,6 +100,7 @@ export function RegularTimeTab({ date }: { date: Date }) {
 	const refresh = async () => {
 		await trpcUtils.activity.invalidate();
 		trpcUtils.regularTime.datesWithActivity.invalidate();
+		trpcUtils.regularTime.clashes.invalidate();
 	};
 
 	const create = async () => {
@@ -129,11 +144,17 @@ export function RegularTimeTab({ date }: { date: Date }) {
 		const skipped: string[] = [];
 		for (const rt of regularTimes) {
 			try {
-				const existing = await trpcUtils.regularTime.datesWithActivity.fetch({
-					clientId: rt.clientId,
-					dates: window
-				});
-				const dates = repeatedDays(opened, new Set(existing));
+				const [existing, clashes] = await Promise.all([
+					trpcUtils.regularTime.datesWithActivity.fetch({
+						clientId: rt.clientId,
+						dates: window
+					}),
+					trpcUtils.regularTime.clashes.fetch({
+						clientId: rt.clientId,
+						dates: window
+					})
+				]);
+				const dates = repeatedDays(opened, new Set(existing), clashes);
 				if (dates.length === 0) continue;
 
 				const { count } = await applyMutation.mutateAsync({
@@ -241,10 +262,16 @@ export function RegularTimeTab({ date }: { date: Date }) {
 									<span className="text-sm">
 										{isToday(day) ? "Today" : format(day, "EEE d MMM")}
 									</span>
-									{existing.has(key) && (
+									{existing.has(key) ? (
 										<span className="text-destructive ml-auto text-xs">
 											Already has an Activity
 										</span>
+									) : (
+										clashes?.[key] && (
+											<span className="text-destructive ml-auto text-xs">
+												{clashes[key]}
+											</span>
+										)
 									)}
 								</label>
 							);
@@ -266,6 +293,7 @@ export function RegularTimeTab({ date }: { date: Date }) {
 				disabled={
 					!regularTime ||
 					!datesWithActivity ||
+					!clashes ||
 					ticked.length === 0 ||
 					applyMutation.isPending ||
 					repeating

@@ -1,5 +1,6 @@
 import {
 	displayInvoiceNo,
+	parseDisplayInvoiceNo,
 	invoiceCandidatesFromPaymentAmount
 } from "@/lib/invoice-utils";
 import { buildInvoiceVersionContent } from "@/lib/invoice-version";
@@ -381,6 +382,7 @@ export const invoiceRouter = router({
 		.query(async ({ ctx, input }) => {
 			const limit = input.limit ?? DEFAULT_LIST_LIMIT;
 			const { cursor, status, clientId, search } = input;
+			const searchedVersion = search ? parseDisplayInvoiceNo(search) : null;
 
 			const { items: invoices, nextCursor } = await paginate({
 				limit,
@@ -407,7 +409,22 @@ export const invoiceRouter = router({
 									{ invoiceNo: { contains: search, mode: "insensitive" } },
 									{
 										client: { name: { contains: search, mode: "insensitive" } }
-									}
+									},
+									...(searchedVersion
+										? [
+												{
+													invoiceNo: {
+														equals: searchedVersion.invoiceNo,
+														mode: "insensitive" as const
+													},
+													versions: {
+														some: {
+															versionNumber: searchedVersion.versionNumber
+														}
+													}
+												}
+											]
+										: [])
 								]
 							})
 						},
@@ -418,7 +435,8 @@ export const invoiceRouter = router({
 							},
 							{
 								createdAt: "desc"
-							}
+							},
+							{ id: "asc" }
 						]
 					})
 			});
@@ -804,12 +822,12 @@ export const invoiceRouter = router({
 			return parseInvoice(invoice);
 		}),
 	markPaid: authedProcedure
-		.input(z.object({ ids: z.array(z.string()) }))
+		.input(z.object({ ids: z.array(z.string()), paidAt: z.date() }))
 		.mutation(({ ctx, input }) =>
 			setPaidState(ctx, input.ids, {
 				from: InvoiceStatus.SENT,
 				to: InvoiceStatus.PAID,
-				paidAt: new Date(),
+				paidAt: input.paidAt,
 				conflictMessage: (invoiceNo) => `Invoice ${invoiceNo} is not sent`
 			})
 		),

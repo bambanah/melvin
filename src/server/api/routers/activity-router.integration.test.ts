@@ -76,6 +76,61 @@ test("activity.list cursor advances across pages without overlap or gaps", async
 	expect(ids).toEqual(expectedOrder);
 });
 
+// A group session is one Activity per participant at the same date and time.
+async function seedGroupSession(ownerId: string, size: number) {
+	const supportItem = await createSupportItem(ownerId);
+	const ids: string[] = [];
+	for (let i = 0; i < size; i++) {
+		const client = await prisma.client.create({
+			data: { name: `Participant ${i}`, ownerId }
+		});
+		const activity = await prisma.activity.create({
+			data: {
+				date: new Date("2024-01-01"),
+				startTime: new Date("1970-01-01T09:00:00Z"),
+				endTime: new Date("1970-01-01T10:00:00Z"),
+				ownerId,
+				clientId: client.id,
+				supportItemId: supportItem.id
+			}
+		});
+		ids.push(activity.id);
+	}
+	return ids;
+}
+
+test("activity.list pages through a group session without repeats or gaps", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const ids = await seedGroupSession(user.id, 5);
+
+	const seen: string[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await caller.activity.list({ limit: 1, cursor });
+		seen.push(...page.activities.map((a) => a.id));
+		cursor = page.nextCursor;
+	} while (cursor && seen.length <= ids.length);
+
+	expect(seen.toSorted()).toEqual(ids.toSorted());
+});
+
+test("activity.unbilledList pages through a group session without repeats or gaps", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const ids = await seedGroupSession(user.id, 5);
+
+	const seen: string[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await caller.activity.unbilledList({ limit: 1, cursor });
+		seen.push(...page.activities.map((a) => a.id));
+		cursor = page.nextCursor;
+	} while (cursor && seen.length <= ids.length);
+
+	expect(seen.toSorted()).toEqual(ids.toSorted());
+});
+
 test("activity.list serializes Decimal fields in the current on-the-wire shape", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);

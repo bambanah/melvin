@@ -2,9 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { create, replace } = vi.hoisted(() => ({
+const { create, replace, back } = vi.hoisted(() => ({
 	create: vi.fn().mockResolvedValue({ id: "new-client" }),
-	replace: vi.fn()
+	replace: vi.fn(),
+	back: vi.fn()
 }));
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
@@ -13,7 +14,7 @@ vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: toastError }
 }));
 vi.mock("next/router", () => ({
-	useRouter: () => ({ replace, back: vi.fn() })
+	useRouter: () => ({ replace, back })
 }));
 vi.mock("@/lib/trpc", () => ({
 	trpc: {
@@ -39,6 +40,14 @@ describe("ClientForm", () => {
 		await waitFor(() =>
 			expect(replace).toHaveBeenCalledWith("/dashboard/clients/new-client")
 		);
+	});
+
+	it("goes back to the previous page on Cancel", async () => {
+		render(<ClientForm />);
+
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+		expect(back).toHaveBeenCalled();
 	});
 
 	it("toasts the server's reason when the save is refused", async () => {

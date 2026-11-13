@@ -10,12 +10,19 @@ export const reportRouter = router({
 	 * across an Amendment - and leaves every figure to the pure aggregator.
 	 */
 	billing: authedProcedure
-		.input(z.object({ financialYear: z.number().int().optional() }))
+		.input(
+			z.object({
+				/** The Provider's local today - only the client knows their day. */
+				today: z.date(),
+				financialYear: z.number().int().optional()
+			})
+		)
 		.query(async ({ ctx, input }) => {
 			const invoices = await ctx.owned.invoice.findMany({
 				where: { status: { in: ["SENT", "PAID"] } },
 				select: {
 					date: true,
+					paidAt: true,
 					client: { select: { id: true, name: true } },
 					versions: {
 						select: { content: true },
@@ -34,13 +41,14 @@ export const reportRouter = router({
 						date: invoice.date,
 						clientId: invoice.client.id,
 						clientName: invoice.client.name,
+						paidAt: invoice.paidAt,
 						content: invoiceVersionContentSchema.parse(latest.content)
 					}
 				];
 			});
 
 			return buildBillingReport(reportInvoices, {
-				today: new Date(),
+				today: input.today,
 				financialYear: input.financialYear
 			});
 		})

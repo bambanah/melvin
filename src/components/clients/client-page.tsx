@@ -25,7 +25,9 @@ import {
 	EllipsisVertical,
 	ExternalLink,
 	Fingerprint,
+	List,
 	Pencil,
+	Plus,
 	Route,
 	Trash
 } from "lucide-react";
@@ -119,6 +121,27 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 								<DropdownMenuItem className="cursor-pointer">
 									<Pencil className="mr-2 h-4 w-4" />
 									<span>Edit</span>
+								</DropdownMenuItem>
+							</Link>
+
+							{client.active && (
+								<Link
+									href={`/dashboard/activities/create?${new URLSearchParams({
+										client: client.id,
+										redirectUrl: `/dashboard/clients/${client.id}`
+									})}`}
+								>
+									<DropdownMenuItem className="cursor-pointer">
+										<Plus className="mr-2 h-4 w-4" />
+										<span>Log activity</span>
+									</DropdownMenuItem>
+								</Link>
+							)}
+
+							<Link href={`/dashboard/activities?client=${client.id}`}>
+								<DropdownMenuItem className="cursor-pointer">
+									<List className="mr-2 h-4 w-4" />
+									<span>Activities</span>
 								</DropdownMenuItem>
 							</Link>
 

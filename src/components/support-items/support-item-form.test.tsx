@@ -2,8 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-const { update, toastError } = vi.hoisted(() => ({
+const { update, create, replace, toastError } = vi.hoisted(() => ({
 	update: vi.fn().mockResolvedValue({}),
+	create: vi.fn().mockResolvedValue({ id: "new1" }),
+	replace: vi.fn(),
 	toastError: vi.fn()
 }));
 
@@ -20,7 +22,9 @@ vi.stubGlobal(
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: toastError }
 }));
-vi.mock("next/router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/router", () => ({
+	useRouter: () => ({ push: vi.fn(), replace })
+}));
 vi.mock("@/lib/trpc", () => ({
 	trpc: {
 		useUtils: () => ({
@@ -30,7 +34,7 @@ vi.mock("@/lib/trpc", () => ({
 			}
 		}),
 		supportItem: {
-			create: { useMutation: () => ({ mutateAsync: vi.fn() }) },
+			create: { useMutation: () => ({ mutateAsync: create }) },
 			update: { useMutation: () => ({ mutateAsync: update }) }
 		}
 	}
@@ -161,6 +165,35 @@ describe("SupportItemForm", () => {
 
 		await waitFor(() => expect(update).toHaveBeenCalled());
 		expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+	});
+
+	it("returns to the Support Item's page after saving", async () => {
+		render(
+			<SupportItemForm
+				existingSupportItem={
+					{
+						id: "s1",
+						description: "Access Community",
+						rateType: "HOUR",
+						isGroup: false,
+						weekdayCode: "01_011_0107_1_1",
+						weekdayRate: "70",
+						weeknightCode: null,
+						weeknightRate: null,
+						saturdayCode: null,
+						saturdayRate: null,
+						sundayCode: null,
+						sundayRate: null
+					} as never
+				}
+			/>
+		);
+
+		await userEvent.click(screen.getByRole("button", { name: "Update" }));
+
+		await waitFor(() =>
+			expect(replace).toHaveBeenCalledWith("/dashboard/support-items/s1")
+		);
 	});
 
 	it("opens the Price Guide in a new tab, keeping the form's input", () => {

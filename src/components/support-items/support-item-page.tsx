@@ -24,7 +24,7 @@ import { getPriceLimit } from "@/lib/support-item-utils";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import type { SupportItemByIdOutput } from "@/server/api/routers/support-item-router";
-import { EllipsisVertical, Pencil, Trash } from "lucide-react";
+import { EllipsisVertical, Pencil, Trash, TrendingUp } from "lucide-react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -37,6 +37,17 @@ const dayRates = [
 	{ period: "saturday", label: "Saturday", when: "All day" },
 	{ period: "sunday", label: "Sunday", when: "All day" }
 ] as const;
+
+/** The Day Rates whose code has an NDIS cap that its rate doesn't already equal. */
+const ratesOffCap = (supportItem: SupportItemByIdOutput) =>
+	dayRates.flatMap(({ period, label }) => {
+		const code = supportItem[`${period}Code`];
+		const cap = code ? getPriceLimit(code) : undefined;
+
+		return cap === undefined || Number(supportItem[`${period}Rate`]) === cap
+			? []
+			: [{ period, label, cap }];
+	});
 
 const Muted = ({ children }: { children: React.ReactNode }) => (
 	<span className="text-foreground/50">{children}</span>
@@ -170,6 +181,55 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	});
 	const { data: user } = trpc.user.fetch.useQuery();
 	const deletesupportItemMutation = trpc.supportItem.delete.useMutation();
+	const updateSupportItemMutation = trpc.supportItem.update.useMutation();
+
+	const applyNdisCaps = (changes: ReturnType<typeof ratesOffCap>) => {
+		if (
+			!supportItem ||
+			!confirm(
+				`Set ${changes
+					.map(({ label, cap }) => `${label} to ${formatCurrency(cap)}`)
+					.join(", ")}?`
+			)
+		)
+			return;
+
+		const rateOf = (period: (typeof dayRates)[number]["period"]) =>
+			changes.find((change) => change.period === period)?.cap ??
+			(supportItem[`${period}Rate`] === null
+				? null
+				: Number(supportItem[`${period}Rate`]));
+
+		updateSupportItemMutation
+			.mutateAsync({
+				supportItem: {
+					id: supportItem.id,
+					description: supportItem.description,
+					rateType: supportItem.rateType,
+					isGroup: supportItem.isGroup ?? false,
+					weekdayCode: supportItem.weekdayCode,
+					weekdayRate: rateOf("weekday") ?? 0,
+					weeknightCode: supportItem.weeknightCode ?? "",
+					weeknightRate: rateOf("weeknight"),
+					saturdayCode: supportItem.saturdayCode ?? "",
+					saturdayRate: rateOf("saturday"),
+					sundayCode: supportItem.sundayCode ?? "",
+					sundayRate: rateOf("sunday")
+				}
+			})
+			.then(() => {
+				trpcUtils.supportItem.list.invalidate();
+				trpcUtils.supportItem.byId.invalidate({ id: supportItem.id });
+				toast.success("Rates set to NDIS caps");
+			})
+			.catch((error) => {
+				toast.error(
+					error instanceof Error
+						? error.message
+						: "An error occurred. Please refresh and try again."
+				);
+			});
+	};
 
 	const deletesupportItem = () => {
 		if (
@@ -198,6 +258,7 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	}
 	if (!supportItem) return <Loading />;
 
+	const offCap = ratesOffCap(supportItem);
 	const perUnit = supportItem.rateType === "KM" ? "km" : "hr";
 	const isDefault =
 		user?.defaultSupportItemId === supportItem.id ||
@@ -227,6 +288,17 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 				subline={supportItem.weekdayCode}
 				actions={
 					<>
+						{offCap.length > 0 && (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={updateSupportItemMutation.isPending}
+								onClick={() => applyNdisCaps(offCap)}
+							>
+								<TrendingUp />
+								Use NDIS caps
+							</Button>
+						)}
 						<Button
 							asChild
 							variant="outline"

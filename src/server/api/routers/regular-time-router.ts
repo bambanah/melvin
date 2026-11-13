@@ -1,4 +1,4 @@
-import { parseUtcTime, utcDate } from "@/lib/date-utils";
+import { formatTimeSpan, parseUtcTime, utcDate } from "@/lib/date-utils";
 import { standaloneTransitFields } from "@/lib/trip-utils";
 import { regularTimeSchema } from "@/schema/regular-time-schema";
 import { createActivityBatch } from "@/server/api/activity-creation";
@@ -160,6 +160,47 @@ export const regularTimeRouter = router({
 			return activities
 				.map((activity) => format(utcDate(activity.date), "yyyy-MM-dd"))
 				.sort();
+		}),
+	/**
+	 * The `dates` on which the Client's Regular Time would overlap another
+	 * Client's Activity, as yyyy-MM-dd mapped to the overlap.
+	 */
+	clashes: authedProcedure
+		.input(z.object({ clientId: z.string(), dates: z.array(z.date()) }))
+		.query(async ({ ctx, input }) => {
+			const regularTime = await ctx.prisma.regularTime.findFirst({
+				where: {
+					clientId: input.clientId,
+					client: { ownerId: ctx.session.user.id }
+				},
+				select: { startTime: true, endTime: true }
+			});
+			if (!regularTime) return {};
+
+			// Matches checkActivityOverlap, which applyToDates enforces.
+			const activities = await ctx.owned.activity.findMany({
+				where: {
+					clientId: { not: input.clientId },
+					date: { in: input.dates },
+					startTime: { lt: regularTime.endTime },
+					endTime: { gt: regularTime.startTime },
+					supportItem: { OR: [{ isGroup: false }, { isGroup: null }] }
+				},
+				select: {
+					date: true,
+					startTime: true,
+					endTime: true,
+					client: { select: { name: true } }
+				},
+				orderBy: { startTime: "asc" }
+			});
+
+			const clashes: Record<string, string> = {};
+			for (const activity of activities) {
+				clashes[format(utcDate(activity.date), "yyyy-MM-dd")] ??=
+					`Overlaps ${activity.client?.name ?? "another Client"} ${formatTimeSpan(activity.startTime!, activity.endTime!)}`;
+			}
+			return clashes;
 		})
 });
 

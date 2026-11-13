@@ -42,11 +42,17 @@ const columns: ColumnDef<ClientListOutput>[] = [
 		header: ({ column }) => (
 			<SortingHeader column={column}>Invoice Prefix</SortingHeader>
 		),
-		cell: ({ row }) => <div>{row.getValue("invoiceNumberPrefix")}##</div>
+		cell: ({ row }) =>
+			row.original.invoiceNumberPrefix && (
+				<div>
+					{row.original.invoiceNumberPrefix}
+					<span className="text-foreground/50">##</span>
+				</div>
+			)
 	},
 	{
 		id: "invoice-no",
-		accessorFn: (client) => client.invoices.length,
+		accessorFn: (client) => client._count.invoices,
 		header: ({ column }) => (
 			<SortingHeader column={column}># Invoices</SortingHeader>
 		)

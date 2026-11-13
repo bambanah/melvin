@@ -3,7 +3,13 @@ import InfiniteList from "@/components/shared/infinite-list";
 import { useRateContext } from "@/components/shared/use-rate-context";
 import { Badge } from "@/components/ui/badge";
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
-import { formatActivityDuration, isHoliday, utcDate } from "@/lib/date-utils";
+import {
+	formatActivityDuration,
+	isAfterToday,
+	isHoliday,
+	utcDate
+} from "@/lib/date-utils";
+import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import type { TransitRateContext } from "@/lib/billing-lines";
 import type { ActivityUnbilledListOutput } from "@/server/api/routers/activity-router";
@@ -50,7 +56,9 @@ const CalendarAgenda = () => {
 		{},
 		{ getNextPageParam: (lastPage) => lastPage.nextCursor }
 	);
-	const { data: summary } = trpc.activity.unbilledSummary.useQuery();
+	const { data: summary } = trpc.activity.unbilledSummary.useQuery({
+		today: todayDate()
+	});
 	const { data: pending } = trpc.activity.pending.useQuery();
 
 	const isEmpty =
@@ -65,7 +73,11 @@ const CalendarAgenda = () => {
 					<span className="text-muted-foreground text-sm">
 						{`${summary.count} ${
 							summary.count === 1 ? "activity" : "activities"
-						} · ${currency(summary.total)}`}
+						} · ${currency(summary.total)}${
+							summary.upcomingCount > 0
+								? ` · ${summary.upcomingCount} upcoming`
+								: ""
+						}`}
 					</span>
 				)}
 				{pending && (
@@ -87,6 +99,7 @@ const CalendarAgenda = () => {
 							({ date, activities: dayActivities }) => {
 								const day = parse(date, "yyyy-MM-dd", new Date());
 								const holiday = isHoliday(day);
+								const upcoming = isAfterToday(dayActivities[0].date);
 								const dayCost = getTotalCostOfActivities(
 									dayActivities,
 									rateContext,
@@ -101,6 +114,9 @@ const CalendarAgenda = () => {
 													{format(day, "EEE d MMM yyyy")}
 												</span>
 												{holiday && <Badge variant="success">Holiday</Badge>}
+												{upcoming && (
+													<Badge variant="secondary">Upcoming</Badge>
+												)}
 											</div>
 											<span className="text-muted-foreground text-xs">
 												{currency(dayCost)}
@@ -152,7 +168,7 @@ const AgendaRow = ({ activity, rateContext }: AgendaRowProps) => {
 					</p>
 					{draftInvoiceNo && (
 						<Badge variant="outline" className="text-xs">
-							Draft INV-{draftInvoiceNo}
+							Draft {draftInvoiceNo}
 						</Badge>
 					)}
 				</div>

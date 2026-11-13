@@ -57,9 +57,7 @@ export const supportItemRouter = router({
 							isGroup
 						},
 						cursor,
-						orderBy: {
-							createdAt: "desc"
-						}
+						orderBy: [{ description: "asc" }, { id: "asc" }]
 					})
 			});
 

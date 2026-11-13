@@ -7,6 +7,9 @@ import { format } from "date-fns";
 
 export const todayKey = () => format(new Date(), "yyyy-MM-dd");
 
+/** The Provider's local today as a UTC-midnight date column value. */
+export const todayDate = () => new Date(todayKey());
+
 export const nowHHmm = () => format(new Date(), "HH:mm");
 
 /** ISO stamp of the current tap, carried as `updatedAt` for last-write-wins. */

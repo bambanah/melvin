@@ -3,7 +3,8 @@ import {
 	getNextInvoiceNo,
 	invoiceCandidatesFromPaymentAmount,
 	invoiceVersionSuffix,
-	displayInvoiceNo
+	displayInvoiceNo,
+	parseDisplayInvoiceNo
 } from "@/lib/invoice-utils";
 import { expect, test } from "vitest";
 
@@ -162,4 +163,17 @@ test("Should build the display invoice number from the stored number + suffix", 
 	expect(displayInvoiceNo("INV-001", 1)).toEqual("INV-001");
 	expect(displayInvoiceNo("INV-001", 2)).toEqual("INV-001a");
 	expect(displayInvoiceNo("INV-001", 28)).toEqual("INV-001aa");
+});
+
+test("Should parse a display invoice number back to its stored number and version", () => {
+	expect(parseDisplayInvoiceNo("INV-001a")).toEqual({
+		invoiceNo: "INV-001",
+		versionNumber: 2
+	});
+	expect(parseDisplayInvoiceNo("INV-001AA")).toEqual({
+		invoiceNo: "INV-001",
+		versionNumber: 28
+	});
+	expect(parseDisplayInvoiceNo("INV-001")).toBeNull();
+	expect(parseDisplayInvoiceNo("Jane")).toBeNull();
 });

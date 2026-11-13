@@ -3,11 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "react-toastify";
 import { describe, expect, it, vi } from "vitest";
 
-const { mutateAsync, datesWithActivity, fetchDates } = vi.hoisted(() => ({
-	mutateAsync: vi.fn().mockResolvedValue({ count: 1 }),
-	datesWithActivity: { data: [] as string[] },
-	fetchDates: vi.fn()
-}));
+const { mutateAsync, datesWithActivity, fetchDates, clashes, fetchClashes } =
+	vi.hoisted(() => ({
+		mutateAsync: vi.fn().mockResolvedValue({ count: 1 }),
+		datesWithActivity: { data: [] as string[] },
+		fetchDates: vi.fn(),
+		clashes: { data: {} as Record<string, string> },
+		fetchClashes: vi.fn().mockResolvedValue({})
+	}));
 
 vi.mock("react-toastify", () => ({
 	toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() }
@@ -27,7 +30,8 @@ vi.mock("@/lib/trpc", () => ({
 		useUtils: () => ({
 			activity: { invalidate: vi.fn() },
 			regularTime: {
-				datesWithActivity: { invalidate: vi.fn(), fetch: fetchDates }
+				datesWithActivity: { invalidate: vi.fn(), fetch: fetchDates },
+				clashes: { invalidate: vi.fn(), fetch: fetchClashes }
 			}
 		}),
 		regularTime: {
@@ -37,6 +41,7 @@ vi.mock("@/lib/trpc", () => ({
 				})
 			},
 			datesWithActivity: { useQuery: () => datesWithActivity },
+			clashes: { useQuery: () => clashes },
 			applyToDates: {
 				useMutation: () => ({ mutateAsync, isPending: false })
 			}
@@ -99,16 +104,37 @@ describe("RegularTimeTab", () => {
 		).toBeEnabled();
 	});
 
+	it("shows and leaves unticked a day that clashes with another Client", () => {
+		const daysAgo = (n: number) => format(subDays(new Date(), n), "yyyy-MM-dd");
+		datesWithActivity.data = [daysAgo(8), daysAgo(9)];
+		clashes.data = { [daysAgo(1)]: "Overlaps Bob 9:00am - 10:00am" };
+		render(<RegularTimeTab date={new Date()} />);
+		datesWithActivity.data = [];
+		clashes.data = {};
+
+		expect(
+			screen.getByText("Overlaps Bob 9:00am - 10:00am")
+		).toBeInTheDocument();
+		// Today and 2 days ago, but not the clashing day before.
+		expect(
+			screen.getByRole("button", { name: "Create 2 Activities" })
+		).toBeEnabled();
+	});
+
 	it("repeats last week for every Client in one click", async () => {
 		const user = userEvent.setup();
 		const daysAgo = (n: number) => format(subDays(new Date(), n), "yyyy-MM-dd");
-		// Ann had 8 and 10 days ago, and already has 1 day ago; Bob had nothing.
+		// Ann had 8, 9 and 10 days ago, already has 1 day ago and would clash 2
+		// days ago; Bob had nothing.
 		fetchDates.mockImplementation(
 			async ({ clientId }) =>
 				({
-					Ann: [daysAgo(1), daysAgo(8), daysAgo(10)],
+					Ann: [daysAgo(1), daysAgo(8), daysAgo(9), daysAgo(10)],
 					Cat: [daysAgo(7)]
 				})[clientId as string] ?? []
+		);
+		fetchClashes.mockImplementation(async ({ clientId }) =>
+			clientId === "Ann" ? { [daysAgo(2)]: "Overlaps Bob" } : {}
 		);
 		mutateAsync.mockClear();
 		render(<RegularTimeTab date={new Date()} />);

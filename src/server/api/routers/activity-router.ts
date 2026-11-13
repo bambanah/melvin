@@ -1,5 +1,6 @@
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
 import { DEFAULT_TRANSIT_RATE } from "@/lib/billing-lines";
+import { displayInvoiceNo } from "@/lib/invoice-utils";
 import { checkActivityOverlap, formatOverlapError } from "@/lib/overlap-utils";
 import { baseListQueryInput } from "@/lib/trpc";
 import type { Prisma } from "@/generated/client";
@@ -53,6 +54,25 @@ const defaultActivitySelect = {
 	}
 };
 
+const latestVersionSelect = {
+	select: { versionNumber: true },
+	orderBy: { versionNumber: "desc" },
+	take: 1
+} satisfies Prisma.Invoice$versionsArgs;
+
+// Swaps the invoice's latest version for the number it currently trades under
+// (e.g. INV-1a once amended), as on the Invoices list and PDF.
+function withDisplayInvoiceNo<
+	I extends { invoiceNo: string; versions: { versionNumber: number }[] }
+>({ versions, ...invoice }: I) {
+	return {
+		...invoice,
+		displayInvoiceNo: versions[0]
+			? displayInvoiceNo(invoice.invoiceNo, versions[0].versionNumber)
+			: invoice.invoiceNo
+	};
+}
+
 // byId feeds the activity detail / billing-breakdown page, which needs the
 // invoice's status and the trip's sibling legs to render the live breakdown
 // and trip summary. Kept separate from defaultActivitySelect so list/forInvoice
@@ -66,7 +86,8 @@ const byIdActivitySelect = {
 		select: {
 			invoiceNo: true,
 			id: true,
-			status: true
+			status: true,
+			versions: latestVersionSelect
 		}
 	},
 	trip: {
@@ -160,7 +181,12 @@ export const activityRouter = router({
 						select: {
 							...defaultActivitySelect,
 							invoice: {
-								select: { id: true, invoiceNo: true }
+								select: {
+									id: true,
+									invoiceNo: true,
+									status: true,
+									versions: latestVersionSelect
+								}
 							}
 						},
 						take,
@@ -175,13 +201,17 @@ export const activityRouter = router({
 							},
 							{
 								startTime: "desc"
-							}
+							},
+							{ id: "asc" }
 						]
 					})
 			});
 
 			return {
-				activities,
+				activities: activities.map((activity) => ({
+					...activity,
+					invoice: activity.invoice && withDisplayInvoiceNo(activity.invoice)
+				})),
 				nextCursor
 			};
 		}),
@@ -200,7 +230,7 @@ export const activityRouter = router({
 						take,
 						cursor,
 						where: unbilledActivityWhere,
-						orderBy: [{ date: "asc" }, { startTime: "asc" }]
+						orderBy: [{ date: "asc" }, { startTime: "asc" }, { id: "asc" }]
 					})
 			});
 
@@ -209,30 +239,45 @@ export const activityRouter = router({
 	// Count + grand total for the whole unbilled set, computed by running every
 	// unbilled activity through the single billing path — never summed from the
 	// loaded pages, so the header stays correct regardless of how far the user
-	// has scrolled.
-	unbilledSummary: authedProcedure.query(async ({ ctx }) => {
-		const activities = await ctx.owned.activity.findMany({
-			select: { ...defaultActivitySelect, groupSize: true },
-			where: unbilledActivityWhere
-		});
+	// has scrolled. Work dated after today isn't delivered yet, so it is only
+	// counted as upcoming.
+	unbilledSummary: authedProcedure
+		.input(
+			z.object({
+				/** The Provider's local today - only the client knows their day. */
+				today: z.date()
+			})
+		)
+		.query(async ({ ctx, input }) => {
+			const unbilled = await ctx.owned.activity.findMany({
+				select: { ...defaultActivitySelect, groupSize: true },
+				where: unbilledActivityWhere
+			});
+			const activities = unbilled.filter(
+				(activity) => activity.date <= input.today
+			);
 
-		const user = await ctx.prisma.user.findUnique({
-			where: { id: ctx.session.user.id },
-			select: { transitRatePerKm: true }
-		});
+			const user = await ctx.prisma.user.findUnique({
+				where: { id: ctx.session.user.id },
+				select: { transitRatePerKm: true }
+			});
 
-		const rateContext = {
-			userTransitRatePerKm: Number(
-				user?.transitRatePerKm ?? DEFAULT_TRANSIT_RATE
-			)
-		};
+			const rateContext = {
+				userTransitRatePerKm: Number(
+					user?.transitRatePerKm ?? DEFAULT_TRANSIT_RATE
+				)
+			};
 
-		const total = getTotalCostOfActivities(activities, rateContext, {
-			forDisplay: true
-		});
+			const total = getTotalCostOfActivities(activities, rateContext, {
+				forDisplay: true
+			});
 
-		return { count: activities.length, total };
-	}),
+			return {
+				count: activities.length,
+				total,
+				upcomingCount: unbilled.length - activities.length
+			};
+		}),
 	pending: authedProcedure.query(async ({ ctx }) => {
 		const activities = await ctx.owned.activity.findMany({
 			select: defaultActivitySelect,
@@ -298,7 +343,10 @@ export const activityRouter = router({
 				throw new TRPCError({ code: "NOT_FOUND" });
 			}
 
-			return activity;
+			return {
+				...activity,
+				invoice: activity.invoice && withDisplayInvoiceNo(activity.invoice)
+			};
 		}),
 	forInvoice: authedProcedure
 		.input(z.object({ invoiceId: z.string() }))

@@ -1,10 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { format } from "date-fns";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { modify, toastError } = vi.hoisted(() => ({
+const { modify, toastError, searchParams, regularTime } = vi.hoisted(() => ({
 	modify: vi.fn(),
-	toastError: vi.fn()
+	toastError: vi.fn(),
+	searchParams: { current: null as URLSearchParams | null },
+	regularTime: { claimsTravel: true }
 }));
 
 vi.mock("react-toastify", () => ({
@@ -13,8 +16,27 @@ vi.mock("react-toastify", () => ({
 vi.mock("next/router", () => ({
 	useRouter: () => ({ back: vi.fn(), push: vi.fn() })
 }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => null }));
-vi.mock("@/components/forms/client-select", () => ({ default: () => null }));
+vi.mock("next/navigation", () => ({
+	useSearchParams: () => searchParams.current
+}));
+vi.mock("@/components/forms/client-select", () => ({
+	default: ({
+		onValueChange,
+		value
+	}: {
+		onValueChange: (id: string) => void;
+		value: string;
+	}) => (
+		<select
+			aria-label="client"
+			value={value}
+			onChange={(e) => onValueChange(e.target.value)}
+		>
+			<option value="" />
+			<option value="c1">Ann</option>
+		</select>
+	)
+}));
 vi.mock("@/components/forms/support-item-select", () => ({
 	default: () => null
 }));
@@ -27,13 +49,101 @@ vi.mock("@/lib/trpc", () => ({
 		},
 		trip: { removeActivity: { useMutation: () => ({}) } },
 		user: { fetch: { useQuery: () => ({}) } },
-		clients: { byId: { useQuery: () => ({}) } }
+		regularTime: {
+			list: {
+				useQuery: () => ({
+					data: [
+						{
+							clientId: "c1",
+							startTime: new Date("1970-01-01T09:30:00Z"),
+							endTime: new Date("1970-01-01T12:00:00Z"),
+							supportItemId: "s1",
+							claimsTravel: regularTime.claimsTravel
+						}
+					]
+				})
+			}
+		},
+		clients: {
+			byId: {
+				useQuery: () => ({
+					data: { id: "c1", distanceToClient: 12, travelTimeToClient: 25 }
+				})
+			}
+		}
 	}
 }));
 
 import ActivityForm from "./activity-form";
 
 describe("ActivityForm", () => {
+	beforeEach(() => {
+		searchParams.current = null;
+		regularTime.claimsTravel = true;
+	});
+
+	it("fills the times from the picked Client's Regular Time", async () => {
+		render(<ActivityForm />);
+
+		await userEvent.selectOptions(screen.getByLabelText("client"), "c1");
+
+		expect(screen.getByDisplayValue("09:30")).toBeTruthy();
+		expect(screen.getByDisplayValue("12:00")).toBeTruthy();
+	});
+
+	it("fills the return trip when the Regular Time claims travel", async () => {
+		render(<ActivityForm />);
+
+		await userEvent.selectOptions(screen.getByLabelText("client"), "c1");
+
+		expect(
+			screen.getByLabelText<HTMLInputElement>("Transit Distance").value
+		).toBe("24");
+	});
+
+	it("leaves travel blank when the Regular Time doesn't claim it", async () => {
+		regularTime.claimsTravel = false;
+		render(<ActivityForm />);
+
+		await userEvent.selectOptions(screen.getByLabelText("client"), "c1");
+
+		expect(screen.getByDisplayValue("09:30")).toBeTruthy();
+		expect(
+			screen.getByLabelText<HTMLInputElement>("Transit Distance").value
+		).toBe("");
+		expect(
+			screen.getByLabelText<HTMLInputElement>("Transit Duration").value
+		).toBe("");
+	});
+
+	it("starts on the Client in the URL with their Regular Time", () => {
+		searchParams.current = new URLSearchParams({ client: "c1" });
+		render(<ActivityForm />);
+
+		expect(screen.getByLabelText<HTMLSelectElement>("client").value).toBe("c1");
+		expect(screen.getByDisplayValue("09:30")).toBeTruthy();
+		expect(screen.getByDisplayValue("12:00")).toBeTruthy();
+	});
+
+	it("starts a duplicate on the copied Client and times, dated today", () => {
+		render(
+			<ActivityForm
+				template={{
+					client: { id: "c1" },
+					supportItem: { id: "s1" },
+					startTime: new Date("1970-01-01T14:00:00Z"),
+					endTime: new Date("1970-01-01T16:15:00Z")
+				}}
+			/>
+		);
+
+		expect(screen.getByLabelText<HTMLSelectElement>("client").value).toBe("c1");
+		expect(screen.getByDisplayValue("14:00")).toBeTruthy();
+		expect(screen.getByDisplayValue("16:15")).toBeTruthy();
+		expect(screen.getByText(format(new Date(), "PP"))).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+	});
+
 	it("shows the server's reason when saving fails", async () => {
 		modify.mockRejectedValueOnce(
 			new Error("Invoice INV-7 is sent — amend it first")
@@ -72,7 +182,12 @@ describe("ActivityForm", () => {
 						date: new Date("2026-11-10T00:00:00Z"),
 						client: { id: "c1" },
 						supportItem: { id: "s1" },
-						invoice: { id: "inv1", invoiceNo: "INV-7", status: "SENT" }
+						invoice: {
+							id: "inv1",
+							invoiceNo: "INV-7",
+							displayInvoiceNo: "INV-7",
+							status: "SENT"
+						}
 					} as never
 				}
 			/>

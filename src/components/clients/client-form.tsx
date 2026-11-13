@@ -15,7 +15,6 @@ import type { ClientSchema } from "@/schema/client-schema";
 import { clientSchema } from "@/schema/client-schema";
 import { ClientByIdOutput } from "@/server/api/routers/client-router";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { useRouter } from "next/router";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
@@ -212,8 +211,12 @@ const ClientForm = ({ existingClient }: Props) => {
 						<Button type="submit" disabled={form.formState.isSubmitting}>
 							{formPurpose.charAt(0).toUpperCase() + formPurpose.slice(1)}
 						</Button>
-						<Button asChild type="button" variant="secondary">
-							<Link href="/dashboard/clients">Cancel</Link>
+						<Button
+							type="button"
+							variant="secondary"
+							onClick={() => router.back()}
+						>
+							Cancel
 						</Button>
 					</div>
 				</form>

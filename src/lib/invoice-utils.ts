@@ -1,4 +1,6 @@
+import { InvoiceStatus } from "@/generated/browser";
 import { round } from "./generic-utils";
+import { formatCurrency } from "./utils";
 
 const getNumber = (invoiceNo: string): number | undefined => {
 	const matches = invoiceNo.match(/\d+$/);
@@ -83,6 +85,21 @@ export function displayInvoiceNo(
 	return `${invoiceNo}${invoiceVersionSuffix(versionNumber)}`;
 }
 
+/** Inverse of `displayInvoiceNo` for numbers ending in a digit: "INV-1a" → INV-1 v2. */
+export function parseDisplayInvoiceNo(
+	display: string
+): { invoiceNo: string; versionNumber: number } | null {
+	const match = /^(.*\d)([a-z]+)$/i.exec(display.trim());
+	if (!match) return null;
+
+	let n = 0;
+	for (const char of match[2].toLowerCase()) {
+		n = n * 26 + SUFFIX_ALPHABET.indexOf(char) + 1;
+	}
+
+	return { invoiceNo: match[1], versionNumber: n + 1 };
+}
+
 /**
  * The number an invoice currently trades under: its latest version's display
  * number once sent, or the stored `invoiceNo` while it has never been sent.
@@ -92,6 +109,37 @@ export function currentDisplayInvoiceNo(invoice: {
 	versions?: { displayInvoiceNo: string }[];
 }): string {
 	return invoice.versions?.[0]?.displayInvoiceNo ?? invoice.invoiceNo;
+}
+
+/**
+ * A mailto link to the Client's invoice email, or null when they have none or
+ * the invoice is a draft, whose PDF carries the DRAFT watermark.
+ */
+export function invoiceEmailHref(
+	invoice: {
+		invoiceNo: string;
+		status: InvoiceStatus;
+		versions?: { displayInvoiceNo: string }[];
+		client: {
+			name: string;
+			number: string | null;
+			invoiceEmail: string | null;
+		};
+	},
+	total: number
+): string | null {
+	const { client } = invoice;
+	if (invoice.status === InvoiceStatus.CREATED || !client.invoiceEmail)
+		return null;
+
+	const displayNo = currentDisplayInvoiceNo(invoice);
+
+	return `mailto:${client.invoiceEmail}?${new URLSearchParams({
+		subject: `Invoice ${displayNo} - ${client.name}`,
+		body: `Hi,\n\nPlease find attached invoice ${displayNo} for ${client.name}${client.number ? ` (NDIS ${client.number})` : ""}, totalling ${formatCurrency(total)}.\n\nThanks`
+	})
+		.toString()
+		.replaceAll("+", "%20")}`;
 }
 
 /**

@@ -11,7 +11,9 @@ import {
 } from "@/components/ui/dialog";
 import { toastInvoiceError } from "@/components/invoices/use-invoice-actions";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { debounce } from "@/lib/generic-utils";
+import { todayKey } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { utcDate } from "@/lib/date-utils";
@@ -23,6 +25,7 @@ import { toast } from "react-toastify";
 const LogPaymentDialog = () => {
 	const [amountPaid, setAmountPaid] = useState(0);
 	const [invoicesToUpdate, setInvoicesToUpdate] = useState<string[]>([]);
+	const [paidOn, setPaidOn] = useState(todayKey);
 
 	const handleOpenChange = (open: boolean) => {
 		if (!open) {
@@ -30,6 +33,7 @@ const LogPaymentDialog = () => {
 			setTimeout(() => {
 				setAmountPaid(0);
 				setInvoicesToUpdate([]);
+				setPaidOn(todayKey());
 			}, 100);
 		}
 	};
@@ -51,10 +55,10 @@ const LogPaymentDialog = () => {
 	);
 
 	const updateMatchingInvoices = () => {
-		// Mark matching invoices as paid
 		markPaidMutation
 			.mutateAsync({
-				ids: invoicesToUpdate
+				ids: invoicesToUpdate,
+				paidAt: new Date(paidOn)
 			})
 			.then(() => {
 				trpcUtils.invoice.list.invalidate();
@@ -175,6 +179,18 @@ const LogPaymentDialog = () => {
 					}
 				/>
 
+				<div className="flex items-center gap-3">
+					<Label htmlFor="paid-on" className="shrink-0">
+						Paid on
+					</Label>
+					<Input
+						id="paid-on"
+						type="date"
+						value={paidOn}
+						onChange={(event) => setPaidOn(event.target.value)}
+					/>
+				</div>
+
 				{amountPaid > 0 &&
 					!isPending &&
 					(invoiceIds?.length ? (
@@ -193,7 +209,7 @@ const LogPaymentDialog = () => {
 						<Button
 							type="submit"
 							onClick={() => updateMatchingInvoices()}
-							disabled={invoicesToUpdate.length === 0}
+							disabled={invoicesToUpdate.length === 0 || !paidOn}
 						>
 							Mark as Paid
 						</Button>

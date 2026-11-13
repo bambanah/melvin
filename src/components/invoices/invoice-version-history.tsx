@@ -51,7 +51,8 @@ function InvoiceVersionHistory({ invoice }: { invoice: InvoiceByIdOutput }) {
 						<div className="flex min-w-0 flex-col gap-0.5">
 							<p className="text-sm font-medium">{version.displayInvoiceNo}</p>
 							<p className="text-foreground/60 text-xs">
-								Sent {format(utcDate(version.sentAt), "dd/MM/yyyy")}
+								{/* sentAt is the moment of sending, not a UTC-midnight date */}
+								Sent {format(version.sentAt, "dd/MM/yyyy")}
 								{version.paidAt &&
 									` · Paid ${format(utcDate(version.paidAt), "dd/MM/yyyy")}`}
 								{version.backfilled && " · Backfilled"}

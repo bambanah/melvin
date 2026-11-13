@@ -2,7 +2,15 @@ import InfiniteList from "@/components/shared/infinite-list";
 import ListFilterRow from "@/components/shared/list-filter-row";
 import ListPage from "@/components/shared/list-page";
 import { useRateContext } from "@/components/shared/use-rate-context";
-import { Badge } from "@/components/ui/badge";
+import { Badge, InvoiceStatusBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue
+} from "@/components/ui/select";
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
 import {
 	formatActivityDuration,
@@ -13,10 +21,14 @@ import { groupBy } from "@/lib/generic-utils";
 import { trpc } from "@/lib/trpc";
 import { ActivityListOutput } from "@/server/api/routers/activity-router";
 import { format } from "date-fns";
-import { Car, CircleDollarSign, Clock, User } from "lucide-react";
+import { Car, CircleDollarSign, Clock, FileText, User, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { assignedFilterMap, assignedFilters } from "./activity-list.constants";
+import { useRouter } from "next/router";
+import {
+	AssignedFilter,
+	assignedFilterMap,
+	assignedFilters
+} from "./activity-list.constants";
 
 interface Props {
 	invoiceId?: string;
@@ -31,18 +43,57 @@ const groupActivitiesByDate = (
 		? groupBy(activities, (activity) => new Date(activity.date).toUTCString())
 		: {};
 
+const filterQuery = (client: string, assigned?: AssignedFilter) => ({
+	...(client && { client }),
+	...(assigned && assigned !== "ALL" && { assigned: assigned.toLowerCase() })
+});
+
+// A new Activity starts on the filtered Client and returns to the same filters
+const createHref = (client: string, assigned?: AssignedFilter) => {
+	const listQuery = new URLSearchParams(
+		filterQuery(client, assigned)
+	).toString();
+	const redirectUrl = listQuery
+		? `/dashboard/activities?${listQuery}`
+		: "/dashboard/activities";
+	return `/dashboard/activities/create?${new URLSearchParams({
+		...(client && { client }),
+		redirectUrl
+	})}`;
+};
+
 function ActivityList({
 	invoiceId,
 	displayCreateButton = true,
 	groupByAssignedStatus = true
 }: Props) {
-	const [assignedFilter, setAssignedFilter] = useState<boolean | undefined>();
 	const rateContext = useRateContext();
+	const router = useRouter();
+	const clientId =
+		typeof router.query.client === "string" ? router.query.client : "";
+	const assigned = assignedFilters.find(
+		(filter) => filter.toLowerCase() === router.query.assigned
+	);
+	const assignedFilter = assigned ? assignedFilterMap[assigned] : undefined;
+	const updateUrl = (patch: { client?: string; assigned?: AssignedFilter }) =>
+		router.replace(
+			{
+				pathname: router.pathname,
+				query: filterQuery(patch.client ?? clientId, patch.assigned ?? assigned)
+			},
+			undefined,
+			{ shallow: true }
+		);
+	const setClientId = (client: string) => updateUrl({ client });
 
+	const { data: clientsData } = trpc.clients.list.useQuery({
+		includeInactive: true
+	});
 	const queryResult = trpc.activity.list.useInfiniteQuery(
 		{
 			assigned: groupByAssignedStatus ? assignedFilter : undefined,
-			invoiceId
+			invoiceId,
+			clientId: clientId || undefined
 		},
 		{
 			getNextPageParam: (lastPage) => lastPage.nextCursor
@@ -54,18 +105,37 @@ function ActivityList({
 			<ListPage.Header
 				title="Activities"
 				createNewHref={
-					displayCreateButton
-						? "/dashboard/activities/create?redirectUrl=/dashboard/activities"
-						: undefined
+					displayCreateButton ? createHref(clientId, assigned) : undefined
 				}
 			/>
 
+			<div className="flex items-center gap-2">
+				<Select value={clientId} onValueChange={setClientId}>
+					<SelectTrigger className="w-full sm:w-48" aria-label="Client filter">
+						<SelectValue placeholder="All Clients" />
+					</SelectTrigger>
+					<SelectContent>
+						{clientsData?.clients.map((client) => (
+							<SelectItem key={client.id} value={client.id}>
+								{client.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				{clientId && (
+					<Button variant="ghost" size="sm" onClick={() => setClientId("")}>
+						<X className="size-4" />
+						Clear
+					</Button>
+				)}
+			</div>
+
 			{groupByAssignedStatus && (
 				<ListFilterRow
-					items={assignedFilters.map((assigned) => ({
-						onClick: () => setAssignedFilter(assignedFilterMap[assigned]),
-						active: assignedFilter === assignedFilterMap[assigned],
-						children: assigned
+					items={assignedFilters.map((filter) => ({
+						onClick: () => updateUrl({ assigned: filter }),
+						active: assignedFilter === assignedFilterMap[filter],
+						children: filter
 					}))}
 				/>
 			)}
@@ -146,6 +216,19 @@ function ActivityList({
 														})}
 													</span>
 												</div>
+												{activity.invoice && (
+													<Link
+														href={`/dashboard/invoices/${activity.invoice.id}`}
+													>
+														<div className="text-foreground/80 flex items-center gap-2 md:flex-row-reverse">
+															<FileText className="h-4 w-4" />
+															<span>{activity.invoice.displayInvoiceNo}</span>
+															<InvoiceStatusBadge
+																invoiceStatus={activity.invoice.status}
+															/>
+														</div>
+													</Link>
+												)}
 											</div>
 										</div>
 									))}

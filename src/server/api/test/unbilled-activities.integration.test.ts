@@ -4,6 +4,8 @@ import prisma from "@/server/prisma";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
+const TODAY = new Date("2024-06-28T00:00:00.000Z");
+
 beforeEach(async () => {
 	await resetDb();
 });
@@ -120,7 +122,7 @@ describe("activity.unbilledList / unbilledSummary", () => {
 			"2024-02-01T00:00:00.000Z"
 		]);
 
-		const summary = await caller.activity.unbilledSummary();
+		const summary = await caller.activity.unbilledSummary({ today: TODAY });
 		expect(summary.count).toBe(2);
 	});
 
@@ -156,9 +158,30 @@ describe("activity.unbilledList / unbilledSummary", () => {
 			.flatMap((a) => billableLines(a, rateContext, { forDisplay: true }))
 			.reduce((sum, line) => sum + line.total, 0);
 
-		const summary = await caller.activity.unbilledSummary();
+		const summary = await caller.activity.unbilledSummary({ today: TODAY });
 		expect(summary.total).toBeCloseTo(expectedTotal, 2);
 		expect(summary.total).toBeGreaterThan(0);
+	});
+
+	test("summary leaves work dated after today out of the total and counts it as upcoming", async () => {
+		const owner = await createTestUser();
+		const caller = callerFor(owner);
+		const supportItem = await createSupportItem(owner);
+		const client = await createClient(owner);
+
+		for (const date of ["2024-06-27", "2024-06-28", "2024-07-01"]) {
+			await createActivity(owner, client.id, supportItem.id, {
+				date: `${date}T00:00:00.000Z`,
+				start: `${date}T09:00:00.000Z`,
+				end: `${date}T10:00:00.000Z`,
+				status: "PENDING"
+			});
+		}
+
+		const summary = await caller.activity.unbilledSummary({ today: TODAY });
+		expect(summary.count).toBe(2);
+		expect(summary.total).toBeCloseTo(200, 2);
+		expect(summary.upcomingCount).toBe(1);
 	});
 
 	test("orders oldest first by date then start time, across all months", async () => {
@@ -246,7 +269,7 @@ describe("activity.unbilledList / unbilledSummary", () => {
 		const { activities } = await caller.activity.unbilledList({});
 		expect(activities).toHaveLength(0);
 
-		const summary = await caller.activity.unbilledSummary();
+		const summary = await caller.activity.unbilledSummary({ today: TODAY });
 		expect(summary.count).toBe(0);
 		expect(summary.total).toBe(0);
 	});

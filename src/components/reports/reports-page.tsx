@@ -4,6 +4,7 @@ import {
 	DetailSection
 } from "@/components/shared/detail-page";
 import { Fact, FactGrid } from "@/components/shared/fact";
+import { Button } from "@/components/ui/button";
 import Loading from "@/components/ui/loading";
 import {
 	Select,
@@ -12,11 +13,17 @@ import {
 	SelectTrigger,
 	SelectValue
 } from "@/components/ui/select";
-import type { BillingReport } from "@/lib/billing-report";
+import {
+	invoiceRowsCsv,
+	type BillingReport,
+	type InvoiceRow
+} from "@/lib/billing-report";
 import { financialYearLabel } from "@/lib/financial-year";
+import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import {
+	Download,
 	FileText,
 	Info,
 	TrendingDown,
@@ -91,6 +98,17 @@ function TotalBilledFact({
 	);
 }
 
+function downloadCsv(rows: InvoiceRow[], fileName: string) {
+	const url = URL.createObjectURL(
+		new Blob([invoiceRowsCsv(rows)], { type: "text/csv" })
+	);
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = fileName;
+	anchor.click();
+	URL.revokeObjectURL(url);
+}
+
 function BackfilledCaveat({ count }: { count: number }) {
 	return (
 		<div className="text-foreground/60 bg-muted/40 flex items-start gap-2 rounded-xl border px-4 py-3 text-xs">
@@ -119,6 +137,7 @@ function EmptyYear({ label }: { label: string }) {
 export default function ReportsPage() {
 	const { financialYear, select } = useSelectedFinancialYear();
 	const { data: report, error } = trpc.report.billing.useQuery({
+		today: todayDate(),
 		financialYear
 	});
 
@@ -145,24 +164,40 @@ export default function ReportsPage() {
 				eyebrow={selectedLabel}
 				title="Reports"
 				actions={
-					<Select
-						value={String(report.selectedFinancialYear)}
-						onValueChange={(value) => select(Number(value))}
-					>
-						<SelectTrigger className="h-9 w-36" aria-label="Financial year">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{report.years.map((year) => (
-								<SelectItem
-									key={year.financialYear}
-									value={String(year.financialYear)}
-								>
-									{financialYearLabel(year.financialYear)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+					<>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={report.invoiceCount === 0}
+							onClick={() =>
+								downloadCsv(
+									report.invoices,
+									`invoices-${selectedLabel.replace(" ", "-")}.csv`
+								)
+							}
+						>
+							<Download className="h-4 w-4" />
+							Download CSV
+						</Button>
+						<Select
+							value={String(report.selectedFinancialYear)}
+							onValueChange={(value) => select(Number(value))}
+						>
+							<SelectTrigger className="h-9 w-36" aria-label="Financial year">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{report.years.map((year) => (
+									<SelectItem
+										key={year.financialYear}
+										value={String(year.financialYear)}
+									>
+										{financialYearLabel(year.financialYear)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</>
 				}
 			>
 				<FactGrid>

@@ -125,7 +125,7 @@ test("amend unlocks a PAID invoice back to CREATED, and re-sending adds v2 with 
 	const { caller, invoice } = await setupInvoiceWithActivity(user);
 
 	await caller.invoice.send({ ids: [invoice.id] });
-	await caller.invoice.markPaid({ ids: [invoice.id] });
+	await caller.invoice.markPaid({ ids: [invoice.id], paidAt: new Date() });
 
 	const amended = await caller.invoice.amend({ id: invoice.id });
 	expect(amended.status).toBe("CREATED");
@@ -164,9 +164,27 @@ test("markPaid rejects a draft invoice", async () => {
 	const user = await createTestUser();
 	const { caller, invoice } = await setupInvoiceWithActivity(user);
 
-	await expect(caller.invoice.markPaid({ ids: [invoice.id] })).rejects.toThrow(
-		TRPCError
-	);
+	await expect(
+		caller.invoice.markPaid({ ids: [invoice.id], paidAt: new Date() })
+	).rejects.toThrow(TRPCError);
+});
+
+test("markPaid records the given paid date on the invoice and the latest version", async () => {
+	const user = await createTestUser();
+	const { caller, invoice } = await setupInvoiceWithActivity(user);
+	const paidAt = new Date("2026-07-24T00:00:00Z");
+
+	await caller.invoice.send({ ids: [invoice.id] });
+	const { invoices } = await caller.invoice.markPaid({
+		ids: [invoice.id],
+		paidAt
+	});
+	expect(invoices[0].paidAt).toEqual(paidAt);
+
+	const v1 = await prisma.invoiceVersion.findFirstOrThrow({
+		where: { invoiceId: invoice.id, versionNumber: 1 }
+	});
+	expect(v1.paidAt).toEqual(paidAt);
 });
 
 test("unmarkPaid clears paidAt on the invoice and the latest version", async () => {
@@ -174,7 +192,7 @@ test("unmarkPaid clears paidAt on the invoice and the latest version", async () 
 	const { caller, invoice } = await setupInvoiceWithActivity(user);
 
 	await caller.invoice.send({ ids: [invoice.id] });
-	await caller.invoice.markPaid({ ids: [invoice.id] });
+	await caller.invoice.markPaid({ ids: [invoice.id], paidAt: new Date() });
 
 	const { invoices } = await caller.invoice.unmarkPaid({ ids: [invoice.id] });
 	expect(invoices[0].status).toBe("SENT");
@@ -326,9 +344,9 @@ test("send/amend/markPaid/unmarkPaid/deleteVersion are scoped to the caller's ow
 	await expect(callerB.invoice.amend({ id: invoice.id })).rejects.toThrow(
 		TRPCError
 	);
-	await expect(callerB.invoice.markPaid({ ids: [invoice.id] })).rejects.toThrow(
-		TRPCError
-	);
+	await expect(
+		callerB.invoice.markPaid({ ids: [invoice.id], paidAt: new Date() })
+	).rejects.toThrow(TRPCError);
 	await expect(
 		callerB.invoice.unmarkPaid({ ids: [invoice.id] })
 	).rejects.toThrow(TRPCError);
@@ -377,4 +395,65 @@ test("an invoice number already used for the Client is rejected", async () => {
 			activitiesToCreate: []
 		}
 	});
+});
+
+test("list search finds an amended invoice by its versioned number", async () => {
+	const user = await createTestUser();
+	const { caller, invoice } = await setupInvoiceWithActivity(user);
+
+	await caller.invoice.send({ ids: [invoice.id] });
+	await caller.invoice.amend({ id: invoice.id });
+	await caller.invoice.send({ ids: [invoice.id] });
+
+	const { invoices } = await caller.invoice.list({ search: "inv-1a" });
+	expect(invoices.map((i) => i.id)).toEqual([invoice.id]);
+
+	const { invoices: none } = await caller.invoice.list({ search: "INV-1b" });
+	expect(none).toEqual([]);
+});
+
+test("an Activity on a re-sent amended invoice shows its versioned number", async () => {
+	const user = await createTestUser();
+	const { caller, invoice, activity } = await setupInvoiceWithActivity(user);
+
+	await caller.invoice.send({ ids: [invoice.id] });
+	await caller.invoice.amend({ id: invoice.id });
+	await caller.invoice.send({ ids: [invoice.id] });
+
+	const byId = await caller.activity.byId({ id: activity.id });
+	expect(byId.invoice?.displayInvoiceNo).toBe("INV-1a");
+
+	const { activities } = await caller.activity.list({});
+	expect(activities[0].invoice?.displayInvoiceNo).toBe("INV-1a");
+});
+
+test("invoice.list pages through invoices created at the same moment without repeats or gaps", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const createdAt = new Date("2024-07-01T00:00:00Z");
+	const ids = await Promise.all(
+		[1, 2, 3, 4, 5].map(async (n) => {
+			const invoice = await prisma.invoice.create({
+				data: {
+					invoiceNo: `INV-${n}`,
+					clientId: client.id,
+					ownerId: user.id,
+					createdAt,
+					date: createdAt
+				}
+			});
+			return invoice.id;
+		})
+	);
+
+	const seen: string[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await caller.invoice.list({ limit: 1, cursor });
+		seen.push(...page.invoices.map((i) => i.id));
+		cursor = page.nextCursor;
+	} while (cursor && seen.length <= ids.length);
+
+	expect(seen.toSorted()).toEqual(ids.toSorted());
 });

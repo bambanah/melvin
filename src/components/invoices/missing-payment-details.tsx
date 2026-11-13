@@ -7,7 +7,9 @@ export const MissingPaymentDetails = () => {
 	if (!user) return null;
 
 	const missing = [
+		!user.name && "name",
 		!user.abn && "ABN",
+		!user.bankName && "bank name",
 		!user.bsb && "BSB",
 		!user.bankNumber && "account number"
 	].filter((field): field is string => !!field);
