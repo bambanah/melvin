@@ -192,14 +192,19 @@ test("Adding an activity refreshes the dashboard list view", async ({
 }) => {
 	const client = await createRandomClient();
 	const supportItem = await createDefaultSupportItem();
-	// The summary only renders once there is something unbilled
+	// Its row shows the list has loaded before adding
 	await createRandomActivity(client.id, supportItem.id);
 
 	await page.goto("/dashboard");
 	await page.getByRole("button", { name: "List" }).click();
-	const summary = page.getByText(/^\d+ activit(y|ies) · /);
-	await expect(summary).toBeVisible();
-	const countBefore = parseInt((await summary.textContent()) ?? "");
+	const newRow = page
+		.getByRole("link")
+		.filter({ hasText: client.name })
+		.filter({ hasText: "8:00 - 9:00" });
+	await expect(
+		page.getByRole("link").filter({ hasText: client.name })
+	).toBeVisible();
+	await expect(newRow).toBeHidden();
 
 	await page.getByRole("button", { name: "Add Activity" }).click();
 	await page.getByTestId("client-search-input").click();
@@ -209,5 +214,6 @@ test("Adding an activity refreshes the dashboard list view", async ({
 	await page.getByRole("button", { name: "Save all" }).click();
 
 	await waitForAlert(page, "saved");
-	await expect(summary).toHaveText(new RegExp(`^${countBefore + 1} activit`));
+	// Asserts on this Client's row: the unbilled count also moves with parallel tests.
+	await expect(newRow).toBeVisible();
 });

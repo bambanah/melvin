@@ -1,4 +1,5 @@
 import { ClientQuickSelect } from "@/components/forms/client-quick-select";
+import SupportItemSelect from "@/components/forms/support-item-select";
 import { GroupParticipantsEditor } from "@/components/forms/group-participants-editor";
 import { SummingDistanceInput } from "@/components/forms/summing-distance-input";
 import { TimeRangeInput } from "@/components/forms/time-range-input";
@@ -13,13 +14,18 @@ import {
 	DialogHeader,
 	DialogTitle
 } from "@/components/ui/dialog";
+import { Form, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { Label } from "@/components/ui/label";
+import { stripTimezone, toHHmm } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { addDays, format, subDays } from "date-fns";
 import {
 	ChevronDown,
 	ChevronUp,
+	Copy,
+	CopyCheck,
 	Link2,
 	Loader2,
 	Plus,
@@ -32,15 +38,27 @@ import {
 	Controller,
 	useFieldArray,
 	useForm,
+	useWatch,
 	type UseFormReturn
 } from "react-hook-form";
 import { toast } from "react-toastify";
 import {
 	buildBulkAddPayload,
 	createEmptyRow,
+	isEmptyRow,
 	multiActivityFormSchema,
+	rowsFromActivities,
 	type MultiActivityFormModel
 } from "./multi-activity-form-model";
+
+type Tab = "activities" | "regular";
+
+const TAB_KEY = "melvin:add-activities-tab";
+
+function getStoredTab(): Tab {
+	if (typeof window === "undefined") return "activities";
+	return localStorage.getItem(TAB_KEY) === "regular" ? "regular" : "activities";
+}
 
 interface Props {
 	date: Date | null;
@@ -59,7 +77,13 @@ export function MultiActivityForm({
 	const { data: { defaultSupportItemId, defaultGroupSupportItemId } = {} } =
 		trpc.user.fetch.useQuery();
 	const bulkAddMutation = trpc.activity.bulkAdd.useMutation();
-	const [tab, setTab] = useState<"activities" | "regular">("activities");
+	// The dialog renders nothing until opened, so the stored tab can't cause a
+	// hydration mismatch.
+	const [tab, setTab] = useState<Tab>(getStoredTab);
+	const selectTab = (key: Tab) => {
+		setTab(key);
+		localStorage.setItem(TAB_KEY, key);
+	};
 
 	const form = useForm<MultiActivityFormModel>({
 		resolver: zodResolver(multiActivityFormSchema),
@@ -76,6 +100,83 @@ export function MultiActivityForm({
 		name: "activities"
 	});
 
+	// Last week's Activities, less what's already entered, offered as a
+	// starting point while no row is filled in: the same weekday as rows, or
+	// the whole week up to the chosen day saved in one go.
+	const [date, activityRows] = useWatch({
+		control: form.control,
+		name: ["date", "activities"]
+	});
+	const weekStart = subDays(date, 6);
+	const { data: lastWeekActivities = [] } = trpc.activity.byDateRange.useQuery(
+		{
+			startDate: stripTimezone(subDays(weekStart, 7)),
+			endDate: stripTimezone(weekStart)
+		},
+		{ enabled: open }
+	);
+	const { data: weekActivities = [] } = trpc.activity.byDateRange.useQuery(
+		{
+			startDate: stripTimezone(weekStart),
+			endDate: stripTimezone(addDays(date, 1))
+		},
+		{ enabled: open }
+	);
+	const onDay = <T extends { date: Date }>(activities: T[], day: Date) =>
+		activities.filter(
+			(activity) => activity.date.getTime() === stripTimezone(day).getTime()
+		);
+	const weekDays = Array.from({ length: 7 }, (_, i) => {
+		const day = addDays(weekStart, i);
+		return {
+			day,
+			rows: rowsFromActivities(
+				onDay(lastWeekActivities, subDays(day, 7)),
+				onDay(weekActivities, day)
+			)
+		};
+	});
+	const lastWeek = subDays(date, 7);
+	const lastWeekRows = weekDays[6].rows;
+	const weekRowCount = weekDays.reduce((sum, { rows }) => sum + rows.length, 0);
+	const noRowsFilled = activityRows.every(isEmptyRow);
+	const canCopyLastWeek = lastWeekRows.length > 0 && noRowsFilled;
+	const canSaveLastWeek = weekRowCount > lastWeekRows.length && noRowsFilled;
+	const [savingWeek, setSavingWeek] = useState(false);
+
+	// One bulkAdd per day, so trips are only linked within a day
+	const saveLastWeek = async () => {
+		setSavingWeek(true);
+		let saved = 0;
+		try {
+			for (const { day, rows } of weekDays) {
+				if (rows.length === 0) continue;
+				const result = await bulkAddMutation.mutateAsync(
+					buildBulkAddPayload(rows, day, {
+						defaultSupportItemId: defaultSupportItemId ?? undefined,
+						defaultGroupSupportItemId: defaultGroupSupportItemId ?? undefined
+					})
+				);
+				saved += result.activities.length;
+			}
+			toast.success(
+				`${saved} ${saved === 1 ? "activity" : "activities"} saved`
+			);
+			onSuccess?.();
+			onOpenChange(false);
+		} catch {
+			toast.error(
+				`Failed to save last week's activities (${saved} already saved)`
+			);
+		} finally {
+			await trpcUtils.activity.invalidate();
+			setSavingWeek(false);
+		}
+	};
+
+	// A row added with 'Add activity' opens its Client picker, ready to type
+	const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
+
 	const addRow = () => {
 		const rows = form.getValues("activities");
 		const lastRow = rows[rows.length - 1];
@@ -86,10 +187,13 @@ export function MultiActivityForm({
 			newRow.timeRange.startTime = lastRow.timeRange.endTime;
 		}
 
+		setPickerRowIndex(rows.length);
 		append(newRow);
 	};
 
-	const onSubmit = async (data: MultiActivityFormModel) => {
+	// nextDay keeps the dialog open on the following day, ready for the next
+	// Copy, instead of closing.
+	const save = async (data: MultiActivityFormModel, nextDay: boolean) => {
 		const payload = buildBulkAddPayload(data.activities, data.date, {
 			defaultSupportItemId: defaultSupportItemId ?? undefined,
 			defaultGroupSupportItemId: defaultGroupSupportItemId ?? undefined
@@ -110,12 +214,14 @@ export function MultiActivityForm({
 				`${result.activities.length} ${result.activities.length === 1 ? "activity" : "activities"} saved${tripMessage}`
 			);
 
-			onSuccess?.();
-			onOpenChange(false);
+			if (!nextDay) {
+				onSuccess?.();
+				onOpenChange(false);
+			}
 
-			// Reset rows, keeping the selected date
+			setPickerRowIndex(null);
 			form.reset({
-				date: form.getValues("date"),
+				date: nextDay ? addDays(data.date, 1) : data.date,
 				activities: [createEmptyRow()]
 			});
 		} catch {
@@ -148,7 +254,7 @@ export function MultiActivityForm({
 							type="button"
 							role="tab"
 							aria-selected={tab === key}
-							onClick={() => setTab(key)}
+							onClick={() => selectTab(key)}
 							className={cn(
 								"flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors",
 								tab === key
@@ -162,74 +268,123 @@ export function MultiActivityForm({
 				</div>
 
 				{tab === "regular" ? (
-					<RegularTimeTab
-						date={initialDate ?? new Date()}
-						onDone={() => {
-							onSuccess?.();
-							onOpenChange(false);
-						}}
-					/>
+					<RegularTimeTab date={initialDate ?? new Date()} />
 				) : (
-					<form onSubmit={form.handleSubmit(onSubmit, onInvalid)}>
-						<div className="flex flex-col gap-6">
-							<div className="flex items-center gap-4">
-								<Label className="w-12">Date</Label>
-								<Controller
-									control={form.control}
-									name="date"
-									render={({ field }) => (
-										<DatePicker
-											date={field.value}
-											setDate={(d) => d && field.onChange(d)}
-										/>
-									)}
-								/>
-							</div>
-
-							<div className="flex flex-col gap-4">
-								{fields.map((field, index) => (
-									<ActivityRow
-										key={field.id}
-										form={form}
-										index={index}
-										defaultSupportItemId={defaultSupportItemId ?? undefined}
-										onRemove={() => remove(index)}
-										canRemove={fields.length > 1}
+					<Form {...form}>
+						<form
+							onSubmit={form.handleSubmit(
+								(data) => save(data, false),
+								onInvalid
+							)}
+						>
+							<div className="flex flex-col gap-6">
+								<div className="flex items-center gap-4">
+									<Label className="w-12">Date</Label>
+									<Controller
+										control={form.control}
+										name="date"
+										render={({ field }) => (
+											<DatePicker
+												date={field.value}
+												setDate={(d) => d && field.onChange(d)}
+											/>
+										)}
 									/>
-								))}
+								</div>
+
+								{canCopyLastWeek && (
+									<Button
+										type="button"
+										variant="outline"
+										onClick={() => {
+											setPickerRowIndex(null);
+											form.setValue("activities", lastWeekRows);
+										}}
+									>
+										<Copy className="mr-2 h-4 w-4" />
+										Copy {lastWeekRows.length} from{" "}
+										{format(lastWeek, "EEE d MMM")}
+									</Button>
+								)}
+
+								{canSaveLastWeek && (
+									<Button
+										type="button"
+										variant="outline"
+										disabled={savingWeek}
+										onClick={saveLastWeek}
+									>
+										{savingWeek ? (
+											<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+										) : (
+											<CopyCheck className="mr-2 h-4 w-4" />
+										)}
+										Save {weekRowCount} from{" "}
+										{format(subDays(weekStart, 7), "d MMM")} -{" "}
+										{format(lastWeek, "d MMM")}
+									</Button>
+								)}
+
+								<div className="flex flex-col gap-4">
+									{fields.map((field, index) => (
+										<ActivityRow
+											key={field.id}
+											form={form}
+											index={index}
+											defaultSupportItemId={defaultSupportItemId ?? undefined}
+											defaultGroupSupportItemId={
+												defaultGroupSupportItemId ?? undefined
+											}
+											onRemove={() => remove(index)}
+											canRemove={fields.length > 1}
+											openClientPicker={index === pickerRowIndex}
+										/>
+									))}
+								</div>
+
+								<Button
+									type="button"
+									variant="outline"
+									onClick={addRow}
+									className="w-full"
+								>
+									<Plus className="mr-2 h-4 w-4" />
+									Add activity
+								</Button>
 							</div>
 
-							<Button
-								type="button"
-								variant="outline"
-								onClick={addRow}
-								className="w-full"
-							>
-								<Plus className="mr-2 h-4 w-4" />
-								Add activity
-							</Button>
-						</div>
-
-						<DialogFooter className="mt-6">
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => onOpenChange(false)}
-							>
-								Cancel
-							</Button>
-							<Button type="submit" disabled={bulkAddMutation.isPending}>
-								{bulkAddMutation.isPending ? (
-									<>
-										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-										Saving...
-									</>
-								) : (
-									"Save all"
-								)}
-							</Button>
-						</DialogFooter>
-					</form>
+							<DialogFooter className="mt-6">
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => onOpenChange(false)}
+								>
+									Cancel
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={bulkAddMutation.isPending}
+									onClick={form.handleSubmit(
+										(data) => save(data, true),
+										onInvalid
+									)}
+								>
+									Save & next day
+								</Button>
+								<Button type="submit" disabled={bulkAddMutation.isPending}>
+									{bulkAddMutation.isPending ? (
+										<>
+											<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+											Saving...
+										</>
+									) : (
+										"Save all"
+									)}
+								</Button>
+							</DialogFooter>
+						</form>
+					</Form>
 				)}
 			</DialogContent>
 		</Dialog>
@@ -240,37 +395,57 @@ interface ActivityRowProps {
 	form: UseFormReturn<MultiActivityFormModel>;
 	index: number;
 	defaultSupportItemId?: string;
+	defaultGroupSupportItemId?: string;
 	onRemove: () => void;
 	canRemove: boolean;
+	openClientPicker: boolean;
 }
 
 function ActivityRow({
 	form,
 	index,
 	defaultSupportItemId,
+	defaultGroupSupportItemId,
 	onRemove,
-	canRemove
+	canRemove,
+	openClientPicker
 }: ActivityRowProps) {
 	const [showAdvanced, setShowAdvanced] = useState(false);
 
-	const { control, watch, setValue, clearErrors, formState } = form;
+	const { control, watch, getValues, setValue, clearErrors, formState } = form;
+	const { data: regularTimes } = trpc.regularTime.list.useQuery();
 	const rowErrors = formState.errors.activities?.[index];
 
 	const isGroup = watch(`activities.${index}.isGroup`);
 	const startTime = watch(`activities.${index}.timeRange.startTime`);
 	const clientId = watch(`activities.${index}.clientId`);
-	const supportItemId = watch(`activities.${index}.supportItemId`);
 
 	// Check if this activity is contiguous with a potential previous one
 	const isContiguous = startTime !== "";
 
 	const handleGroupToggle = () => {
 		setValue(`activities.${index}.isGroup`, !isGroup);
-		// Enabling group starts the participant list fresh
+		// Enabling group starts the participant list fresh, and drops any solo
+		// Support Item taken from a Regular Time
 		if (!isGroup) {
 			setValue(`activities.${index}.groupClientIds`, []);
+			setValue(`activities.${index}.supportItemId`, "");
 		}
 		clearErrors(`activities.${index}.groupClientIds`);
+	};
+
+	// A solo row with no end time yet starts from the Client's Regular Time,
+	// replacing the start time an added row takes from the row above
+	const prefillRegularTime = (id: string) => {
+		const regularTime = regularTimes?.find((rt) => rt.clientId === id);
+		const { endTime } = getValues(`activities.${index}.timeRange`);
+		if (!regularTime || isGroup || endTime) return;
+		setValue(`activities.${index}.timeRange`, {
+			startTime: toHHmm(regularTime.startTime),
+			endTime: toHHmm(regularTime.endTime)
+		});
+		setValue(`activities.${index}.supportItemId`, regularTime.supportItemId);
+		clearErrors(`activities.${index}.timeRange`);
 	};
 
 	return (
@@ -326,7 +501,11 @@ function ActivityRow({
 						render={({ field }) => (
 							<ClientQuickSelect
 								value={field.value}
-								onChange={field.onChange}
+								defaultOpen={openClientPicker}
+								onChange={(id) => {
+									field.onChange(id);
+									prefillRegularTime(id);
+								}}
 							/>
 						)}
 					/>
@@ -437,14 +616,24 @@ function ActivityRow({
 					</button>
 
 					{showAdvanced && (
-						<div className="mt-2">
-							<Label>Support Item</Label>
-							<p className="text-muted-foreground text-xs">
-								{supportItemId || defaultSupportItemId
-									? "Using custom support item"
-									: "Using default support item"}
-							</p>
-						</div>
+						<FormField
+							control={control}
+							name={`activities.${index}.supportItemId`}
+							render={({ field }) => (
+								<FormItem className="mt-2">
+									<FormLabel>Support Item</FormLabel>
+									<SupportItemSelect
+										value={
+											field.value ||
+											(isGroup
+												? defaultGroupSupportItemId
+												: defaultSupportItemId)
+										}
+										onValueChange={field.onChange}
+									/>
+								</FormItem>
+							)}
+						/>
 					)}
 				</div>
 			</div>

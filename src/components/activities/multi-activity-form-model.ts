@@ -1,4 +1,4 @@
-import { stripTimezone } from "@/lib/date-utils";
+import { stripTimezone, toHHmm } from "@/lib/date-utils";
 import {
 	activitySchema,
 	activityTransportItemSchema,
@@ -189,4 +189,92 @@ export function buildBulkAddPayload(
 	});
 
 	return { activities, autoCreateTrip: !hasGroupActivities };
+}
+
+export interface CopiedActivity {
+	startTime: Date | null;
+	endTime: Date | null;
+	client: { id: string } | null;
+	supportItem: { id: string; isGroup: boolean | null };
+	transportItems: {
+		type: ActivityTransportItemSchema["type"];
+		amount: { toString(): string };
+		note: string | null;
+	}[];
+}
+
+/**
+ * Turn a past day's Activities back into form rows. Untimed Activities are
+ * skipped, as are any without a Client. Group Activities sharing a time span
+ * and Support Item become one group row, led by the participant with
+ * transport. Rows overlapping an `alreadyEntered` Activity of one of their
+ * Clients are dropped, since bulkAdd doesn't reject duplicates.
+ */
+export function rowsFromActivities(
+	activities: CopiedActivity[],
+	alreadyEntered: CopiedActivity[] = []
+): ActivityRowModel[] {
+	const rows: ActivityRowModel[] = [];
+	const groupRows = new Map<string, ActivityRowModel>();
+
+	for (const activity of activities) {
+		const { client } = activity;
+		if (!client || !activity.startTime || !activity.endTime) continue;
+		const timeRange = {
+			startTime: toHHmm(activity.startTime),
+			endTime: toHHmm(activity.endTime)
+		};
+
+		const distance = activity.transportItems.find(
+			(item) => item.type === "DISTANCE"
+		);
+		const row: ActivityRowModel = {
+			...createEmptyRow(),
+			clientId: client.id,
+			isGroup: !!activity.supportItem.isGroup,
+			timeRange,
+			transportKm: distance ? Number(distance.amount) : undefined,
+			transportItems: activity.transportItems
+				.filter((item) => item.type !== "DISTANCE")
+				.map(({ type, amount, note }) => ({
+					type,
+					amount: Number(amount),
+					note: note ?? undefined
+				})),
+			supportItemId: activity.supportItem.id
+		};
+		if (!row.isGroup) {
+			rows.push(row);
+			continue;
+		}
+
+		const groupKey = `${timeRange.startTime}-${timeRange.endTime}-${row.supportItemId}`;
+		const groupRow = groupRows.get(groupKey);
+		if (!groupRow) {
+			groupRows.set(groupKey, row);
+			rows.push(row);
+		} else if (activity.transportItems.length > 0) {
+			// Only the primary participant carries transport
+			groupRow.groupClientIds.push(groupRow.clientId);
+			Object.assign(groupRow, {
+				...row,
+				groupClientIds: groupRow.groupClientIds
+			});
+		} else {
+			groupRow.groupClientIds.push(client.id);
+		}
+	}
+
+	return rows.filter(
+		(row) =>
+			!alreadyEntered.some(
+				(entered) =>
+					entered.client &&
+					[row.clientId, ...row.groupClientIds].includes(entered.client.id) &&
+					entered.startTime &&
+					entered.endTime &&
+					toHHmm(entered.startTime) < row.timeRange.endTime &&
+					toHHmm(entered.endTime) > row.timeRange.startTime
+			)
+	);
 }

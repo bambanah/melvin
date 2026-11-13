@@ -246,3 +246,35 @@ test("list offers only active Clients that have a Regular Time", async () => {
 	});
 	expect(format(utcDate(list[0].startTime), "HH:mm")).toBe("14:35");
 });
+
+test("suggest copies the Client's latest solo, hourly Activity, or is null without one", async () => {
+	const { user, caller, client, supportItem } = await setUp();
+	const groupItem = await createSupportItem(user.id, { isGroup: true });
+
+	expect(await caller.regularTime.suggest({ clientId: client.id })).toBeNull();
+
+	const addOn = (date: string, startTime: string, supportItemId: string) =>
+		caller.activity.add({
+			activity: {
+				clientId: client.id,
+				supportItemId,
+				date: new Date(date),
+				startTime,
+				endTime: "17:00",
+				transitDistance: "12"
+			}
+		});
+	await addOn("2024-03-04", "09:00", supportItem.id);
+	await addOn("2024-03-11", "13:15", supportItem.id);
+	await addOn("2024-03-11", "10:00", supportItem.id);
+	await addOn("2024-03-18", "15:00", groupItem.id);
+
+	const suggestion = await caller.regularTime.suggest({ clientId: client.id });
+
+	expect(suggestion).toMatchObject({
+		supportItemId: supportItem.id,
+		claimsTravel: true
+	});
+	expect(format(utcDate(suggestion!.startTime), "HH:mm")).toBe("13:15");
+	expect(format(utcDate(suggestion!.endTime), "HH:mm")).toBe("17:00");
+});

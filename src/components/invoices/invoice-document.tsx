@@ -8,11 +8,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
 	useDownloadInvoicePdf,
-	useInvalidateInvoice
+	useSendAndDownloadInvoices
 } from "@/components/invoices/use-invoice-actions";
 import { InvoiceStatus } from "@/generated/browser";
 import { currentDisplayInvoiceNo } from "@/lib/invoice-utils";
-import { trpc } from "@/lib/trpc";
 import type { InvoiceByIdOutput } from "@/server/api/routers/invoice-router";
 import { ChevronDown, Download, Search } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -32,9 +31,8 @@ const PdfPreview = dynamic(() => import("@/components/invoices/pdf-preview"), {
 function InvoiceDocument({ invoice }: { invoice: InvoiceByIdOutput }) {
 	const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-	const sendMutation = trpc.invoice.send.useMutation();
-	const invalidateInvoice = useInvalidateInvoice(invoice.id);
 	const downloadPdf = useDownloadInvoicePdf(invoice.id);
+	const sendAndDownload = useSendAndDownloadInvoices();
 
 	const isDraft = invoice.status === InvoiceStatus.CREATED;
 	const hasActivities = invoice.activities.length > 0;
@@ -44,17 +42,6 @@ function InvoiceDocument({ invoice }: { invoice: InvoiceByIdOutput }) {
 	const currentFileName = isDraft
 		? invoice.invoiceNo
 		: currentDisplayInvoiceNo(invoice);
-
-	const sendAndDownload = async () => {
-		const { invoices } = await sendMutation.mutateAsync({ ids: [invoice.id] });
-
-		// Let the refetch land before the (slow) PDF fetch starts - issued in
-		// the same tick they'd share an HTTP batch, and the page would sit on
-		// stale draft actions until the PDF render finished.
-		await invalidateInvoice();
-
-		await downloadPdf(currentDisplayInvoiceNo(invoices[0] ?? invoice));
-	};
 
 	return (
 		<section className="bg-card overflow-hidden rounded-xl border">
@@ -79,7 +66,7 @@ function InvoiceDocument({ invoice }: { invoice: InvoiceByIdOutput }) {
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								className="cursor-pointer"
-								onClick={sendAndDownload}
+								onClick={() => sendAndDownload([invoice.id])}
 							>
 								Send & download
 							</DropdownMenuItem>

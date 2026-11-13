@@ -4,7 +4,9 @@ import {
 	buildBulkAddPayload,
 	createEmptyRow,
 	multiActivityFormSchema,
-	type ActivityRowModel
+	rowsFromActivities,
+	type ActivityRowModel,
+	type CopiedActivity
 } from "./multi-activity-form-model";
 
 const DATE = new Date("2026-07-20T00:00:00Z");
@@ -197,5 +199,92 @@ describe("multiActivityFormSchema validation", () => {
 				(i) => i.path.join(".") === "activities.1.timeRange"
 			)
 		).toBe(true);
+	});
+});
+
+describe("rowsFromActivities", () => {
+	const time = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00Z`);
+	const solo = { id: "solo-item", isGroup: false };
+	const group = { id: "group-item", isGroup: true };
+	const activity = (
+		clientId: string,
+		supportItem: { id: string; isGroup: boolean | null },
+		transportItems: CopiedActivity["transportItems"] = []
+	): CopiedActivity => ({
+		startTime: time("09:00"),
+		endTime: time("10:30"),
+		client: { id: clientId },
+		supportItem,
+		transportItems
+	});
+
+	it("copies a solo Activity's times, Support Item and transport", () => {
+		expect(
+			rowsFromActivities([
+				activity("ann", solo, [
+					{ type: "DISTANCE", amount: "12.5", note: null },
+					{ type: "PARKING", amount: "4", note: "carpark" }
+				])
+			])
+		).toEqual([
+			{
+				...createEmptyRow(),
+				clientId: "ann",
+				timeRange: { startTime: "09:00", endTime: "10:30" },
+				transportKm: 12.5,
+				transportItems: [{ type: "PARKING", amount: 4, note: "carpark" }],
+				supportItemId: "solo-item"
+			}
+		]);
+	});
+
+	it("skips untimed Activities", () => {
+		expect(
+			rowsFromActivities([{ ...activity("ann", solo), startTime: null }])
+		).toEqual([]);
+	});
+
+	it("merges a group's Activities into one row led by the participant with transport", () => {
+		const rows = rowsFromActivities([
+			activity("bob", group),
+			activity("ann", group, [{ type: "DISTANCE", amount: "3", note: null }]),
+			activity("cat", group),
+			activity("dan", solo)
+		]);
+
+		expect(rows).toHaveLength(2);
+		expect(rows[0]).toMatchObject({
+			clientId: "ann",
+			isGroup: true,
+			groupClientIds: ["bob", "cat"],
+			transportKm: 3,
+			supportItemId: "group-item"
+		});
+		expect(rows[1]).toMatchObject({ clientId: "dan", isGroup: false });
+	});
+
+	it("drops rows a Client already has an overlapping Activity for", () => {
+		const entered = (clientId: string, start: string, end: string) => ({
+			...activity(clientId, solo),
+			startTime: time(start),
+			endTime: time(end)
+		});
+
+		const rows = rowsFromActivities(
+			[
+				activity("ann", solo),
+				activity("bob", solo),
+				activity("cat", group),
+				activity("dan", group)
+			],
+			[
+				entered("ann", "10:00", "11:00"),
+				entered("bob", "10:30", "11:30"),
+				entered("eve", "09:00", "10:30"),
+				entered("dan", "09:30", "10:00")
+			]
+		);
+
+		expect(rows.map((row) => row.clientId)).toEqual(["bob"]);
 	});
 });

@@ -64,7 +64,18 @@ const LogPaymentDialog = () => {
 
 	useEffect(() => {
 		// Check for invoices matching the total
-		if (amountPaid > 0) fetchMatchingInvoiceIds();
+		if (amountPaid > 0)
+			fetchMatchingInvoiceIds().then(({ data }) => {
+				// Tick a lone match whose totals are each unique to one invoice.
+				const [match, ...others] = data?.invoiceIds ?? [];
+				setInvoicesToUpdate(
+					match &&
+						others.length === 0 &&
+						match.every((id) => !Array.isArray(id))
+						? (match as string[])
+						: []
+				);
+			});
 	}, [amountPaid, fetchMatchingInvoiceIds]);
 
 	function InvoiceCard({ invoiceId }: { invoiceId: string }) {

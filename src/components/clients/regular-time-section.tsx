@@ -13,15 +13,15 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "@/components/ui/select";
-import { formatTimeSpan, utcDate } from "@/lib/date-utils";
+import { formatTimeSpan, toHHmm } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import {
 	regularTimeSchema,
 	type RegularTimeSchema
 } from "@/schema/regular-time-schema";
 import type { ClientByIdOutput } from "@/server/api/routers/client-router";
+import type { RegularTimeSuggestOutput } from "@/server/api/routers/regular-time-router";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
 import { CalendarClock, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -98,18 +98,25 @@ export function RegularTimeSection({ client }: { client: ClientByIdOutput }) {
 	);
 }
 
-const toHHmm = (time: Date) => format(utcDate(time), "HH:mm");
-
 function editorDefaults(
 	regularTime: RegularTime | null,
+	suggestion: RegularTimeSuggestOutput | undefined,
 	defaultSupportItemId: string
 ): RegularTimeSchema {
-	return regularTime
+	if (regularTime) {
+		return {
+			startTime: toHHmm(regularTime.startTime),
+			endTime: toHHmm(regularTime.endTime),
+			supportItemId: regularTime.supportItem.id,
+			claimsTravel: regularTime.claimsTravel
+		};
+	}
+	return suggestion
 		? {
-				startTime: toHHmm(regularTime.startTime),
-				endTime: toHHmm(regularTime.endTime),
-				supportItemId: regularTime.supportItem.id,
-				claimsTravel: regularTime.claimsTravel
+				startTime: toHHmm(suggestion.startTime),
+				endTime: toHHmm(suggestion.endTime),
+				supportItemId: suggestion.supportItemId,
+				claimsTravel: suggestion.claimsTravel
 			}
 		: {
 				startTime: "",
@@ -130,6 +137,11 @@ function RegularTimeEditor({
 	const setMutation = trpc.regularTime.set.useMutation();
 	const { data: user } = trpc.user.fetch.useQuery();
 	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
+	// A new Regular Time starts as a copy of the Client's latest Activity.
+	const { data: suggestion } = trpc.regularTime.suggest.useQuery(
+		{ clientId: client.id },
+		{ enabled: !client.regularTime }
+	);
 
 	const soloHourlyItems = (supportItems ?? []).filter(
 		(item) => item.rateType === "HOUR" && !item.isGroup
@@ -140,7 +152,11 @@ function RegularTimeEditor({
 
 	const form = useForm<RegularTimeSchema>({
 		resolver: zodResolver(regularTimeSchema),
-		values: editorDefaults(client.regularTime, defaultSupportItemId),
+		values: editorDefaults(
+			client.regularTime,
+			suggestion ?? undefined,
+			defaultSupportItemId
+		),
 		resetOptions: { keepDirtyValues: true }
 	});
 

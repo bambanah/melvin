@@ -94,44 +94,50 @@ export function currentDisplayInvoiceNo(invoice: {
 	return invoice.versions?.[0]?.displayInvoiceNo ?? invoice.invoiceNo;
 }
 
+/**
+ * A total shared by several invoices is used either once ("one of these") or
+ * for all of them, so a lump sum covering every invoice of equal total matches.
+ */
 export function invoiceCandidatesFromPaymentAmount(
 	paymentAmount: number,
 	invoiceTotals: Map<number, string | string[]>
 ): (string | string[])[][] {
-	const totalAmounts = [...invoiceTotals.keys()].sort((a, b) => a - b);
+	const totals = [...invoiceTotals.entries()].sort(([a], [b]) => a - b);
 
-	const result: number[][] = [];
+	const result: (string | string[])[][] = [];
 
 	function backtrack(
-		currentCombo: number[],
+		currentCombo: (string | string[])[],
 		currentSum: number,
 		candidateIndex: number
 	): void {
 		if (currentSum === paymentAmount) {
-			result.push([...currentCombo]);
+			result.push(currentCombo);
 			return;
-		} else if (
-			candidateIndex >= totalAmounts.length ||
-			currentSum > paymentAmount
-		) {
+		} else if (candidateIndex >= totals.length || currentSum > paymentAmount) {
 			return;
 		}
 
-		backtrack([...currentCombo], currentSum, candidateIndex + 1);
+		const [total, ids] = totals[candidateIndex];
 
-		currentCombo.push(totalAmounts[candidateIndex]);
+		backtrack(currentCombo, currentSum, candidateIndex + 1);
+
 		backtrack(
-			[...currentCombo],
-			round(currentSum + totalAmounts[candidateIndex], 2),
+			[...currentCombo, ids],
+			round(currentSum + total, 2),
 			candidateIndex + 1
 		);
+
+		if (Array.isArray(ids)) {
+			backtrack(
+				[...currentCombo, ...ids],
+				round(currentSum + total * ids.length, 2),
+				candidateIndex + 1
+			);
+		}
 	}
 
 	backtrack([], 0, 0);
 
-	return result.map((invoiceIds) =>
-		invoiceIds
-			.map((id) => invoiceTotals.get(id))
-			.filter((v): v is string | string[] => v !== undefined)
-	);
+	return result;
 }

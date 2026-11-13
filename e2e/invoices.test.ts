@@ -33,7 +33,7 @@ test("Can create, update, and delete invoices", async ({ page }) => {
 		page.getByRole("checkbox", { name: supportItem.description })
 	).toBeChecked();
 
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("button", { name: "Create", exact: true }).click();
 	await waitForAlert(page, "invoice created");
 
 	await page
@@ -59,6 +59,72 @@ test("Can create, update, and delete invoices", async ({ page }) => {
 	await page.getByRole("menuitem", { name: "Delete" }).click();
 });
 
+test("Can send & download a draft invoice from the list", async ({ page }) => {
+	await page.goto("/dashboard");
+	const client = await createRandomClient();
+	const supportItem = await createRandomSupportItem();
+	await createRandomActivity(client.id, supportItem.id);
+
+	const invoice = randomInvoice();
+
+	// Opened from the list, so Create goes back to it.
+	await page.goto("/dashboard/invoices");
+	await page.getByRole("link", { name: "Add" }).click();
+	await page.getByLabel("Client").click();
+	await page.getByLabel(client.name).first().click();
+	await expect(page.getByLabel("Invoice Number")).toHaveValue(
+		new RegExp(`^${client.invoiceNumberPrefix}`)
+	);
+	await page.getByLabel("Invoice Number").fill(invoice.invoiceNo);
+	await page.getByRole("button", { name: "Create", exact: true }).click();
+	await waitForAlert(page, "invoice created");
+
+	const invoiceRow = page
+		.getByRole("row")
+		.filter({ hasText: invoice.invoiceNo });
+	await invoiceRow.getByTestId("more-actions").click();
+	await page.getByRole("menuitem", { name: "Send & download" }).click();
+
+	await expect(invoiceRow.getByText("SENT", { exact: true })).toBeVisible({
+		timeout: 10000
+	});
+});
+
+test("Can send every listed draft from the list header", async ({ page }) => {
+	await page.goto("/dashboard");
+	const client = await createRandomClient();
+	const supportItem = await createRandomSupportItem();
+	await createRandomActivity(client.id, supportItem.id);
+
+	const invoice = randomInvoice();
+
+	// Opened from the list, so Create goes back to it.
+	await page.goto("/dashboard/invoices");
+	await page.getByRole("link", { name: "Add" }).click();
+	await page.getByLabel("Client").click();
+	await page.getByLabel(client.name).first().click();
+	await expect(page.getByLabel("Invoice Number")).toHaveValue(
+		new RegExp(`^${client.invoiceNumberPrefix}`)
+	);
+	await page.getByLabel("Invoice Number").fill(invoice.invoiceNo);
+	await page.getByRole("button", { name: "Create", exact: true }).click();
+	await waitForAlert(page, "invoice created");
+
+	// Filtered to this Client so drafts from parallel tests aren't sent.
+	await page.goto(`/dashboard/invoices?client=${client.id}`);
+	await page.getByRole("button", { name: "Send 1 draft" }).click();
+
+	await expect(
+		page
+			.getByRole("row")
+			.filter({ hasText: invoice.invoiceNo })
+			.getByText("SENT", { exact: true })
+	).toBeVisible({ timeout: 10000 });
+	await expect(
+		page.getByRole("button", { name: /^Send \d+ drafts?$/ })
+	).toBeHidden();
+});
+
 test("Invoice filters persist in URL and across navigation", async ({
 	page
 }) => {
@@ -80,7 +146,7 @@ test("Invoice filters persist in URL and across navigation", async ({
 	await expect(
 		page.getByRole("checkbox", { name: supportItem.description })
 	).toBeChecked();
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("button", { name: "Create", exact: true }).click();
 	await waitForAlert(page, "invoice created");
 
 	// Wait for table to load with the new invoice before searching
@@ -150,7 +216,7 @@ test("Invoice filters persist across page reload", async ({ page }) => {
 	await expect(
 		page.getByRole("checkbox", { name: supportItem.description })
 	).toBeChecked();
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("button", { name: "Create", exact: true }).click();
 	await waitForAlert(page, "invoice created");
 
 	// Wait for table to load with the new invoice before searching
@@ -234,4 +300,33 @@ test("Mobile layout displays correctly", async ({ page }) => {
 	await expect(
 		page.getByRole("button", { name: "Clear filters" })
 	).toBeVisible();
+});
+
+test("Create & next Client moves on to another Client with Pending Activities", async ({
+	page
+}) => {
+	await page.goto("/dashboard");
+	const supportItem = await createRandomSupportItem();
+	const first = await createRandomClient();
+	const second = await createRandomClient();
+	await createRandomActivity(first.id, supportItem.id);
+	await createRandomActivity(second.id, supportItem.id);
+
+	await page.goto("/dashboard/invoices/create");
+	// Opens on a Client with Pending Activities, with nothing to pick first.
+	await expect(page.getByLabel("Client")).not.toHaveText("Select a client...");
+	await page.getByLabel("Client").click();
+	await page.getByLabel(first.name).first().click();
+	await page.getByLabel("Invoice Number").fill(randomInvoice().invoiceNo);
+	await expect(
+		page.getByRole("checkbox", { name: supportItem.description })
+	).toBeChecked();
+
+	await page.getByRole("button", { name: "Create & next Client" }).click();
+	await waitForAlert(page, "invoice created");
+
+	await expect(page).toHaveURL("/dashboard/invoices/create");
+	await expect(page.getByLabel("Client")).not.toHaveText(first.name);
+	// The next Client may be another test's, so any ticked Activity will do.
+	await expect(page.getByRole("checkbox").first()).toBeChecked();
 });

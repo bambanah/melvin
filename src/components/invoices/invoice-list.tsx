@@ -27,14 +27,17 @@ import { format } from "date-fns";
 import {
 	Copy,
 	Download,
+	Loader2,
 	MoreHorizontal,
 	Pencil,
 	Search,
+	Send,
 	X
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
 import { InvoiceStatusBadge } from "../ui/badge";
 import {
 	filterFromUrl,
@@ -44,7 +47,9 @@ import {
 	StatusFilter,
 	urlFromFilter
 } from "./invoice-list.constants";
+import { CreateAllInvoicesButton } from "./create-all-invoices";
 import LogPaymentDialog from "./log-payment-dialog";
+import { useSendAndDownloadInvoices } from "./use-invoice-actions";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -96,6 +101,55 @@ function useInvoiceFilters() {
 	}, [router]);
 
 	return { status, clientId, search, updateUrl, reset };
+}
+
+function SendAndDownloadItem({ invoiceId }: { invoiceId: string }) {
+	const sendAndDownload = useSendAndDownloadInvoices();
+
+	return (
+		<DropdownMenuItem
+			className="cursor-pointer"
+			onClick={() => sendAndDownload([invoiceId])}
+		>
+			<Send className="mr-2 h-4 w-4" />
+			<span>Send & download</span>
+		</DropdownMenuItem>
+	);
+}
+
+/**
+ * Sends every listed draft that has Activities and downloads each PDF, so a
+ * week's invoices go out in one click.
+ */
+function SendDraftsButton({ invoiceIds }: { invoiceIds: string[] }) {
+	const sendAndDownload = useSendAndDownloadInvoices();
+	const [isSending, setIsSending] = useState(false);
+
+	if (invoiceIds.length === 0) return null;
+
+	const send = async () => {
+		setIsSending(true);
+		try {
+			await sendAndDownload(invoiceIds);
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : "Failed to send invoices"
+			);
+		} finally {
+			setIsSending(false);
+		}
+	};
+
+	return (
+		<Button variant="outline" disabled={isSending} onClick={send}>
+			{isSending ? (
+				<Loader2 className="h-4 w-4 animate-spin" />
+			) : (
+				<Send className="h-4 w-4" />
+			)}
+			Send {invoiceIds.length} {invoiceIds.length === 1 ? "draft" : "drafts"}
+		</Button>
+	);
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -164,6 +218,9 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 	});
 
 	const { data: clientsData } = trpc.clients.list.useQuery({});
+	const { data: pending } = trpc.activity.pending.useQuery(undefined, {
+		enabled: !propClientId
+	});
 	const clients = clientsData?.clients ?? [];
 
 	const trpcUtils = trpc.useUtils();
@@ -323,6 +380,10 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 										<span>Edit</span>
 									</DropdownMenuItem>
 								</Link>
+								{invoice.status === InvoiceStatus.CREATED &&
+									invoice.activities.length > 0 && (
+										<SendAndDownloadItem invoiceId={invoice.id} />
+									)}
 								{invoice.client.invoiceEmail && (
 									<DropdownMenuItem
 										className="cursor-pointer"
@@ -355,7 +416,21 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 			<ListPage.Header
 				title="Invoices"
 				createNewHref="/dashboard/invoices/create"
-				extraButtons={<LogPaymentDialog />}
+				extraButtons={
+					<>
+						{pending && <CreateAllInvoicesButton pending={pending} />}
+						<SendDraftsButton
+							invoiceIds={(invoices?.invoices ?? [])
+								.filter(
+									(invoice) =>
+										invoice.status === InvoiceStatus.CREATED &&
+										invoice.activities.length > 0
+								)
+								.map((invoice) => invoice.id)}
+						/>
+						<LogPaymentDialog />
+					</>
+				}
 			/>
 
 			<div className="flex flex-col gap-3 sm:flex-row">

@@ -1,0 +1,126 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+const { mutateAsync, datesWithActivity, fetchDates } = vi.hoisted(() => ({
+	mutateAsync: vi.fn().mockResolvedValue({ count: 1 }),
+	datesWithActivity: { data: [] as string[] },
+	fetchDates: vi.fn()
+}));
+
+vi.mock("react-toastify", () => ({
+	toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() }
+}));
+
+const regularTime = (clientId: string) => ({
+	clientId,
+	startTime: new Date("1970-01-01T09:00:00.000Z"),
+	endTime: new Date("1970-01-01T10:00:00.000Z"),
+	supportItemId: "item",
+	claimsTravel: false,
+	client: { name: clientId }
+});
+
+vi.mock("@/lib/trpc", () => ({
+	trpc: {
+		useUtils: () => ({
+			activity: { invalidate: vi.fn() },
+			regularTime: {
+				datesWithActivity: { invalidate: vi.fn(), fetch: fetchDates }
+			}
+		}),
+		regularTime: {
+			list: {
+				useQuery: () => ({
+					data: [regularTime("Ann"), regularTime("Bob"), regularTime("Cat")]
+				})
+			},
+			datesWithActivity: { useQuery: () => datesWithActivity },
+			applyToDates: {
+				useMutation: () => ({ mutateAsync, isPending: false })
+			}
+		}
+	}
+}));
+
+import { stripTimezone } from "@/lib/date-utils";
+import { format, subDays } from "date-fns";
+import { RegularTimeTab } from "./regular-time-tab";
+
+const isPicked = (name: string) =>
+	screen
+		.getByRole("button", { name: new RegExp(`^${name}`) })
+		.getAttribute("aria-pressed");
+
+describe("RegularTimeTab", () => {
+	it("opens on the first Client", () => {
+		render(<RegularTimeTab date={new Date()} />);
+
+		expect(isPicked("Ann")).toBe("true");
+	});
+
+	it("moves on to the next Client with nothing created after creating", async () => {
+		const user = userEvent.setup();
+		render(<RegularTimeTab date={new Date()} />);
+
+		await user.click(screen.getByRole("button", { name: /^Bob/ }));
+		await user.click(screen.getByRole("button", { name: "Create 1 Activity" }));
+		await waitFor(() => expect(isPicked("Cat")).toBe("true"));
+
+		await user.click(screen.getByRole("button", { name: "Create 1 Activity" }));
+		await waitFor(() => expect(isPicked("Ann")).toBe("true"));
+
+		await user.click(screen.getByRole("button", { name: "Create 1 Activity" }));
+		await waitFor(() =>
+			expect(["Ann", "Bob", "Cat"].map(isPicked)).toEqual([
+				"false",
+				"false",
+				"false"
+			])
+		);
+		expect(mutateAsync.mock.calls.map(([input]) => input.clientId)).toEqual([
+			"Bob",
+			"Cat",
+			"Ann"
+		]);
+	});
+
+	it("also ticks this week's days the Client had an Activity on last week", () => {
+		const daysAgo = (n: number) => format(subDays(new Date(), n), "yyyy-MM-dd");
+		// 9 and 10 days ago were last week; 2 days ago already has an Activity.
+		datesWithActivity.data = [daysAgo(2), daysAgo(9), daysAgo(10)].sort();
+		render(<RegularTimeTab date={new Date()} />);
+		datesWithActivity.data = [];
+
+		// Today, plus 3 days ago (10 - 7) but not 2 days ago (9 - 7).
+		expect(
+			screen.getByRole("button", { name: "Create 2 Activities" })
+		).toBeEnabled();
+	});
+
+	it("repeats last week for every Client in one click", async () => {
+		const user = userEvent.setup();
+		const daysAgo = (n: number) => format(subDays(new Date(), n), "yyyy-MM-dd");
+		// Ann had 8 and 10 days ago, and already has 1 day ago; Bob had nothing.
+		fetchDates.mockImplementation(
+			async ({ clientId }) =>
+				({
+					Ann: [daysAgo(1), daysAgo(8), daysAgo(10)],
+					Cat: [daysAgo(7)]
+				})[clientId as string] ?? []
+		);
+		mutateAsync.mockClear();
+		render(<RegularTimeTab date={new Date()} />);
+
+		await user.click(
+			screen.getByRole("button", { name: "Repeat last week for every Client" })
+		);
+
+		await waitFor(() => expect(isPicked("Bob")).toBe("true"));
+		const day = (n: number) => stripTimezone(subDays(new Date(), n));
+		expect(mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+			{ clientId: "Ann", dates: [day(3)] },
+			{ clientId: "Cat", dates: [day(0)] }
+		]);
+	});
+});

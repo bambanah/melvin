@@ -618,3 +618,7 @@ export type ActivityByDateRangeOutput = inferRouterOutputs<
 export type ActivityUnbilledListOutput = inferRouterOutputs<
 	typeof activityRouter
 >["unbilledList"];
+
+export type ActivityPendingOutput = inferRouterOutputs<
+	typeof activityRouter
+>["pending"];

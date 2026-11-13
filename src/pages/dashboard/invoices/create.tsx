@@ -1,24 +1,48 @@
+import { CreateAllInvoices } from "@/components/invoices/create-all-invoices";
 import CreateInvoiceForm from "@/components/invoices/invoice-form";
 import Layout from "@/components/shared/layout";
 import { InvoiceSchema } from "@/schema/invoice-schema";
+import { ActivityPendingOutput } from "@/server/api/routers/activity-router";
 import { trpc } from "@/lib/trpc";
 import Head from "next/head";
 import { useRouter } from "next/router";
+import { useState } from "react";
 import { toast } from "react-toastify";
+
+/** Clients with Pending Activities, alphabetical by name. */
+const pendingClientIds = (pending: ActivityPendingOutput) =>
+	Object.entries(pending)
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([, [activity]]) => activity.client?.id);
 
 const CreateInvoice = () => {
 	const router = useRouter();
+	const [nextClientId, setNextClientId] = useState<string>();
 
 	const trpcUtils = trpc.useUtils();
 	const createInvoiceMutation = trpc.invoice.create.useMutation();
+	const { data: pending } = trpc.activity.pending.useQuery();
 
-	function onSubmit(invoiceData: InvoiceSchema) {
-		createInvoiceMutation.mutateAsync({ invoice: invoiceData }).then(() => {
-			trpcUtils.invoice.list.invalidate();
+	async function createInvoice(invoiceData: InvoiceSchema) {
+		await createInvoiceMutation.mutateAsync({ invoice: invoiceData });
+		trpcUtils.invoice.list.invalidate();
+		await trpcUtils.activity.invalidate();
+		toast.success("Invoice created");
+	}
 
-			toast.success("Invoice created");
-			router.back();
-		});
+	async function onSubmit(invoiceData: InvoiceSchema) {
+		await createInvoice(invoiceData);
+		router.back();
+	}
+
+	async function onSubmitAndNext(invoiceData: InvoiceSchema) {
+		await createInvoice(invoiceData);
+		const [next] = pendingClientIds(
+			await trpcUtils.activity.pending.fetch()
+		).filter((id) => id !== invoiceData.clientId);
+
+		if (next) setNextClientId(next);
+		else router.back();
 	}
 
 	return (
@@ -26,7 +50,23 @@ const CreateInvoice = () => {
 			<Head>
 				<title>Create Invoice | Melvin</title>
 			</Head>
-			<CreateInvoiceForm onSubmit={onSubmit} />
+			{pending && (
+				<CreateAllInvoices
+					pending={pending}
+					onDone={() => router.push("/dashboard/invoices")}
+				/>
+			)}
+			{/* Mounts once Pending is known, so it opens on the first such Client. */}
+			{pending && (
+				<CreateInvoiceForm
+					key={nextClientId}
+					defaultClientId={nextClientId ?? pendingClientIds(pending)[0]}
+					onSubmit={onSubmit}
+					onSubmitAndNext={
+						Object.keys(pending).length > 1 ? onSubmitAndNext : undefined
+					}
+				/>
+			)}
 		</Layout>
 	);
 };

@@ -55,7 +55,14 @@ test("Can set a Client's Regular Time and apply it to several days", async ({
 		.click();
 
 	await page.getByRole("button", { name: "Create 2 Activities" }).click();
-	await waitForAlert(page, "2 activities created");
+	// The dialog stays open and its overlay blocks the toast's close button.
+	await expect(
+		page.locator(".Toastify__toast").filter({ hasText: "2 activities created" })
+	).toBeVisible();
+	// The tab stays open and moves on to the next Client, marking this one as done.
+	await expect(page.getByRole("button", { name: client.name })).toContainText(
+		"2 created"
+	);
 
 	const created = await prisma.activity.findMany({
 		where: { clientId: client.id, id: { not: existing.id } },

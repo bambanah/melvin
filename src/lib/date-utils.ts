@@ -32,6 +32,9 @@ export const parseUtcTime = (time: string | undefined): Date =>
 		? new Date(NaN)
 		: parse(time, "HH:mm", new TZDate(0, "UTC"), { in: tz("UTC") });
 
+/** A stored time as an `HH:mm` wall-clock string, e.g. "14:35". */
+export const toHHmm = (time: Date) => format(utcDate(time), "HH:mm");
+
 export function getDuration(startTime: Date, endTime: Date): number {
 	const diffInMinutes = differenceInMinutes(endTime, startTime);
 

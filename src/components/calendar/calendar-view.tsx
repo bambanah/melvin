@@ -72,9 +72,16 @@ const CalendarView = () => {
 		? (activitiesByDate.get(format(selectedDay, "yyyy-MM-dd")) ?? [])
 		: [];
 
-	const handleDayClick = useCallback((day: Date) => {
-		setSelectedDay(day);
-	}, []);
+	const handleDayClick = useCallback(
+		(day: Date) => {
+			if (!activities || activitiesByDate.has(format(day, "yyyy-MM-dd"))) {
+				setSelectedDay(day);
+			} else {
+				setQuickAddDay(day);
+			}
+		},
+		[activities, activitiesByDate]
+	);
 
 	const handleAddActivity = useCallback(() => {
 		setQuickAddDay(selectedDay);

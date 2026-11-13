@@ -3,7 +3,7 @@ import { standaloneTransitFields } from "@/lib/trip-utils";
 import { regularTimeSchema } from "@/schema/regular-time-schema";
 import { createActivityBatch } from "@/server/api/activity-creation";
 import { authedProcedure, router } from "@/server/api/trpc";
-import { TRPCError } from "@trpc/server";
+import { TRPCError, inferRouterOutputs } from "@trpc/server";
 import { format } from "date-fns";
 import { z } from "zod";
 
@@ -24,12 +24,44 @@ export const regularTimeRouter = router({
 				clientId: true,
 				startTime: true,
 				endTime: true,
+				supportItemId: true,
 				claimsTravel: true,
 				client: { select: { name: true } }
 			},
 			orderBy: { client: { name: "asc" } }
 		})
 	),
+	/** A Regular Time copied from the Client's latest solo, hourly Activity. */
+	suggest: authedProcedure
+		.input(z.object({ clientId: z.string() }))
+		.query(async ({ ctx, input }) => {
+			const activity = await ctx.owned.activity.findFirst({
+				where: {
+					clientId: input.clientId,
+					startTime: { not: null },
+					endTime: { not: null },
+					supportItem: {
+						rateType: "HOUR",
+						OR: [{ isGroup: false }, { isGroup: null }]
+					}
+				},
+				select: {
+					startTime: true,
+					endTime: true,
+					supportItemId: true,
+					transitDistance: true
+				},
+				orderBy: [{ date: "desc" }, { startTime: "desc" }]
+			});
+			if (!activity?.startTime || !activity.endTime) return null;
+
+			return {
+				startTime: activity.startTime,
+				endTime: activity.endTime,
+				supportItemId: activity.supportItemId,
+				claimsTravel: Number(activity.transitDistance ?? 0) > 0
+			};
+		}),
 	set: authedProcedure
 		.input(z.object({ clientId: z.string(), regularTime: regularTimeSchema }))
 		.mutation(async ({ ctx, input }) => {
@@ -130,3 +162,7 @@ export const regularTimeRouter = router({
 				.sort();
 		})
 });
+
+export type RegularTimeSuggestOutput = NonNullable<
+	inferRouterOutputs<typeof regularTimeRouter>["suggest"]
+>;

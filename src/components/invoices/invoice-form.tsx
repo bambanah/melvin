@@ -37,17 +37,24 @@ import UnassignedActivities from "./unnassigned-activities";
 
 interface Props {
 	onSubmit: (invoiceData: InvoiceSchema) => void;
+	onSubmitAndNext?: (invoiceData: InvoiceSchema) => void;
 	existingInvoice?: InvoiceByIdOutput;
+	defaultClientId?: string;
 }
 
-const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
+const InvoiceForm = ({
+	existingInvoice,
+	onSubmit,
+	onSubmitAndNext,
+	defaultClientId
+}: Props) => {
 	const router = useRouter();
 
 	const form = useForm<InvoiceFormValues, unknown, InvoiceSchema>({
 		resolver: zodResolver(invoiceSchema),
 		defaultValues: {
 			...existingInvoice,
-			clientId: existingInvoice?.clientId ?? "",
+			clientId: existingInvoice?.clientId ?? defaultClientId ?? "",
 			date: existingInvoice?.date
 				? utcDate(existingInvoice.date)
 				: stripTimezone(new Date()),
@@ -249,6 +256,16 @@ const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
 						>
 							{existingInvoice ? "Update" : "Create"}
 						</Button>
+						{onSubmitAndNext && (
+							<Button
+								type="button"
+								variant="outline"
+								disabled={form.formState.isSubmitting}
+								onClick={form.handleSubmit(onSubmitAndNext)}
+							>
+								Create & next Client
+							</Button>
+						)}
 						<Button
 							type="button"
 							onClick={() => router.back()}

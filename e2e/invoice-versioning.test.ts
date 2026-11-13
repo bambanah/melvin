@@ -39,7 +39,7 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 	await expect(
 		page.getByRole("checkbox", { name: supportItem.description })
 	).toBeChecked();
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("button", { name: "Create", exact: true }).click();
 	await waitForAlert(page, "invoice created");
 
 	await page

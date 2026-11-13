@@ -19,6 +19,7 @@ interface ClientQuickSelectProps {
 	className?: string;
 	excludeClientId?: string;
 	excludeClientIds?: string[];
+	defaultOpen?: boolean;
 }
 
 function getRecentClientIds(): string[] {
@@ -50,9 +51,10 @@ export function ClientQuickSelect({
 	onChange,
 	className,
 	excludeClientId,
-	excludeClientIds
+	excludeClientIds,
+	defaultOpen = false
 }: ClientQuickSelectProps) {
-	const [open, setOpen] = React.useState(false);
+	const [open, setOpen] = React.useState(defaultOpen);
 	const [search, setSearch] = React.useState("");
 	const [recentIds, setRecentIds] = React.useState<string[]>([]);
 
@@ -137,6 +139,13 @@ export function ClientQuickSelect({
 						placeholder="Search clients..."
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key !== "Enter") return;
+							// Picks the top match instead of submitting the surrounding form
+							e.preventDefault();
+							const first = recentClients[0] ?? otherClients[0];
+							if (first) handleSelect(first.id);
+						}}
 						className="h-8"
 					/>
 				</div>

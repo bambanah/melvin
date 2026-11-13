@@ -1,3 +1,4 @@
+import { CreateAllInvoicesButton } from "@/components/invoices/create-all-invoices";
 import InfiniteList from "@/components/shared/infinite-list";
 import { useRateContext } from "@/components/shared/use-rate-context";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import type { ActivityUnbilledListOutput } from "@/server/api/routers/activity-r
 import { format, parse } from "date-fns";
 import { Car, CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import ActivitySubLines from "./activity-sub-lines";
 
 type UnbilledActivities = ActivityUnbilledListOutput["activities"];
@@ -42,12 +44,14 @@ function groupByDate(activities: UnbilledActivities) {
 
 const CalendarAgenda = () => {
 	const rateContext = useRateContext();
+	const router = useRouter();
 
 	const queryResult = trpc.activity.unbilledList.useInfiniteQuery(
 		{},
 		{ getNextPageParam: (lastPage) => lastPage.nextCursor }
 	);
 	const { data: summary } = trpc.activity.unbilledSummary.useQuery();
+	const { data: pending } = trpc.activity.pending.useQuery();
 
 	const isEmpty =
 		queryResult.isSuccess &&
@@ -63,6 +67,14 @@ const CalendarAgenda = () => {
 							summary.count === 1 ? "activity" : "activities"
 						} · ${currency(summary.total)}`}
 					</span>
+				)}
+				{pending && (
+					<div className="ml-auto">
+						<CreateAllInvoicesButton
+							pending={pending}
+							onDone={() => router.push("/dashboard/invoices")}
+						/>
+					</div>
 				)}
 			</div>
 

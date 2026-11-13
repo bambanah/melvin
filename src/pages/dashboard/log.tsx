@@ -4,6 +4,7 @@
 // prototype verdict. Everything renders from the on-device store, so this page
 // works identically with and without signal.
 import { CaptureConsole } from "@/components/log/capture-console";
+import { PromoteAllButton } from "@/components/log/promote-all-button";
 import { ClientAvatars } from "@/components/log/client-avatars";
 import { useLogFlows, type LogFlows } from "@/components/log/log-flows";
 import { SessionMeta } from "@/components/log/session-meta";
@@ -203,12 +204,22 @@ function WaitingToPromote({ flows }: { flows: LogFlows }) {
 		.filter((day) => day !== today)
 		.sort()
 		.reverse();
+	const showToday = !log.openSession && todayClosed.length > 0;
+	const promotableDays = [
+		...(showToday ? [today] : []),
+		...previousDays
+	].filter((day) =>
+		(log.sessionsByDay.get(day) ?? []).every((session) => session.endTime)
+	);
 
 	return (
 		<section className="mt-8">
 			<h2 className="mb-3 text-sm font-semibold">Waiting to promote</h2>
+			{promotableDays.length > 1 && (
+				<PromoteAllButton log={log} dateKeys={promotableDays} />
+			)}
 			<div className="space-y-2.5">
-				{!log.openSession && todayClosed.length > 0 && (
+				{showToday && (
 					<PromoteDayCard
 						flows={flows}
 						label="Today"

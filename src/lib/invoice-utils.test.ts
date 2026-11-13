@@ -118,6 +118,27 @@ test("Should return grouped invoice ids for duplicate totals", () => {
 	).toEqual([[["INV-1", "INV-2"]]]);
 });
 
+test("Should match a payment covering every invoice of a shared total", () => {
+	expect(
+		invoiceCandidatesFromPaymentAmount(
+			25,
+			new Map<number, string | string[]>([
+				[5, "INV-1"],
+				[10, ["INV-2", "INV-3"]]
+			])
+		)
+	).toEqual([["INV-1", "INV-2", "INV-3"]]);
+});
+
+test("Should use a shared total once or for all its invoices, never in part", () => {
+	expect(
+		invoiceCandidatesFromPaymentAmount(
+			20,
+			new Map<number, string | string[]>([[10, ["INV-1", "INV-2", "INV-3"]]])
+		)
+	).toEqual([]);
+});
+
 test("Should return a single empty combination for payment amount of 0", () => {
 	// Current behavior: an amount of 0 is "matched" by selecting no invoices
 	expect(invoiceCandidatesFromPaymentAmount(0, new Map())).toEqual([[]]);
