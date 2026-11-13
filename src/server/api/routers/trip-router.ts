@@ -32,6 +32,13 @@ const tripActivitySelect = {
 		select: {
 			isGroup: true
 		}
+	},
+	invoice: {
+		select: {
+			id: true,
+			invoiceNo: true,
+			status: true
+		}
 	}
 };
 

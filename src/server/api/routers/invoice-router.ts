@@ -171,6 +171,29 @@ type RouterCtx = {
 	prisma: PrismaClient;
 };
 
+/** Guard: a Client's billing handler can't tell two invoices with one number apart. */
+const assertInvoiceNoUnused = async (
+	owned: RouterCtx["owned"],
+	invoice: Pick<InvoiceSchema, "clientId" | "invoiceNo">,
+	exceptInvoiceId?: string
+) => {
+	const existing = await owned.invoice.findFirst({
+		where: {
+			clientId: invoice.clientId,
+			invoiceNo: invoice.invoiceNo,
+			id: exceptInvoiceId ? { not: exceptInvoiceId } : undefined
+		},
+		select: { id: true }
+	});
+
+	if (existing) {
+		throw new TRPCError({
+			code: "CONFLICT",
+			message: `${invoice.invoiceNo} is already used for this client`
+		});
+	}
+};
+
 /**
  * Guard: a group support item on a row with no other participants can't be
  * billed (its rate would divide by 1). Both create and modify enforce this.
@@ -494,6 +517,8 @@ export const invoiceRouter = router({
 				);
 			}
 
+			await assertInvoiceNoUnused(ctx.owned, inputInvoice);
+
 			await assertSupportItemsOwned(ctx.owned, inputInvoice.activitiesToCreate);
 
 			await assertGroupRowsHaveParticipants(
@@ -571,6 +596,8 @@ export const invoiceRouter = router({
 					inputInvoice.activityIds
 				);
 			}
+
+			await assertInvoiceNoUnused(ctx.owned, inputInvoice, id);
 
 			await assertSupportItemsOwned(ctx.owned, inputInvoice.activitiesToCreate);
 

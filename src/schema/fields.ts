@@ -27,6 +27,13 @@ export const optionalRate = numberFromInput()
 	.multipleOf(0.01, TOO_MANY_DECIMALS_MESSAGE)
 	.optional();
 
+/** An {@link optionalRate} where a blank input clears the rate rather than coercing to $0. */
+export const clearableRate = z
+	.union([z.string(), z.number()])
+	.nullish()
+	.transform((v) => (v === "" ? null : v))
+	.pipe(optionalRate.nullable());
+
 /**
  * A required date, chosen from a date picker. Only a missing date gets the
  * custom message; a wrong type falls through to Zod's own wording.

@@ -9,6 +9,7 @@ import {
 	DialogTitle,
 	DialogTrigger
 } from "@/components/ui/dialog";
+import { toastInvoiceError } from "@/components/invoices/use-invoice-actions";
 import { Input } from "@/components/ui/input";
 import { debounce } from "@/lib/generic-utils";
 import { trpc } from "@/lib/trpc";
@@ -59,7 +60,7 @@ const LogPaymentDialog = () => {
 				trpcUtils.invoice.list.invalidate();
 				trpcUtils.invoice.matchByPayment.invalidate();
 				toast.success("Invoices updated");
-			});
+			}, toastInvoiceError("Failed to update invoices"));
 	};
 
 	useEffect(() => {

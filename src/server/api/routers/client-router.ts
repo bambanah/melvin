@@ -22,6 +22,10 @@ const defaultClientSelect = {
 	}
 };
 
+// A blank field clears the stored value; an absent one keeps it.
+const optionalNumberUpdate = (value: string | undefined) =>
+	value === undefined ? undefined : value === "" ? null : parseFloat(value);
+
 export const clientRouter = router({
 	list: authedProcedure
 		.input(
@@ -207,15 +211,11 @@ export const clientRouter = router({
 				},
 				data: {
 					...input.client,
-					distanceToClient: input.client.distanceToClient
-						? parseFloat(input.client.distanceToClient)
-						: undefined,
-					travelTimeToClient: input.client.travelTimeToClient
-						? parseFloat(input.client.travelTimeToClient)
-						: undefined,
-					transitRatePerKm: input.client.transitRatePerKm
-						? parseFloat(input.client.transitRatePerKm)
-						: undefined
+					distanceToClient: optionalNumberUpdate(input.client.distanceToClient),
+					travelTimeToClient: optionalNumberUpdate(
+						input.client.travelTimeToClient
+					),
+					transitRatePerKm: optionalNumberUpdate(input.client.transitRatePerKm)
 				}
 			});
 
@@ -241,6 +241,30 @@ export const clientRouter = router({
 					code: "CONFLICT",
 					message:
 						"Client has sent invoices and can't be deleted — deactivate instead"
+				});
+			}
+
+			// The schema cascade-deletes Activity rows on Client delete, which
+			// would silently drop unbilled work and lines on draft invoices.
+			const activityCount = await ctx.prisma.activity.count({
+				where: { clientId: input.id }
+			});
+			if (activityCount > 0) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: `This Client has ${activityCount} ${activityCount === 1 ? "Activity" : "Activities"} and can't be deleted - deactivate instead`
+				});
+			}
+
+			// Sessions leave the Log only on Promotion, so any left are captured
+			// work the cascade would silently drop.
+			const sessionCount = await ctx.prisma.workSessionParticipant.count({
+				where: { clientId: input.id }
+			});
+			if (sessionCount > 0) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: `This Client has ${sessionCount} ${sessionCount === 1 ? "Session in the Log and can't be deleted - promote or delete it first" : "Sessions in the Log and can't be deleted - promote or delete them first"}`
 				});
 			}
 

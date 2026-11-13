@@ -1,7 +1,10 @@
 import InvoiceActivities from "@/components/invoices/invoice-activities";
 import InvoiceDocument from "@/components/invoices/invoice-document";
 import InvoiceVersionHistory from "@/components/invoices/invoice-version-history";
-import { useInvalidateInvoice } from "@/components/invoices/use-invoice-actions";
+import {
+	toastInvoiceError,
+	useInvalidateInvoice
+} from "@/components/invoices/use-invoice-actions";
 import { DetailHeader, DetailPage } from "@/components/shared/detail-page";
 import { Fact, FactGrid } from "@/components/shared/fact";
 import { useRateContext } from "@/components/shared/use-rate-context";
@@ -52,23 +55,29 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 	const invalidateInvoice = useInvalidateInvoice(invoiceId);
 
 	const sendInvoice = () => {
-		sendMutation.mutateAsync({ ids: [invoiceId] }).then(invalidateInvoice);
+		sendMutation
+			.mutateAsync({ ids: [invoiceId] })
+			.then(invalidateInvoice, toastInvoiceError("Failed to send invoice"));
 	};
 
 	const markAsPaid = () => {
-		markPaidMutation.mutateAsync({ ids: [invoiceId] }).then(invalidateInvoice);
+		markPaidMutation
+			.mutateAsync({ ids: [invoiceId] })
+			.then(invalidateInvoice, toastInvoiceError("Failed to mark as paid"));
 	};
 
 	const markAsUnpaid = () => {
 		unmarkPaidMutation
 			.mutateAsync({ ids: [invoiceId] })
-			.then(invalidateInvoice);
+			.then(invalidateInvoice, toastInvoiceError("Failed to mark as unpaid"));
 	};
 
 	const amendInvoice = () => {
 		if (!confirm("Amend this invoice? It will go back to draft.")) return;
 
-		amendMutation.mutateAsync({ id: invoiceId }).then(invalidateInvoice);
+		amendMutation
+			.mutateAsync({ id: invoiceId })
+			.then(invalidateInvoice, toastInvoiceError("Failed to amend invoice"));
 	};
 
 	const deleteInvoice = () => {
@@ -82,9 +91,7 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 				toast.success("Invoice deleted");
 				router.push("/dashboard/invoices");
 			})
-			.catch(() => {
-				toast.error("An error occurred. Please refresh and try again.");
-			});
+			.catch(toastInvoiceError("Failed to delete invoice"));
 	};
 
 	if (error) {
@@ -117,7 +124,7 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 				eyebrow={format(utcDate(invoice.date), "EEEE, d MMMM yyyy")}
 				title={displayNo}
 				badge={<InvoiceStatusBadge invoiceStatus={invoice.status} />}
-				subline={`Bill to ${invoice.billTo ?? invoice.client.name}`}
+				subline={`Bill to ${invoice.billTo || invoice.client.name}`}
 				actions={
 					<>
 						{isDraft && (

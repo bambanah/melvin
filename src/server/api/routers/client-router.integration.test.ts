@@ -1,3 +1,4 @@
+import prisma from "@/server/prisma";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "../test/harness";
 
@@ -62,4 +63,82 @@ test("new clients default to active", async () => {
 	});
 
 	expect(client.active).toBe(true);
+});
+
+test("clients.update clears a blank distance, travel time or transit rate and keeps an absent one", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const client = await caller.clients.create({
+		client: {
+			name: "Travel Client",
+			distanceToClient: "12",
+			travelTimeToClient: "20",
+			transitRatePerKm: "0.5"
+		}
+	});
+	await caller.clients.update({
+		id: client.id,
+		client: { name: client.name, distanceToClient: "", transitRatePerKm: "" }
+	});
+
+	const byId = await caller.clients.byId({ id: client.id });
+	expect(byId.distanceToClient).toBeNull();
+	expect(byId.transitRatePerKm).toBeNull();
+	expect(byId.travelTimeToClient?.toString()).toBe("20");
+});
+
+test("delete refuses a Client with unbilled Activities", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await prisma.supportItem.create({
+		data: {
+			description: "Standard Support",
+			weekdayCode: "01_001_0125_6_1",
+			weekdayRate: 100,
+			ownerId: user.id
+		}
+	});
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	await caller.activity.add({
+		activity: {
+			clientId: client.id,
+			supportItemId: supportItem.id,
+			date: new Date("2024-01-01"),
+			startTime: "09:00",
+			endTime: "10:00",
+			itemDistance: 0
+		}
+	});
+
+	await expect(caller.clients.delete({ id: client.id })).rejects.toThrow(
+		"This Client has 1 Activity and can't be deleted - deactivate instead"
+	);
+	expect(await prisma.activity.count()).toBe(1);
+});
+
+test("delete removes a Client with no Activities", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+
+	await caller.clients.delete({ id: client.id });
+
+	expect(await prisma.client.count()).toBe(0);
+});
+
+test("delete refuses a Client with Sessions in the Log", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	await caller.log.start({
+		date: new Date("2024-01-01"),
+		startTime: "09:00",
+		clientIds: [client.id]
+	});
+
+	await expect(caller.clients.delete({ id: client.id })).rejects.toThrow(
+		"This Client has 1 Session in the Log and can't be deleted - promote or delete it first"
+	);
+	expect(await prisma.workSessionParticipant.count()).toBe(1);
 });

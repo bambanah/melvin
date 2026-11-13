@@ -24,6 +24,9 @@ vi.mock("@/lib/trpc", () => ({
 	}
 }));
 
+vi.mock("react-toastify", () => ({ toast: { error: vi.fn() } }));
+
+import { toast } from "react-toastify";
 import { CustomRatesRow } from "./custom-rates-row";
 
 const rate = {
@@ -94,5 +97,52 @@ describe("CustomRatesRow", () => {
 		confirm.mockReturnValueOnce(true);
 		await user.click(screen.getByRole("button", { name: "Delete" }));
 		expect(deleteCustomRate).toHaveBeenCalledWith({ id: "r1" });
+	});
+
+	it("clears an emptied Custom Rate so the standard rate applies", async () => {
+		const user = userEvent.setup();
+		renderRow(rate);
+
+		await user.click(screen.getByRole("button", { name: "Edit" }));
+		await user.clear(screen.getByDisplayValue("80"));
+		await user.type(screen.getAllByRole("textbox")[1], "90");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		expect(updateCustomRate).toHaveBeenLastCalledWith({
+			id: "r1",
+			supportItemRates: {
+				weekdayRate: null,
+				weeknightRate: 90,
+				saturdayRate: null,
+				sundayRate: null
+			}
+		});
+	});
+
+	it("refuses a Custom Rate that isn't a number, with a toast", async () => {
+		const user = userEvent.setup();
+		updateCustomRate.mockClear();
+		renderRow(rate);
+
+		await user.click(screen.getByRole("button", { name: "Edit" }));
+		await user.type(screen.getAllByRole("textbox")[1], "abc");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		expect(toast.error).toHaveBeenCalledWith("abc: Must be a number");
+		expect(updateCustomRate).not.toHaveBeenCalled();
+	});
+
+	it("toasts the server's reason when a save is refused", async () => {
+		const user = userEvent.setup();
+		updateCustomRate.mockRejectedValueOnce(new Error("Not found"));
+		renderRow(rate);
+
+		await user.click(screen.getByRole("button", { name: "Edit" }));
+		await user.clear(screen.getByDisplayValue("80"));
+		await user.type(screen.getAllByRole("textbox")[0], "70");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		expect(toast.error).toHaveBeenCalledWith("Not found");
+		expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
 	});
 });

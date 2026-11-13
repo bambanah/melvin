@@ -17,6 +17,7 @@ import {
 	FormLabel,
 	FormMessage
 } from "@/components/ui/form";
+import { isTripEligible } from "@/components/trips/trip-editor-modal";
 import { Input } from "@/components/ui/input";
 import { stripTimezone } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
@@ -109,7 +110,16 @@ const QuickAddForm = ({ day, open, onOpenChange, onSuggestTrip }: Props) => {
 			itemDistance: selectedRateType === "KM" ? data.itemDistance : undefined
 		};
 
-		await createActivityMutation.mutateAsync({ activity: activityData });
+		try {
+			await createActivityMutation.mutateAsync({ activity: activityData });
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "An error occurred. Please refresh and try again."
+			);
+			return;
+		}
 
 		await trpcUtils.activity.byDateRange.invalidate();
 		trpcUtils.activity.list.invalidate();
@@ -121,9 +131,7 @@ const QuickAddForm = ({ day, open, onOpenChange, onSuggestTrip }: Props) => {
 				startDate: startOfDay(day),
 				endDate: endOfDay(day)
 			});
-			const eligibleCount = activities.filter(
-				(a) => a.startTime && a.endTime && !a.tripId
-			).length;
+			const eligibleCount = activities.filter(isTripEligible).length;
 			if (eligibleCount >= 2) {
 				toast.success(
 					"Activity created — you can now link it as a back-to-back trip",

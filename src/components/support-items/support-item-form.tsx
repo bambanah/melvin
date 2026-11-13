@@ -19,6 +19,7 @@ import {
 	SelectValue
 } from "@/components/ui/select";
 import PriceLimitHint from "@/components/support-items/price-limit-hint";
+import { NDIS_PRICING_URL } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import type {
 	SupportItemFormValues,
@@ -91,32 +92,36 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 		mode: "onBlur"
 	});
 
-	const onSubmit = (data: SupportItemSchema) => {
-		if (existingSupportItem?.id) {
-			updateSupportItemMutation
-				.mutateAsync({ supportItem: { ...data, id: existingSupportItem.id } })
-				.then(() => {
-					toast.success("Support Item updated");
+	const toastSaveError = (error: unknown) =>
+		toast.error(
+			error instanceof Error
+				? error.message
+				: "An error occurred. Please refresh and try again."
+		);
 
-					trpcUtils.supportItem.list.invalidate();
-					trpcUtils.supportItem.byId.invalidate({
-						id: existingSupportItem.id
-					});
-					router.push("/dashboard/support-items");
-				});
-		} else {
-			createSupportItemMutation
-				.mutateAsync({
-					supportItem: data
-				})
-				.then(() => {
-					toast.success("Support Item created");
+	const onSubmit = (data: SupportItemSchema) =>
+		existingSupportItem?.id
+			? updateSupportItemMutation
+					.mutateAsync({ supportItem: { ...data, id: existingSupportItem.id } })
+					.then(() => {
+						toast.success("Support Item updated");
 
-					trpcUtils.supportItem.list.invalidate();
-					router.push("/dashboard/support-items");
-				});
-		}
-	};
+						trpcUtils.supportItem.list.invalidate();
+						trpcUtils.supportItem.byId.invalidate({
+							id: existingSupportItem.id
+						});
+						router.push("/dashboard/support-items");
+					}, toastSaveError)
+			: createSupportItemMutation
+					.mutateAsync({
+						supportItem: data
+					})
+					.then(() => {
+						toast.success("Support Item created");
+
+						trpcUtils.supportItem.list.invalidate();
+						router.push("/dashboard/support-items");
+					}, toastSaveError);
 
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-8 px-4 py-6">
@@ -141,7 +146,13 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 										</FormControl>
 										<FormDescription>
 											The official description from the{" "}
-											<a href="/price-guide-24-25.pdf">Price Guide</a>
+											<a
+												href={NDIS_PRICING_URL}
+												target="_blank"
+												rel="noreferrer"
+											>
+												Price Guide
+											</a>
 										</FormDescription>
 										<FormMessage />
 									</FormItem>
@@ -240,6 +251,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 															}}
 															placeholder="rate"
 															{...field}
+															value={field.value ?? ""}
 														/>
 													</FormControl>
 													<DayPriceLimitHint form={form} day={day} />

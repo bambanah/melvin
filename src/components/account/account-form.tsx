@@ -16,6 +16,7 @@ import { UserFetchOutput } from "@/server/api/routers/user-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "react-toastify";
 
 interface Props {
 	existingUser: UserFetchOutput;
@@ -30,10 +31,10 @@ const AccountForm = ({ existingUser }: Props) => {
 			name: existingUser?.name ?? "",
 			defaultSupportItemId: existingUser?.defaultSupportItemId ?? "",
 			defaultGroupSupportItemId: existingUser?.defaultGroupSupportItemId ?? "",
-			abn: Number(existingUser?.abn) || undefined,
+			abn: existingUser?.abn?.toString() ?? "",
 			bankName: existingUser?.bankName ?? "",
-			bankNumber: Number(existingUser?.bankNumber) || undefined,
-			bsb: existingUser?.bsb ?? undefined,
+			bankNumber: existingUser?.bankNumber ?? "",
+			bsb: existingUser?.bsb ?? "",
 			transitRatePerKm: existingUser?.transitRatePerKm
 				? Number(existingUser.transitRatePerKm)
 				: 0.99
@@ -51,7 +52,7 @@ const AccountForm = ({ existingUser }: Props) => {
 		form.reset(existingUserWithDefaults);
 	}, [existingUser, existingUserWithDefaults, form]);
 
-	const onSubmit = (values: UserSchema) => {
+	const onSubmit = (values: UserSchema) =>
 		updateUserMutation
 			.mutateAsync({
 				user: {
@@ -61,8 +62,18 @@ const AccountForm = ({ existingUser }: Props) => {
 						values.defaultGroupSupportItemId || undefined
 				}
 			})
-			.then(() => trpcUtils.user.fetch.invalidate());
-	};
+			.then(
+				() => {
+					trpcUtils.user.fetch.invalidate();
+					toast.success("Account saved");
+				},
+				(error: unknown) =>
+					toast.error(
+						error instanceof Error
+							? error.message
+							: "An error occurred. Please refresh and try again."
+					)
+			);
 
 	return (
 		<div className="mb-8 flex w-full flex-col items-center self-center">
@@ -96,13 +107,10 @@ const AccountForm = ({ existingUser }: Props) => {
 									<FormLabel>ABN</FormLabel>
 									<FormControl>
 										<Input
-											type="number"
-											register={form.register}
-											rules={{
-												setValueAs: (v) => (v === "" ? undefined : Number(v))
-											}}
-											placeholder="12345678901"
+											inputMode="numeric"
+											placeholder="12 345 678 901"
 											{...field}
+											value={field.value ?? ""}
 										/>
 									</FormControl>
 									<FormMessage />
@@ -199,7 +207,12 @@ const AccountForm = ({ existingUser }: Props) => {
 								<FormItem>
 									<FormLabel>Bank Number</FormLabel>
 									<FormControl>
-										<Input placeholder="123456789" {...field} />
+										<Input
+											inputMode="numeric"
+											placeholder="123456789"
+											{...field}
+											value={field.value ?? ""}
+										/>
 									</FormControl>
 									<FormMessage />
 								</FormItem>
@@ -212,7 +225,12 @@ const AccountForm = ({ existingUser }: Props) => {
 								<FormItem>
 									<FormLabel>BSB</FormLabel>
 									<FormControl>
-										<Input type="number" placeholder="123456" {...field} />
+										<Input
+											inputMode="numeric"
+											placeholder="123-456"
+											{...field}
+											value={field.value ?? ""}
+										/>
 									</FormControl>
 									<FormMessage />
 								</FormItem>

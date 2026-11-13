@@ -52,28 +52,32 @@ const ClientForm = ({ existingClient }: Props) => {
 		toast.success(successMessage);
 	};
 
-	const onSubmit = (data: ClientSchema) => {
-		if (existingClient?.id) {
-			updateClientMutation
-				.mutateAsync({
-					id: existingClient.id,
-					client: data
-				})
-				.then(() => {
-					submitCallback("Client updated");
-					router.back();
-				});
-		} else {
-			createClientMutation
-				.mutateAsync({
-					client: data
-				})
-				.then((client) => {
-					submitCallback("Client created");
-					router.replace(`/dashboard/clients/${client.id}`);
-				});
-		}
-	};
+	const toastSaveError = (error: unknown) =>
+		toast.error(
+			error instanceof Error
+				? error.message
+				: "An error occurred. Please refresh and try again."
+		);
+
+	const onSubmit = (data: ClientSchema) =>
+		existingClient?.id
+			? updateClientMutation
+					.mutateAsync({
+						id: existingClient.id,
+						client: data
+					})
+					.then(() => {
+						submitCallback("Client updated");
+						router.back();
+					}, toastSaveError)
+			: createClientMutation
+					.mutateAsync({
+						client: data
+					})
+					.then((client) => {
+						submitCallback("Client created");
+						router.replace(`/dashboard/clients/${client.id}`);
+					}, toastSaveError);
 
 	return (
 		<div className="mb-8 flex max-w-xl flex-col items-center gap-8 self-center p-6">

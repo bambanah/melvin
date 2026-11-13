@@ -5,16 +5,18 @@ import { toast } from "react-toastify";
 
 export const DeleteEntityButton = ({
 	entityId,
-	entityType = "clients"
+	entityType = "clients",
+	confirmMessage
 }: {
 	entityId: string;
 	entityType: "clients" | "invoice";
+	confirmMessage: string;
 }) => {
 	const trpcUtils = trpc.useUtils();
 	const deleteMutation = trpc[entityType].delete.useMutation();
 
 	const deleteClient = () => {
-		if (confirm("Are you sure?")) {
+		if (confirm(confirmMessage)) {
 			deleteMutation
 				.mutateAsync({ id: entityId })
 				.then(() => {

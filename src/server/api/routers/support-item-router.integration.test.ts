@@ -41,8 +41,37 @@ test("addCustomRates then getCustomRatesForClient returns the rate with the supp
 	expect(rates[0].supportItemId).toBe(supportItem.id);
 	expect(Number(rates[0].weekdayRate)).toBe(200);
 	expect(rates[0].supportItem).toEqual({
-		description: supportItem.description
+		description: supportItem.description,
+		weekdayCode: supportItem.weekdayCode,
+		weeknightCode: null,
+		saturdayCode: null,
+		sundayCode: null
 	});
+});
+
+test("addCustomRates rejects a second override of the same item for the same client", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const supportItem = await createSupportItem(user.id);
+	const jane = await caller.clients.create({ client: { name: "Jane" } });
+	const bob = await caller.clients.create({ client: { name: "Bob" } });
+	const add = (clientId: string) =>
+		caller.supportItem.addCustomRates({
+			supportItemRates: {
+				supportItemId: supportItem.id,
+				clientId,
+				weekdayRate: 200
+			}
+		});
+
+	await add(jane.id);
+	await expect(add(jane.id)).rejects.toMatchObject({
+		code: "CONFLICT",
+		message:
+			"Standard Support already has custom rates for this client - edit them instead"
+	});
+	await expect(add(bob.id)).resolves.toBeDefined();
 });
 
 test("getCustomRatesForItem returns each overriding client, and rejects another user's item", async () => {
@@ -104,6 +133,33 @@ test("updateCustomRate with a partial payload updates only the provided fields",
 	// The untouched field must survive - pins the `.partial()` semantics so a
 	// regression that drops omitted fields on update is caught.
 	expect(Number(updated.saturdayRate)).toBe(250);
+});
+
+test("updateCustomRate clears a rate given null", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const supportItem = await createSupportItem(user.id);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const rate = await caller.supportItem.addCustomRates({
+		supportItemRates: {
+			supportItemId: supportItem.id,
+			clientId: client.id,
+			weekdayRate: 200,
+			saturdayRate: 250
+		}
+	});
+
+	await caller.supportItem.updateCustomRate({
+		id: rate.id,
+		supportItemRates: { saturdayRate: null }
+	});
+
+	const updated = await prisma.supportItemRates.findUniqueOrThrow({
+		where: { id: rate.id }
+	});
+	expect(updated.saturdayRate).toBeNull();
+	expect(Number(updated.weekdayRate)).toBe(200);
 });
 
 test("updateCustomRate rejects another user's rate row with NOT_FOUND", async () => {
@@ -242,4 +298,93 @@ test("supportItem.list serializes Decimal fields in the current on-the-wire shap
 	const wire = JSON.parse(superjson.stringify(supportItem));
 	expect(wire.json.weekdayRate).toBe("100.5");
 	expect(wire.meta?.values ?? {}).not.toHaveProperty("weekdayRate");
+});
+
+test("update clears a Day Rate left blank", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const supportItem = await prisma.supportItem.create({
+		data: {
+			description: "Standard Support",
+			weekdayCode: "01_001_0125_6_1",
+			weekdayRate: 100,
+			saturdayCode: "01_001_0125_6_1",
+			saturdayRate: 150,
+			ownerId: user.id
+		}
+	});
+
+	await caller.supportItem.update({
+		supportItem: {
+			id: supportItem.id,
+			description: "Standard Support",
+			weekdayCode: "01_001_0125_6_1",
+			weekdayRate: 100,
+			saturdayCode: "01_001_0125_6_1",
+			saturdayRate: ""
+		}
+	});
+
+	const updated = await prisma.supportItem.findUniqueOrThrow({
+		where: { id: supportItem.id }
+	});
+	expect(updated.saturdayRate).toBeNull();
+});
+
+test("delete refuses a Support Item that unbilled Activities use", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	await caller.activity.add({
+		activity: {
+			clientId: client.id,
+			supportItemId: supportItem.id,
+			date: new Date("2024-01-01"),
+			startTime: "09:00",
+			endTime: "10:00",
+			itemDistance: 0
+		}
+	});
+
+	await expect(
+		caller.supportItem.delete({ id: supportItem.id })
+	).rejects.toThrow(
+		"This Support Item is used by 1 Activity and can't be deleted"
+	);
+	expect(await prisma.activity.count()).toBe(1);
+});
+
+test("delete refuses a Support Item that a Client's Regular Time uses", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	await caller.regularTime.set({
+		clientId: client.id,
+		regularTime: {
+			startTime: "09:00",
+			endTime: "10:00",
+			supportItemId: supportItem.id,
+			claimsTravel: false
+		}
+	});
+
+	await expect(
+		caller.supportItem.delete({ id: supportItem.id })
+	).rejects.toThrow(
+		"This Support Item is the Regular Time for 1 Client and can't be deleted - change their Regular Time first"
+	);
+	expect(await prisma.regularTime.count()).toBe(1);
+});
+
+test("delete removes a Support Item no Activity uses", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+
+	await caller.supportItem.delete({ id: supportItem.id });
+
+	expect(await prisma.supportItem.count()).toBe(0);
 });

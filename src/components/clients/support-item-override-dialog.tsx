@@ -62,18 +62,18 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 		trpc.supportItem.addCustomRates.useMutation();
 
 	async function onSubmit(values: SupportItemRatesSchema) {
-		await addCustomRates(
-			{ supportItemRates: { ...values, clientId } },
-			{
-				onSuccess: () => {
-					setOpen(false);
-				},
-				onError: (e) => {
-					toast.error(e.message);
-				}
-			}
-		);
+		try {
+			await addCustomRates({ supportItemRates: { ...values, clientId } });
+		} catch (e) {
+			toast.error(
+				e instanceof Error
+					? e.message
+					: "An error occurred. Please refresh and try again."
+			);
+			return;
+		}
 
+		setOpen(false);
 		trpcUtils.supportItem.getCustomRatesForClient.invalidate({ id: clientId });
 	}
 
@@ -157,6 +157,7 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 														: undefined
 												}
 												{...field}
+												value={field.value ?? ""}
 											/>
 										</FormControl>
 										<PriceLimitHint

@@ -1,6 +1,14 @@
 import { downloadOrSharePdf } from "@/lib/download-pdf";
 import { currentDisplayInvoiceNo } from "@/lib/invoice-utils";
 import { trpc } from "@/lib/trpc";
+import { toast } from "react-toastify";
+
+/** A rejection handler that toasts the server's reason for refusing. */
+export function toastInvoiceError(fallback: string) {
+	return (error: unknown) => {
+		toast.error(error instanceof Error ? error.message : fallback);
+	};
+}
 
 /**
  * Invalidates the queries an invoice mutation goes stale against: the

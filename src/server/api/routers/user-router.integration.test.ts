@@ -11,8 +11,8 @@ const PROFILE = {
 	name: "Provider Name",
 	abn: 12_345_678_901,
 	bankName: "Test Bank",
-	bankNumber: 12_345_678,
-	bsb: 123_456
+	bankNumber: "012345678",
+	bsb: "123456"
 };
 
 function createSupportItem(ownerId: string, description = "Support") {
@@ -36,7 +36,7 @@ test("update then fetch round-trips the profile and bank fields", async () => {
 	expect(fetched.name).toBe(PROFILE.name);
 	expect(Number(fetched.abn)).toBe(PROFILE.abn);
 	expect(fetched.bankName).toBe(PROFILE.bankName);
-	expect(Number(fetched.bankNumber)).toBe(PROFILE.bankNumber);
+	expect(fetched.bankNumber).toBe(PROFILE.bankNumber);
 	expect(fetched.bsb).toBe(PROFILE.bsb);
 });
 
@@ -58,7 +58,7 @@ test("getBankDetails returns exactly the payment fields and never another user's
 	]);
 	expect(details.name).toBe(PROFILE.name);
 	expect(Number(details.abn)).toBe(PROFILE.abn);
-	expect(Number(details.bankNumber)).toBe(PROFILE.bankNumber);
+	expect(details.bankNumber).toBe(PROFILE.bankNumber);
 	expect(details.bankName).toBe(PROFILE.bankName);
 	expect(details.bsb).toBe(PROFILE.bsb);
 

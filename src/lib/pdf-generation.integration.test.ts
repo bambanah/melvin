@@ -71,7 +71,7 @@ test("clean render of a sent invoice is byte-stable across every upstream mutati
 	});
 	await prisma.user.update({
 		where: { id: user.id },
-		data: { transitRatePerKm: 5, bankName: "Mutated Bank", bsb: 999999 }
+		data: { transitRatePerKm: 5, bankName: "Mutated Bank", bsb: "999999" }
 	});
 	await prisma.activity.update({
 		where: { id: activity.id },

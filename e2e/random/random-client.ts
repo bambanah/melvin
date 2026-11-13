@@ -13,9 +13,7 @@ export const randomClient = ({
 
 	return {
 		name: clientName,
-		number:
-			number?.toString() ??
-			Math.floor(Math.random() * 999_999_999 + 1).toString(),
+		number: number?.toString() ?? `43${faker.string.numeric(7)}`,
 		invoiceNumberPrefix: `${clientName.split(" ").slice(-1)}-`,
 		billTo: billTo ?? faker.company.name()
 	};

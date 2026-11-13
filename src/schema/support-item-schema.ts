@@ -1,7 +1,7 @@
 import { RateType } from "@/generated/browser";
 import {
+	clearableRate,
 	numberFromInput,
-	optionalRate,
 	TOO_MANY_DECIMALS_MESSAGE
 } from "@/schema/fields";
 import { z } from "zod";
@@ -25,11 +25,11 @@ export const supportItemSchema = z.object({
 		.multipleOf(0.01, TOO_MANY_DECIMALS_MESSAGE),
 
 	weeknightCode: zodItemCode.optional().or(z.literal("")),
-	weeknightRate: optionalRate,
+	weeknightRate: clearableRate,
 	saturdayCode: zodItemCode.optional().or(z.literal("")),
-	saturdayRate: optionalRate,
+	saturdayRate: clearableRate,
 	sundayCode: zodItemCode.optional().or(z.literal("")),
-	sundayRate: optionalRate
+	sundayRate: clearableRate
 });
 export type SupportItemSchema = z.infer<typeof supportItemSchema>;
 /**

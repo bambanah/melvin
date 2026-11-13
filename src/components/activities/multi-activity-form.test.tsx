@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "react-toastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mutateAsync, regularTimes, lastWeekActivities, dayActivities } =
@@ -149,6 +150,29 @@ describe("MultiActivityForm", () => {
 			).toBeInTheDocument()
 		);
 		expect(mutateAsync).not.toHaveBeenCalled();
+	});
+
+	it("shows the server's reason when the save is rejected", async () => {
+		mutateAsync.mockRejectedValue(
+			new Error("This time overlaps with an activity for Jane (09:30 - 10:30)")
+		);
+		const user = userEvent.setup();
+		render(
+			<MultiActivityForm
+				date={new Date("2026-07-20T00:00:00Z")}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		);
+
+		await fillRow(user, 0, { client: "client-1", range: "09:00-10:00" });
+		await user.click(screen.getByRole("button", { name: /save all/i }));
+
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				"This time overlaps with an activity for Jane (09:30 - 10:30)"
+			)
+		);
 	});
 
 	it("saves the Support Item picked under Advanced", async () => {

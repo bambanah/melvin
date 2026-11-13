@@ -70,10 +70,29 @@ test("formatProviderDetails matches the PDF's printed grouping", () => {
 	expect(provider.accountNumber).toEqual("987 654 321");
 });
 
+test("formatProviderDetails prints a BSB's leading zero", () => {
+	const fixture = invoiceFixtures.find((f) => f.name === "kitchen-sink")!;
+
+	const provider = formatProviderDetails({ ...fixture.user!, bsb: "012003" });
+
+	expect(provider.bsb).toEqual("012-003");
+});
+
 test("formatProviderDetails omits fields when the user is missing bank details", () => {
 	const fixture = invoiceFixtures.find((f) => f.name === "no-payment-footer")!;
 
 	const provider = formatProviderDetails(fixture.user);
 
 	expect(provider.bankName).toBeUndefined();
+});
+
+test("formatProviderDetails prints an account number's leading zero", () => {
+	const fixture = invoiceFixtures.find((f) => f.name === "kitchen-sink")!;
+
+	const provider = formatProviderDetails({
+		...fixture.user!,
+		bankNumber: "012345678"
+	});
+
+	expect(provider.accountNumber).toEqual("012 345 678");
 });

@@ -1,7 +1,12 @@
 import { baseListQueryInput } from "@/lib/trpc";
-import { supportItemRatesSchema } from "@/schema/support-item-rates-schema";
+import { optionalRate } from "@/schema/fields";
+import {
+	hasACustomRate,
+	NO_CUSTOM_RATE,
+	supportItemRatesFields
+} from "@/schema/support-item-rates-schema";
 import { supportItemSchema } from "@/schema/support-item-schema";
-import { amendFirst, paginate } from "@/server/api/owned";
+import { paginate } from "@/server/api/owned";
 import { authedProcedure, router } from "@/server/api/trpc";
 import { Prisma } from "@/generated/client";
 import { TRPCError, inferRouterOutputs } from "@trpc/server";
@@ -113,15 +118,31 @@ export const supportItemRouter = router({
 	addCustomRates: authedProcedure
 		.input(
 			z.object({
-				supportItemRates: supportItemRatesSchema.extend({
-					clientId: z.string().optional()
-				})
+				supportItemRates: supportItemRatesFields
+					.extend({ clientId: z.string().optional() })
+					.refine(hasACustomRate, NO_CUSTOM_RATE)
 			})
 		)
 		.mutation(async ({ ctx, input }) => {
 			await ctx.owned.supportItem.assert(input.supportItemRates.supportItemId);
 			if (input.supportItemRates.clientId) {
 				await ctx.owned.client.assert(input.supportItemRates.clientId);
+
+				// Billing takes whichever row it finds first, so a second row would
+				// silently compete with the first.
+				const existing = await ctx.prisma.supportItemRates.findFirst({
+					where: {
+						clientId: input.supportItemRates.clientId,
+						supportItemId: input.supportItemRates.supportItemId
+					},
+					select: { supportItem: { select: { description: true } } }
+				});
+				if (existing) {
+					throw new TRPCError({
+						code: "CONFLICT",
+						message: `${existing.supportItem.description} already has custom rates for this client - edit them instead`
+					});
+				}
 			}
 
 			const customRates = await ctx.prisma.supportItemRates.create({
@@ -194,7 +215,13 @@ export const supportItemRouter = router({
 		.input(
 			z.object({
 				id: z.string(),
-				supportItemRates: supportItemRatesSchema.partial()
+				// null clears a rate, so the Client falls back to the Support Item's own.
+				supportItemRates: supportItemRatesFields.partial().extend({
+					weekdayRate: optionalRate.nullable(),
+					weeknightRate: optionalRate.nullable(),
+					saturdayRate: optionalRate.nullable(),
+					sundayRate: optionalRate.nullable()
+				})
 			})
 		)
 		.mutation(async ({ ctx, input }) => {
@@ -273,18 +300,27 @@ export const supportItemRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			await ctx.owned.supportItem.assert(input.id);
 
-			// The schema cascade-deletes Activity rows on SupportItem delete —
-			// without this guard that would silently eat a sent invoice's
-			// frozen-in-spirit activities.
-			const lockedActivity = await ctx.prisma.activity.findFirst({
-				where: {
-					supportItemId: input.id,
-					invoice: { status: { not: "CREATED" } }
-				},
-				select: { invoice: { select: { invoiceNo: true } } }
+			// The schema cascade-deletes Activity rows on SupportItem delete,
+			// which would silently drop unbilled work and lines on invoices.
+			const activityCount = await ctx.prisma.activity.count({
+				where: { supportItemId: input.id }
 			});
-			if (lockedActivity?.invoice) {
-				amendFirst(lockedActivity.invoice.invoiceNo);
+			if (activityCount > 0) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: `This Support Item is used by ${activityCount} ${activityCount === 1 ? "Activity" : "Activities"} and can't be deleted`
+				});
+			}
+
+			// Deleting would also cascade-delete these Clients' Regular Times.
+			const regularTimeCount = await ctx.prisma.regularTime.count({
+				where: { supportItemId: input.id }
+			});
+			if (regularTimeCount > 0) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: `This Support Item is the Regular Time for ${regularTimeCount} ${regularTimeCount === 1 ? "Client" : "Clients"} and can't be deleted - change their Regular Time first`
+				});
 			}
 
 			const supportItem = await ctx.prisma.supportItem.delete({

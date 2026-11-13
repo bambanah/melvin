@@ -200,6 +200,37 @@ describe("multiActivityFormSchema validation", () => {
 			)
 		).toBe(true);
 	});
+
+	it("flags a row that overlaps an earlier row, naming it", () => {
+		const result = validate([
+			row(),
+			row({ clientId: "client-2" }),
+			row({
+				clientId: "client-3",
+				timeRange: { startTime: "09:30", endTime: "11:00" }
+			})
+		]);
+		expect(result.success).toBe(false);
+		if (result.success) return;
+		const overlaps = result.error.issues.map((i) => [
+			i.path.join("."),
+			i.message
+		]);
+		expect(overlaps).toEqual([
+			["activities.1.timeRange", "Overlaps row 1 (09:00 - 10:00)"],
+			["activities.2.timeRange", "Overlaps row 1 (09:00 - 10:00)"]
+		]);
+	});
+
+	it("allows back-to-back rows and group rows sharing a time", () => {
+		expect(
+			validate([
+				row(),
+				row({ timeRange: { startTime: "10:00", endTime: "11:00" } }),
+				row({ isGroup: true, groupClientIds: ["client-2"] })
+			]).success
+		).toBe(true);
+	});
 });
 
 describe("rowsFromActivities", () => {

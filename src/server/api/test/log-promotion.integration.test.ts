@@ -402,6 +402,34 @@ describe("log.promoteDay", () => {
 		expect(await prisma.workSession.count()).toBe(1);
 	});
 
+	test("Promotion is refused when a Session overlaps an Activity already logged that day, and the Sessions are kept", async () => {
+		const { owner, soloItem, clients } = await createProviderFixture();
+		const caller = callerFor(owner);
+		const [alice, bob] = clients;
+
+		await caller.activity.add({
+			activity: {
+				clientId: bob.id,
+				supportItemId: soloItem.id,
+				date: DAY,
+				startTime: "09:30",
+				endTime: "10:30"
+			}
+		});
+		const session = await caller.log.start({
+			date: DAY,
+			startTime: "09:00",
+			clientIds: [alice.id]
+		});
+		await caller.log.end({ id: session.id, endTime: "10:00" });
+
+		await expect(caller.log.promoteDay({ date: DAY })).rejects.toThrow(
+			"This time overlaps with an activity for Bob (09:30 - 10:30)"
+		);
+		expect(await prisma.activity.count()).toBe(1);
+		expect(await prisma.workSession.count()).toBe(1);
+	});
+
 	test("promoting a day with no Sessions is rejected", async () => {
 		const { owner } = await createProviderFixture();
 

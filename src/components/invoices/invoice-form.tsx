@@ -36,8 +36,8 @@ import InvoiceActivityCreationForm from "./invoice-activity-creation-form";
 import UnassignedActivities from "./unnassigned-activities";
 
 interface Props {
-	onSubmit: (invoiceData: InvoiceSchema) => void;
-	onSubmitAndNext?: (invoiceData: InvoiceSchema) => void;
+	onSubmit: (invoiceData: InvoiceSchema) => Promise<unknown>;
+	onSubmitAndNext?: (invoiceData: InvoiceSchema) => Promise<unknown>;
 	existingInvoice?: InvoiceByIdOutput;
 	defaultClientId?: string;
 }

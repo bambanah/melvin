@@ -172,7 +172,10 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	const deletesupportItemMutation = trpc.supportItem.delete.useMutation();
 
 	const deletesupportItem = () => {
-		if (confirm("Are you sure?"))
+		if (
+			supportItem &&
+			confirm(`Delete ${supportItem.description}? This can't be undone.`)
+		)
 			deletesupportItemMutation
 				.mutateAsync({ id: supportItemId })
 				.then(() => {

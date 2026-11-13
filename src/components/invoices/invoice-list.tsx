@@ -49,7 +49,11 @@ import {
 } from "./invoice-list.constants";
 import { CreateAllInvoicesButton } from "./create-all-invoices";
 import LogPaymentDialog from "./log-payment-dialog";
-import { useSendAndDownloadInvoices } from "./use-invoice-actions";
+import { MissingPaymentDetails } from "./missing-payment-details";
+import {
+	toastInvoiceError,
+	useSendAndDownloadInvoices
+} from "./use-invoice-actions";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -252,7 +256,10 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 						? unmarkPaidMutation.mutateAsync({ ids: [invoiceId] })
 						: amendMutation.mutateAsync({ id: invoiceId });
 
-		mutation.then(() => invalidateInvoice(invoiceId));
+		mutation.then(
+			() => invalidateInvoice(invoiceId),
+			toastInvoiceError("Failed to update invoice")
+		);
 	};
 
 	const hasActiveFilters =
@@ -402,6 +409,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 								<DeleteEntityButton
 									entityId={invoice.id}
 									entityType={"invoice"}
+									confirmMessage={`Delete invoice ${invoice.invoiceNo}? This can't be undone.`}
 								/>
 							</DropdownMenuContent>
 						</DropdownMenu>
@@ -432,6 +440,8 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 					</>
 				}
 			/>
+
+			<MissingPaymentDetails />
 
 			<div className="flex flex-col gap-3 sm:flex-row">
 				<InputGroup className="w-fit">

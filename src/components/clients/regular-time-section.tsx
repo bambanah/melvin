@@ -35,12 +35,29 @@ export function RegularTimeSection({ client }: { client: ClientByIdOutput }) {
 	const clearMutation = trpc.regularTime.clear.useMutation();
 	const { regularTime } = client;
 
-	const clear = () =>
-		clearMutation.mutateAsync({ clientId: client.id }).then(() => {
-			trpcUtils.clients.byId.invalidate({ id: client.id });
-			trpcUtils.regularTime.list.invalidate();
-			toast.success("Regular time cleared");
-		});
+	const clear = () => {
+		if (
+			!confirm(
+				`Clear ${client.name}'s regular time? ${client.name} will no longer appear in the Regular time tab.`
+			)
+		)
+			return;
+
+		return clearMutation
+			.mutateAsync({ clientId: client.id })
+			.then(() => {
+				trpcUtils.clients.byId.invalidate({ id: client.id });
+				trpcUtils.regularTime.list.invalidate();
+				toast.success("Regular time cleared");
+			})
+			.catch((error) => {
+				toast.error(
+					error instanceof Error
+						? error.message
+						: "Failed to clear regular time"
+				);
+			});
+	};
 
 	return (
 		<DetailSection

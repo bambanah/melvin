@@ -148,9 +148,11 @@ export function MultiActivityForm({
 	const saveLastWeek = async () => {
 		setSavingWeek(true);
 		let saved = 0;
+		let savingDay = date;
 		try {
 			for (const { day, rows } of weekDays) {
 				if (rows.length === 0) continue;
+				savingDay = day;
 				const result = await bulkAddMutation.mutateAsync(
 					buildBulkAddPayload(rows, day, {
 						defaultSupportItemId: defaultSupportItemId ?? undefined,
@@ -164,9 +166,13 @@ export function MultiActivityForm({
 			);
 			onSuccess?.();
 			onOpenChange(false);
-		} catch {
+		} catch (error) {
+			const reason =
+				error instanceof Error
+					? ` - ${format(savingDay, "EEE d MMM")}: ${error.message}`
+					: "";
 			toast.error(
-				`Failed to save last week's activities (${saved} already saved)`
+				`Failed to save last week's activities (${saved} already saved)${reason}`
 			);
 		} finally {
 			await trpcUtils.activity.invalidate();
@@ -224,8 +230,10 @@ export function MultiActivityForm({
 				date: nextDay ? addDays(data.date, 1) : data.date,
 				activities: [createEmptyRow()]
 			});
-		} catch {
-			toast.error("Failed to save activities");
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : "Failed to save activities"
+			);
 		}
 	};
 

@@ -50,7 +50,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 	const updateClientMutation = trpc.clients.update.useMutation();
 
 	const deleteClient = () => {
-		if (confirm("Are you sure?"))
+		if (client && confirm(`Delete ${client.name}? This can't be undone.`))
 			deleteClientMutation
 				.mutateAsync({ id: clientId })
 				.then(() => {
@@ -73,23 +73,20 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 		updateClientMutation
 			.mutateAsync({
 				id: client.id,
-				client: {
-					name: client.name,
-					number: client.number ?? undefined,
-					billTo: client.billTo ?? undefined,
-					invoiceNumberPrefix: client.invoiceNumberPrefix ?? undefined,
-					distanceToClient: client.distanceToClient?.toString(),
-					travelTimeToClient: client.travelTimeToClient?.toString(),
-					transitRatePerKm: client.transitRatePerKm?.toString(),
-					invoiceEmail: client.invoiceEmail ?? undefined,
-					active: !client.active
-				}
+				client: { name: client.name, active: !client.active }
 			})
 			.then(() => {
 				trpcUtils.clients.byId.invalidate({ id: clientId });
 				trpcUtils.clients.list.invalidate();
 				toast.success(
 					client.active ? "Client deactivated" : "Client reactivated"
+				);
+			})
+			.catch((error) => {
+				toast.error(
+					error instanceof Error
+						? error.message
+						: "An error occurred. Please refresh and try again."
 				);
 			});
 	};
@@ -109,7 +106,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 			<DetailHeader
 				title={client.name}
 				badge={!client.active && <Badge variant="secondary">Inactive</Badge>}
-				subline={`Bill to ${client.billTo ?? client.name}`}
+				subline={`Bill to ${client.billTo || client.name}`}
 				actions={
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
@@ -155,7 +152,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 			>
 				<FactGrid>
 					<Fact icon={Fingerprint} label="Participant number">
-						{client.number ?? <NotSet />}
+						{client.number || <NotSet />}
 					</Fact>
 
 					<Fact icon={Car} label="Distance">

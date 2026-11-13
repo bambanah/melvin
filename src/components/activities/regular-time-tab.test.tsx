@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "react-toastify";
 import { describe, expect, it, vi } from "vitest";
 
 const { mutateAsync, datesWithActivity, fetchDates } = vi.hoisted(() => ({
@@ -122,5 +123,34 @@ describe("RegularTimeTab", () => {
 			{ clientId: "Ann", dates: [day(3)] },
 			{ clientId: "Cat", dates: [day(0)] }
 		]);
+	});
+
+	it("carries on past a Client the server refuses when repeating last week", async () => {
+		const user = userEvent.setup();
+		const daysAgo = (n: number) => format(subDays(new Date(), n), "yyyy-MM-dd");
+		fetchDates.mockImplementation(async () => [daysAgo(7)]);
+		mutateAsync.mockClear();
+		mutateAsync.mockImplementation(async ({ clientId }) => {
+			if (clientId === "Ann") throw new Error("Overlaps Bob 09:00 - 10:00");
+			return { count: 1 };
+		});
+		render(<RegularTimeTab date={new Date()} />);
+
+		await user.click(
+			screen.getByRole("button", { name: "Repeat last week for every Client" })
+		);
+
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				"2 activities created. Skipped Ann (Overlaps Bob 09:00 - 10:00)"
+			)
+		);
+		expect(isPicked("Ann")).toBe("true");
+		expect(mutateAsync.mock.calls.map(([input]) => input.clientId)).toEqual([
+			"Ann",
+			"Bob",
+			"Cat"
+		]);
+		mutateAsync.mockResolvedValue({ count: 1 });
 	});
 });

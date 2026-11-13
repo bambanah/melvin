@@ -19,6 +19,7 @@ import {
 	PopoverContent,
 	PopoverTrigger
 } from "@/components/ui/popover";
+import { InvoiceStatus } from "@/generated/browser";
 import { stripTimezone } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -39,9 +40,12 @@ import {
 	AlertTriangle,
 	CalendarIcon,
 	ChevronDown,
+	FileText,
 	Link2,
+	Lock,
 	Unlink
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -146,39 +150,75 @@ const ActivityForm = ({ existingActivity }: Props) => {
 		form.setValue("transitDuration", travel.transitDuration);
 	}, [client, clientId, form, isFetchingClient]);
 
-	const onSubmit = (data: ActivitySchema) => {
+	// Returning the save keeps the submit button disabled while it runs, and the
+	// server's message (an overlap, or a sent invoice) tells the user what to fix.
+	const onSubmit = async (data: ActivitySchema) => {
 		const activityData = toActivityPayload(
 			data,
 			supportItems?.find((i) => i.id === data.supportItemId)?.rateType
 		);
 
-		if (existingActivity?.id) {
-			modifyActivityMutation
-				.mutateAsync({ id: existingActivity.id, activity: activityData })
-				.then(() => {
-					trpcUtils.activity.list.invalidate();
-					trpcUtils.activity.byId.invalidate({ id: existingActivity.id });
-
-					toast.success("Activity updated");
-					router.back();
+		try {
+			if (existingActivity?.id) {
+				await modifyActivityMutation.mutateAsync({
+					id: existingActivity.id,
+					activity: activityData
 				});
-		} else {
-			createActivityMutation
-				.mutateAsync({ activity: activityData })
-				.then(() => {
-					trpcUtils.activity.list.invalidate();
-					trpcUtils.activity.pending.invalidate();
+				trpcUtils.activity.list.invalidate();
+				trpcUtils.activity.byId.invalidate({ id: existingActivity.id });
 
-					toast.success("Activity created");
+				toast.success("Activity updated");
+				router.back();
+			} else {
+				await createActivityMutation.mutateAsync({ activity: activityData });
+				trpcUtils.activity.list.invalidate();
+				trpcUtils.activity.pending.invalidate();
 
-					const redirectUrl = searchParams?.get("redirectUrl");
-					if (redirectUrl) router.push(redirectUrl);
-				});
+				toast.success("Activity created");
+
+				const redirectUrl = searchParams?.get("redirectUrl");
+				if (redirectUrl) router.push(redirectUrl);
+			}
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "An error occurred. Please refresh and try again."
+			);
 		}
 	};
 
 	const isInTrip = existingActivity?.tripId != null;
 	const isInvoiced = existingActivity && "invoice" in existingActivity;
+	// The server refuses edits until the invoice is amended (ADR 0004).
+	const lockedInvoice =
+		existingActivity?.invoice &&
+		existingActivity.invoice.status !== InvoiceStatus.CREATED
+			? existingActivity.invoice
+			: undefined;
+
+	if (lockedInvoice) {
+		return (
+			<div className="flex w-full flex-col items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
+				<div className="flex items-center gap-2">
+					<Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+					<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+						This Activity is on {lockedInvoice.invoiceNo}, which is{" "}
+						{lockedInvoice.status.toLowerCase()}
+					</p>
+				</div>
+				<p className="text-sm text-amber-800 dark:text-amber-200">
+					Amend the invoice to make changes to this Activity.
+				</p>
+				<Button asChild variant="outline" size="sm">
+					<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
+						<FileText />
+						Open {lockedInvoice.invoiceNo}
+					</Link>
+				</Button>
+			</div>
+		);
+	}
 
 	return (
 		<Form {...form}>

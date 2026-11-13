@@ -1,4 +1,6 @@
-import { PrismaClient } from "@/generated/client";
+import { Prisma } from "@/generated/client";
+import { utcDate } from "@/lib/date-utils";
+import { format } from "date-fns";
 
 export interface OverlapCheckInput {
 	date: Date;
@@ -18,7 +20,7 @@ export interface ConflictingActivity {
 }
 
 export async function checkActivityOverlap(
-	prisma: PrismaClient,
+	prisma: Prisma.TransactionClient,
 	input: OverlapCheckInput
 ): Promise<ConflictingActivity | null> {
 	const { date, startTime, endTime, ownerId, excludeActivityId } = input;
@@ -35,7 +37,9 @@ export async function checkActivityOverlap(
 			AND: [
 				{ startTime: { lt: endTime } },
 				{ endTime: { gt: startTime } },
-				{ supportItem: { isGroup: { not: true } } }
+				{
+					supportItem: { OR: [{ isGroup: false }, { isGroup: null }] }
+				}
 			]
 		},
 		select: {
@@ -51,6 +55,34 @@ export async function checkActivityOverlap(
 	});
 
 	return conflicting;
+}
+
+interface BatchActivity {
+	date: Date;
+	startTime?: Date | null;
+	endTime?: Date | null;
+	isGroup: boolean;
+}
+
+/** Message for the first pair of non-group Activities in a batch that overlap each other, if any. */
+export function findBatchOverlap(activities: BatchActivity[]): string | null {
+	const timed = activities.filter(
+		(activity) => !activity.isGroup && activity.startTime && activity.endTime
+	);
+
+	for (const [index, a] of timed.entries()) {
+		for (const b of timed.slice(index + 1)) {
+			if (
+				a.date.getTime() === b.date.getTime() &&
+				a.startTime! < b.endTime! &&
+				b.startTime! < a.endTime!
+			) {
+				return `Two of these activities overlap on ${format(utcDate(a.date), "EEE d MMM")} (${formatTime(a.startTime!)} - ${formatTime(a.endTime!)} and ${formatTime(b.startTime!)} - ${formatTime(b.endTime!)})`;
+			}
+		}
+	}
+
+	return null;
 }
 
 export function formatOverlapError(conflicting: ConflictingActivity): string {

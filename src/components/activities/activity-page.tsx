@@ -52,7 +52,12 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 	const deleteActivityMutation = trpc.activity.delete.useMutation();
 
 	const deleteActivity = () => {
-		if (confirm("Are you sure?"))
+		if (
+			activity &&
+			confirm(
+				`Delete the ${activity.supportItem.description} Activity on ${format(utcDate(activity.date), "d MMMM yyyy")}? This can't be undone.`
+			)
+		)
 			deleteActivityMutation
 				.mutateAsync({ id: activityId })
 				.then(() => {
@@ -60,8 +65,12 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 					toast.success("Activity deleted");
 					router.push("/dashboard/activities");
 				})
-				.catch(() => {
-					toast.error("An error occurred. Please refresh and try again.");
+				.catch((error: unknown) => {
+					toast.error(
+						error instanceof Error && error.message
+							? error.message
+							: "An error occurred. Please refresh and try again."
+					);
 				});
 	};
 
@@ -88,6 +97,11 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 	const showLiveRatesCaveat =
 		activity.invoice?.status === InvoiceStatus.SENT ||
 		activity.invoice?.status === InvoiceStatus.PAID;
+	// The server refuses edits and deletes until the invoice is amended (ADR 0004).
+	const lockedInvoice =
+		activity.invoice && activity.invoice.status !== InvoiceStatus.CREATED
+			? activity.invoice
+			: undefined;
 
 	const hasTimes = Boolean(activity.startTime && activity.endTime);
 	const durationMinutes = hasTimes
@@ -112,47 +126,56 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 				title={activity.supportItem.description}
 				subline={supportItemCode}
 				actions={
-					<>
-						<Button
-							asChild
-							variant="outline"
-							size="sm"
-							className="hidden sm:inline-flex"
-						>
-							<Link href={`/dashboard/activities/${activity.id}/edit`}>
-								<Pencil />
-								Edit
+					lockedInvoice ? (
+						<Button asChild variant="outline" size="sm">
+							<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
+								<FileText />
+								Amend {lockedInvoice.invoiceNo} to edit
 							</Link>
 						</Button>
-
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label="Activity actions"
-								>
-									<EllipsisVertical />
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end">
+					) : (
+						<>
+							<Button
+								asChild
+								variant="outline"
+								size="sm"
+								className="hidden sm:inline-flex"
+							>
 								<Link href={`/dashboard/activities/${activity.id}/edit`}>
-									<DropdownMenuItem className="cursor-pointer sm:hidden">
-										<Pencil className="mr-2 h-4 w-4" />
-										<span>Edit</span>
-									</DropdownMenuItem>
+									<Pencil />
+									Edit
 								</Link>
+							</Button>
 
-								<DropdownMenuItem
-									onClick={() => deleteActivity()}
-									className="text-destructive focus:text-destructive cursor-pointer"
-								>
-									<Trash className="mr-2 h-4 w-4" />
-									<span>Delete</span>
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-					</>
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<Button
+										variant="ghost"
+										size="icon"
+										aria-label="Activity actions"
+									>
+										<EllipsisVertical />
+									</Button>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end">
+									<Link href={`/dashboard/activities/${activity.id}/edit`}>
+										<DropdownMenuItem className="cursor-pointer sm:hidden">
+											<Pencil className="mr-2 h-4 w-4" />
+											<span>Edit</span>
+										</DropdownMenuItem>
+									</Link>
+
+									<DropdownMenuItem
+										onClick={() => deleteActivity()}
+										className="text-destructive focus:text-destructive cursor-pointer"
+									>
+										<Trash className="mr-2 h-4 w-4" />
+										<span>Delete</span>
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</>
+					)
 				}
 			>
 				<FactGrid>

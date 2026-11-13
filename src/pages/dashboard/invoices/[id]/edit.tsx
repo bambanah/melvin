@@ -46,7 +46,7 @@ const EditInvoice = () => {
 		);
 	}
 
-	const onSubmit = (invoiceData: InvoiceSchema) => {
+	const onSubmit = (invoiceData: InvoiceSchema) =>
 		modifyInvoiceMutation
 			.mutateAsync({ id: invoice.id, invoice: invoiceData })
 			.then(() => {
@@ -55,8 +55,12 @@ const EditInvoice = () => {
 
 				toast.success("Invoice updated");
 				router.back();
+			})
+			.catch((error) => {
+				toast.error(
+					error instanceof Error ? error.message : "Failed to update invoice"
+				);
 			});
-	};
 
 	return (
 		<Layout>

@@ -9,6 +9,7 @@ import {
 	DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
+import { NDIS_PRICING_URL } from "@/lib/utils";
 import { ExternalLink, File, LogOut, Settings, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -36,7 +37,7 @@ const NavAuth = () => {
 							<span>Settings</span>
 						</DropdownMenuItem>
 					</Link>
-					<Link href="/price-guide-24-25.pdf" target="_blank">
+					<Link href={NDIS_PRICING_URL} target="_blank" rel="noreferrer">
 						<DropdownMenuItem className="cursor-pointer">
 							<File className="mr-2 h-4 w-4" />
 							<span>Price Guide</span>

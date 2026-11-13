@@ -29,7 +29,8 @@ const repeatedDays = (opened: Date, existing: Set<string>) =>
  * on the week before, unless the Client already has an Activity on it. Opens
  * on the first Client, stays open after creating and moves on to the next Client nothing has been created
  * for yet, so the Provider can work through each Client in turn. 'Repeat last
- * week' does that week's repeat for every Client in one go.
+ * week' does that week's repeat for every Client in one go, skipping any Client
+ * the server refuses.
  */
 export function RegularTimeTab({ date }: { date: Date }) {
 	const trpcUtils = trpc.useUtils();
@@ -125,8 +126,9 @@ export function RegularTimeTab({ date }: { date: Date }) {
 		);
 		const counts = new Map(createdCounts);
 		let total = 0;
-		try {
-			for (const rt of regularTimes) {
+		const skipped: string[] = [];
+		for (const rt of regularTimes) {
+			try {
 				const existing = await trpcUtils.regularTime.datesWithActivity.fetch({
 					clientId: rt.clientId,
 					dates: window
@@ -140,24 +142,29 @@ export function RegularTimeTab({ date }: { date: Date }) {
 				});
 				counts.set(rt.clientId, (counts.get(rt.clientId) ?? 0) + count);
 				total += count;
+			} catch (error) {
+				skipped.push(
+					`${rt.client.name} (${
+						error instanceof Error
+							? error.message
+							: "Failed to create activities"
+					})`
+				);
 			}
-			if (total === 0) toast.info("Nothing from last week to repeat");
-			else toast.success(`${activitiesText(total)} created`);
-		} catch (error) {
-			toast.error(
-				`${activitiesText(total)} created, then: ${
-					error instanceof Error ? error.message : "Failed to create activities"
-				}`
-			);
-		} finally {
-			await refresh();
-			setCreatedCounts(counts);
-			setPickedId(
-				regularTimes.find((rt) => !counts.has(rt.clientId))?.clientId ?? null
-			);
-			setOverrides(new Map());
-			setRepeating(false);
 		}
+		if (skipped.length > 0)
+			toast.error(
+				`${activitiesText(total)} created. Skipped ${skipped.join(", ")}`
+			);
+		else if (total === 0) toast.info("Nothing from last week to repeat");
+		else toast.success(`${activitiesText(total)} created`);
+		await refresh();
+		setCreatedCounts(counts);
+		setPickedId(
+			regularTimes.find((rt) => !counts.has(rt.clientId))?.clientId ?? null
+		);
+		setOverrides(new Map());
+		setRepeating(false);
 	};
 
 	if (!regularTimes) return <Loader2 className="mx-auto my-8 animate-spin" />;

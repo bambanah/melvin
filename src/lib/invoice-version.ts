@@ -41,7 +41,7 @@ export function formatProviderDetails(
 		...(user.bankName ? { bankName: user.bankName } : {}),
 		...(user.bsb ? { bsb: groupDigits(user.bsb.toString(), "-") } : {}),
 		...(user.bankNumber
-			? { accountNumber: groupDigits(user.bankNumber.toString(), " ") }
+			? { accountNumber: groupDigits(user.bankNumber, " ") }
 			: {})
 	};
 }

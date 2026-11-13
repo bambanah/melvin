@@ -1,8 +1,9 @@
 // The one path that creates a batch of Activities and assembles them into a
-// Trip. Both the manual multi-activity form (`activity.bulkAdd`) and Log
-// Promotion (`log.promoteDay`) write through here, so the Activities, the
-// Trip, its inter-client legs, and the Provider Travel allocated onto each
-// Activity are always produced by the same code - no path can leave a Trip in
+// Trip. The manual multi-activity form (`activity.bulkAdd`), Log Promotion
+// (`log.promoteDay`) and Regular Time (`regularTime.applyToDates`) all write
+// through here, so the overlap check, the Activities, the Trip, its
+// inter-client legs, and the Provider Travel allocated onto each Activity are
+// always produced by the same code - no path can leave a Trip in
 // the database whose transit was never allocated.
 //
 // Callers keep the policy that is genuinely theirs: which Activities exist,
@@ -12,11 +13,17 @@
 // downstream of those choices is shared.
 import { Prisma, type ActivityTransportType } from "@/generated/client";
 import {
+	checkActivityOverlap,
+	findBatchOverlap,
+	formatOverlapError
+} from "@/lib/overlap-utils";
+import {
 	standaloneTransitUpdates,
 	tripTransitUpdates,
 	type InterClientLeg
 } from "@/lib/trip-utils";
 import { applyTransitUpdates } from "@/server/api/transit";
+import { TRPCError } from "@trpc/server";
 
 /** Anything Prisma accepts for a Decimal column. */
 type DecimalInput = number | string | Prisma.Decimal;
@@ -76,7 +83,8 @@ export interface TravelPlan {
  * transit was entered by hand rather than derived.
  *
  * Runs entirely inside the caller's transaction: a batch either lands whole,
- * with its Trip and allocated travel, or not at all.
+ * with its Trip and allocated travel, or not at all. A batch that overlaps an
+ * existing Activity, or itself, is refused with CONFLICT.
  */
 export async function createActivityBatch(
 	tx: Prisma.TransactionClient,
@@ -84,6 +92,8 @@ export async function createActivityBatch(
 	drafts: ActivityDraft[],
 	planTravel: (created: CreatedActivity[]) => TravelPlan | null
 ): Promise<{ activities: CreatedActivity[]; tripId: string | null }> {
+	await assertNoOverlap(tx, ownerId, drafts);
+
 	const activities: CreatedActivity[] = [];
 	for (const draft of drafts) {
 		// Written field by field rather than spread: a draft is built from user
@@ -159,4 +169,41 @@ export async function createActivityBatch(
 		}),
 		tripId
 	};
+}
+
+async function assertNoOverlap(
+	tx: Prisma.TransactionClient,
+	ownerId: string,
+	drafts: ActivityDraft[]
+) {
+	for (const draft of drafts) {
+		const conflicting = await checkActivityOverlap(tx, { ...draft, ownerId });
+		if (conflicting) {
+			throw new TRPCError({
+				code: "CONFLICT",
+				message: formatOverlapError(conflicting)
+			});
+		}
+	}
+
+	const groupSupportItemIds = new Set(
+		(
+			await tx.supportItem.findMany({
+				where: {
+					id: { in: drafts.map((draft) => draft.supportItemId) },
+					isGroup: true
+				},
+				select: { id: true }
+			})
+		).map((supportItem) => supportItem.id)
+	);
+	const batchOverlap = findBatchOverlap(
+		drafts.map((draft) => ({
+			...draft,
+			isGroup: groupSupportItemIds.has(draft.supportItemId)
+		}))
+	);
+	if (batchOverlap) {
+		throw new TRPCError({ code: "CONFLICT", message: batchOverlap });
+	}
 }

@@ -1,4 +1,5 @@
 import {
+	toastInvoiceError,
 	useDownloadInvoicePdf,
 	useInvalidateInvoice
 } from "@/components/invoices/use-invoice-actions";
@@ -32,7 +33,7 @@ function InvoiceVersionHistory({ invoice }: { invoice: InvoiceByIdOutput }) {
 
 		deleteVersionMutation
 			.mutateAsync({ id: invoice.id, versionNumber })
-			.then(invalidateInvoice);
+			.then(invalidateInvoice, toastInvoiceError("Failed to delete version"));
 	};
 
 	return (

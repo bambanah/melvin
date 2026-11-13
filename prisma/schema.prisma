@@ -63,8 +63,8 @@ model User {
   image         String?
   abn           BigInt?
   bankName      String?
-  bankNumber    BigInt?
-  bsb           Int?
+  bankNumber    String?
+  bsb           String?
 
   transitRatePerKm Decimal @default(0.99)
 

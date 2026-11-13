@@ -208,3 +208,77 @@ test("clearing an activity's provider travel and transport removes them", async 
 	expect(saved.transitDuration).toBeNull();
 	expect(saved.transportItems).toEqual([]);
 });
+
+test("activity.bulkAdd rejects two Activities in the batch that overlap each other", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const jane = await caller.clients.create({ client: { name: "Jane" } });
+	const supportItem = await createSupportItem(user.id);
+	const date = new Date("2024-01-01");
+
+	await expect(
+		caller.activity.bulkAdd({
+			activities: [
+				{
+					clientId: jane.id,
+					supportItemId: supportItem.id,
+					date,
+					startTime: "09:00",
+					endTime: "10:00"
+				},
+				{
+					clientId: jane.id,
+					supportItemId: supportItem.id,
+					date,
+					startTime: "09:30",
+					endTime: "10:30"
+				}
+			]
+		})
+	).rejects.toThrow(
+		"Two of these activities overlap on Mon 1 Jan (09:00 - 10:00 and 09:30 - 10:30)"
+	);
+
+	const { activities } = await caller.activity.list({ limit: 10 });
+	expect(activities).toHaveLength(0);
+});
+
+test("activity.bulkAdd rejects an Activity that overlaps an existing one", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+
+	const jane = await caller.clients.create({ client: { name: "Jane" } });
+	const supportItem = await createSupportItem(user.id);
+	const date = new Date("2024-01-01");
+
+	await caller.activity.add({
+		activity: {
+			clientId: jane.id,
+			supportItemId: supportItem.id,
+			date,
+			startTime: "09:00",
+			endTime: "10:00",
+			itemDistance: 0
+		}
+	});
+
+	await expect(
+		caller.activity.bulkAdd({
+			activities: [
+				{
+					clientId: jane.id,
+					supportItemId: supportItem.id,
+					date,
+					startTime: "09:30",
+					endTime: "10:30"
+				}
+			]
+		})
+	).rejects.toThrow(
+		"This time overlaps with an activity for Jane (09:00 - 10:00)"
+	);
+
+	const { activities } = await caller.activity.list({ limit: 10 });
+	expect(activities).toHaveLength(1);
+});

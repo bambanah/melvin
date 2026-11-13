@@ -336,3 +336,45 @@ test("send/amend/markPaid/unmarkPaid/deleteVersion are scoped to the caller's ow
 		callerB.invoice.deleteVersion({ id: invoice.id, versionNumber: 1 })
 	).rejects.toThrow(TRPCError);
 });
+
+test("an invoice number already used for the Client is rejected", async () => {
+	const user = await createTestUser();
+	const { caller, client, invoice } = await setupInvoiceWithActivity(user);
+	const other = await caller.invoice.create({
+		invoice: { clientId: client.id, invoiceNo: "INV-2", activitiesToCreate: [] }
+	});
+
+	await expect(
+		caller.invoice.create({
+			invoice: {
+				clientId: client.id,
+				invoiceNo: "INV-1",
+				activitiesToCreate: []
+			}
+		})
+	).rejects.toThrow("INV-1 is already used for this client");
+	await expect(
+		caller.invoice.modify({
+			id: other.id,
+			invoice: {
+				clientId: client.id,
+				invoiceNo: "INV-1",
+				activitiesToCreate: []
+			}
+		})
+	).rejects.toThrow("INV-1 is already used for this client");
+
+	// Saving an invoice under its own number, or reusing it for another Client, is fine.
+	await caller.invoice.modify({
+		id: invoice.id,
+		invoice: { clientId: client.id, invoiceNo: "INV-1", activitiesToCreate: [] }
+	});
+	const otherClient = await caller.clients.create({ client: { name: "Bob" } });
+	await caller.invoice.create({
+		invoice: {
+			clientId: otherClient.id,
+			invoiceNo: "INV-1",
+			activitiesToCreate: []
+		}
+	});
+});

@@ -23,20 +23,28 @@ const CreateInvoice = () => {
 	const createInvoiceMutation = trpc.invoice.create.useMutation();
 	const { data: pending } = trpc.activity.pending.useQuery();
 
+	/** Resolves false when the server refuses the invoice. */
 	async function createInvoice(invoiceData: InvoiceSchema) {
-		await createInvoiceMutation.mutateAsync({ invoice: invoiceData });
+		try {
+			await createInvoiceMutation.mutateAsync({ invoice: invoiceData });
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : "Failed to create invoice"
+			);
+			return false;
+		}
 		trpcUtils.invoice.list.invalidate();
 		await trpcUtils.activity.invalidate();
 		toast.success("Invoice created");
+		return true;
 	}
 
 	async function onSubmit(invoiceData: InvoiceSchema) {
-		await createInvoice(invoiceData);
-		router.back();
+		if (await createInvoice(invoiceData)) router.back();
 	}
 
 	async function onSubmitAndNext(invoiceData: InvoiceSchema) {
-		await createInvoice(invoiceData);
+		if (!(await createInvoice(invoiceData))) return;
 		const [next] = pendingClientIds(
 			await trpcUtils.activity.pending.fetch()
 		).filter((id) => id !== invoiceData.clientId);

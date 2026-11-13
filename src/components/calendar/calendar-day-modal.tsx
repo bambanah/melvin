@@ -1,5 +1,7 @@
 import { useRateContext } from "@/components/shared/use-rate-context";
-import TripEditorModal from "@/components/trips/trip-editor-modal";
+import TripEditorModal, {
+	isTripEligible
+} from "@/components/trips/trip-editor-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,9 +53,7 @@ const CalendarDayModal = ({
 
 	const holiday = isHoliday(day);
 
-	const eligibleForTrip = activities.filter(
-		(a) => a.startTime && a.endTime && !a.tripId
-	);
+	const eligibleForTrip = activities.filter(isTripEligible);
 	const canCreateTrip = eligibleForTrip.length >= 2;
 	const hasExistingTrip = !!existingTrip;
 

@@ -269,3 +269,14 @@ test("sum of every activity's line totals equals getTotalCostOfActivities, for e
 		);
 	}
 });
+
+test("a zero Saturday rate falls back to the weekday rate", () => {
+	const [support] = billableLines({
+		...fullyLoadedActivity,
+		date: new Date("2022-01-15"), // Saturday
+		supportItem: { ...baseSupportItem, saturdayRate: new Prisma.Decimal(0) }
+	});
+
+	expect(support.supportItemCode).toBe(baseSupportItem.weekdayCode);
+	expect(support.unitPrice).toBe(55.47);
+});

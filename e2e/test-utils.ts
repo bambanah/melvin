@@ -18,8 +18,8 @@ export const testUser = {
 	// name/abn/bankName/bsb/bankNumber are present
 	abn: BigInt("12345678901"),
 	bankName: "Test Bank",
-	bsb: 123456,
-	bankNumber: BigInt("987654321")
+	bsb: "123456",
+	bankNumber: "987654321"
 };
 
 /**

@@ -92,11 +92,12 @@ const getRateForDay = (
 	supportItem: BillableActivity["supportItem"],
 	supportItemRates?: BillableActivity["supportItem"]["supportItemRates"]
 ) => {
-	const customRate = supportItemRates?.find((r) => r[`${day}Rate`])?.[
-		`${day}Rate`
-	];
+	// Number() so a stored $0 rate, a truthy Decimal, counts as unset
+	const customRate = supportItemRates
+		?.map((r) => Number(r[`${day}Rate`]))
+		.find(Boolean);
 
-	return customRate || supportItem[`${day}Rate`];
+	return customRate || Number(supportItem[`${day}Rate`]);
 };
 
 /** The support item code + rate for an activity's own SUPPORT line. */
@@ -139,7 +140,7 @@ export const getRateForActivity = (
 		activity.endTime &&
 		getHours(utcDate(activity.endTime)) >= 20 &&
 		activity.supportItem.weeknightCode?.length &&
-		activity.supportItem.weeknightRate
+		Number(activity.supportItem.weeknightRate)
 	) {
 		// Day is a weekday and it's 8pm or later
 		const rate = getRateForDay(

@@ -8,6 +8,16 @@ import { formatCurrency } from "@/lib/utils";
 import { SupportItem, SupportItemRates } from "@/generated/browser";
 import { Check, Pencil, Trash, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "react-toastify";
+import { optionalRate } from "@/schema/fields";
+
+function toastError(error: unknown) {
+	toast.error(
+		error instanceof Error
+			? error.message
+			: "An error occurred. Please refresh and try again."
+	);
+}
 
 interface CustomRatesCellProps {
 	code?: string | null;
@@ -116,20 +126,29 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 	};
 
 	async function onUpdate() {
+		const rates = { weekdayRate, weeknightRate, saturdayRate, sundayRate };
+		for (const value of Object.values(rates)) {
+			const parsed = optionalRate.safeParse(value || undefined);
+			if (!parsed.success) {
+				toast.error(`${value}: ${parsed.error.issues[0].message}`);
+				return;
+			}
+		}
+
 		updateCustomRate({
 			id: rate.id,
 			supportItemRates: {
-				weekdayRate: weekdayRate ? Number(weekdayRate) : undefined,
-				weeknightRate: weeknightRate ? Number(weeknightRate) : undefined,
-				saturdayRate: saturdayRate ? Number(saturdayRate) : undefined,
-				sundayRate: sundayRate ? Number(sundayRate) : undefined
+				weekdayRate: weekdayRate ? Number(weekdayRate) : null,
+				weeknightRate: weeknightRate ? Number(weeknightRate) : null,
+				saturdayRate: saturdayRate ? Number(saturdayRate) : null,
+				sundayRate: sundayRate ? Number(sundayRate) : null
 			}
 		}).then(() => {
 			handleEditChange(false);
 			trpcUtils.supportItem.getCustomRatesForClient.invalidate({
 				id: clientId
 			});
-		});
+		}, toastError);
 	}
 
 	function onDelete() {
@@ -140,10 +159,12 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 		)
 			return;
 
-		deleteCustomRate({ id: rate.id }).then(() =>
-			trpcUtils.supportItem.getCustomRatesForClient.invalidate({
-				id: clientId
-			})
+		deleteCustomRate({ id: rate.id }).then(
+			() =>
+				trpcUtils.supportItem.getCustomRatesForClient.invalidate({
+					id: clientId
+				}),
+			toastError
 		);
 	}
 

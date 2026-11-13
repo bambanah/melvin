@@ -71,7 +71,11 @@ const columns: ColumnDef<ClientListOutput>[] = [
 							</DropdownMenuItem>
 						</Link>
 
-						<DeleteEntityButton entityId={client.id} entityType={"clients"} />
+						<DeleteEntityButton
+							entityId={client.id}
+							entityType={"clients"}
+							confirmMessage={`Delete ${client.name}? This can't be undone.`}
+						/>
 					</DropdownMenuContent>
 				</DropdownMenu>
 			);

@@ -25,17 +25,24 @@ test("coerces overrides typed as strings and leaves absent ones unset", () => {
 	expect(result.data?.sundayRate).toBeUndefined();
 });
 
-// Current behaviour, not desired behaviour: the dialog submits every rate
-// field, so a blank one arrives as "" and coerces to a $0 override that then
-// wins over the Support Item's own rate. Fixing that is its own change.
-test("coerces a blank override to zero", () => {
+test("leaves a blank override unset rather than $0", () => {
 	const result = supportItemRatesSchema.safeParse({
 		supportItemId: "support-item-1",
-		weekdayRate: ""
+		weekdayRate: "67.56",
+		sundayRate: ""
 	});
 
 	expect(result.success).toBe(true);
-	expect(result.data?.weekdayRate).toBe(0);
+	expect(result.data?.sundayRate).toBeNull();
+});
+
+test("requires at least one non-zero rate", () => {
+	expect(
+		messageFor(
+			{ supportItemId: "support-item-1", weekdayRate: "", sundayRate: "0" },
+			"weekdayRate"
+		)
+	).toBe("Enter at least one rate");
 });
 
 test("rejects a non-numeric override", () => {

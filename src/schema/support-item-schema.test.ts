@@ -74,3 +74,14 @@ test("leaves the optional rate pairs unset when absent", () => {
 	expect(result.data?.weeknightRate).toBeUndefined();
 	expect(result.data?.sundayRate).toBeUndefined();
 });
+
+test("clears an optional rate left blank", () => {
+	const result = supportItemSchema.safeParse({
+		...base,
+		weekdayRate: 1,
+		saturdayRate: ""
+	});
+
+	expect(result.success).toBe(true);
+	expect(result.data?.saturdayRate).toBeNull();
+});

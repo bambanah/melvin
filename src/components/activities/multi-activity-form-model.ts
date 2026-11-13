@@ -82,10 +82,40 @@ export const activityRowSchema = z
 		}
 	});
 
-export const multiActivityFormSchema = z.object({
-	date: z.date(),
-	activities: z.array(activityRowSchema)
-});
+export const multiActivityFormSchema = z
+	.object({
+		date: z.date(),
+		activities: z.array(activityRowSchema)
+	})
+	.superRefine(({ activities }, ctx) => {
+		// Mirrors the server's findBatchOverlap, so a double-booked row is
+		// flagged on the row instead of failing the whole Save.
+		const timed = activities
+			.map((row, index) => ({ ...row.timeRange, isGroup: row.isGroup, index }))
+			.filter(
+				(row) =>
+					!row.isGroup &&
+					row.startTime &&
+					row.endTime &&
+					row.startTime < row.endTime
+			);
+
+		for (const [position, later] of timed.entries()) {
+			const earlier = timed
+				.slice(0, position)
+				.find(
+					(row) =>
+						row.startTime < later.endTime && later.startTime < row.endTime
+				);
+			if (earlier) {
+				ctx.addIssue({
+					code: "custom",
+					message: `Overlaps row ${earlier.index + 1} (${earlier.startTime} - ${earlier.endTime})`,
+					path: ["activities", later.index, "timeRange"]
+				});
+			}
+		}
+	});
 
 export type MultiActivityFormModel = z.infer<typeof multiActivityFormSchema>;
 export type ActivityRowModel = z.infer<typeof activityRowSchema>;
@@ -208,7 +238,7 @@ export interface CopiedActivity {
  * skipped, as are any without a Client. Group Activities sharing a time span
  * and Support Item become one group row, led by the participant with
  * transport. Rows overlapping an `alreadyEntered` Activity of one of their
- * Clients are dropped, since bulkAdd doesn't reject duplicates.
+ * Clients are dropped, since bulkAdd would reject them as overlaps.
  */
 export function rowsFromActivities(
 	activities: CopiedActivity[],

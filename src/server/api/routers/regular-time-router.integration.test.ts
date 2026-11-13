@@ -174,6 +174,31 @@ test("applying a Regular Time that claims travel bills each Activity the standal
 	}
 });
 
+test("applying a Regular Time is refused when it overlaps an Activity already logged on one of the dates, and nothing is created", async () => {
+	const { caller, client, supportItem } = await setUp();
+	const otherClient = await caller.clients.create({ client: { name: "Sam" } });
+	await setRegularTime(caller, client.id, supportItem.id, false);
+	await caller.activity.add({
+		activity: {
+			clientId: otherClient.id,
+			supportItemId: supportItem.id,
+			date: new Date("2024-03-11"),
+			startTime: "15:00",
+			endTime: "17:00"
+		}
+	});
+
+	await expect(
+		caller.regularTime.applyToDates({
+			clientId: client.id,
+			dates: [new Date("2024-03-04"), new Date("2024-03-11")]
+		})
+	).rejects.toThrow(
+		"This time overlaps with an activity for Sam (15:00 - 17:00)"
+	);
+	expect(await listed(caller)).toHaveLength(1);
+});
+
 test("a Regular Time applies to today but never to a future date", async () => {
 	const { caller, client, supportItem } = await setUp();
 	await setRegularTime(caller, client.id, supportItem.id, false);
@@ -253,20 +278,25 @@ test("suggest copies the Client's latest solo, hourly Activity, or is null witho
 
 	expect(await caller.regularTime.suggest({ clientId: client.id })).toBeNull();
 
-	const addOn = (date: string, startTime: string, supportItemId: string) =>
+	const addOn = (
+		date: string,
+		startTime: string,
+		supportItemId: string,
+		endTime = "17:00"
+	) =>
 		caller.activity.add({
 			activity: {
 				clientId: client.id,
 				supportItemId,
 				date: new Date(date),
 				startTime,
-				endTime: "17:00",
+				endTime,
 				transitDistance: "12"
 			}
 		});
 	await addOn("2024-03-04", "09:00", supportItem.id);
 	await addOn("2024-03-11", "13:15", supportItem.id);
-	await addOn("2024-03-11", "10:00", supportItem.id);
+	await addOn("2024-03-11", "10:00", supportItem.id, "13:15");
 	await addOn("2024-03-18", "15:00", groupItem.id);
 
 	const suggestion = await caller.regularTime.suggest({ clientId: client.id });

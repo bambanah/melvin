@@ -270,7 +270,8 @@ export const activityRouter = router({
 			const activities = await ctx.owned.activity.findMany({
 				select: {
 					...defaultActivitySelect,
-					invoiceId: true
+					invoiceId: true,
+					invoice: { select: { id: true, invoiceNo: true, status: true } }
 				},
 				where: {
 					date: {
