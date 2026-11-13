@@ -29,10 +29,9 @@ test("Can create, update, and delete invoices", async ({ page }) => {
 	);
 	await invoiceNoInput.fill(invoice.invoiceNo);
 
-	await page
-		.getByText(supportItem.description, { exact: true })
-		.first()
-		.click();
+	await expect(
+		page.getByRole("checkbox", { name: supportItem.description })
+	).toBeChecked();
 
 	await page.getByRole("button", { name: "Create" }).click();
 	await waitForAlert(page, "invoice created");
@@ -78,10 +77,9 @@ test("Invoice filters persist in URL and across navigation", async ({
 		new RegExp(`^${client.invoiceNumberPrefix}`)
 	);
 	await page.getByLabel("Invoice Number").fill(invoice.invoiceNo);
-	await page
-		.getByText(supportItem.description, { exact: true })
-		.first()
-		.click();
+	await expect(
+		page.getByRole("checkbox", { name: supportItem.description })
+	).toBeChecked();
 	await page.getByRole("button", { name: "Create" }).click();
 	await waitForAlert(page, "invoice created");
 
@@ -149,10 +147,9 @@ test("Invoice filters persist across page reload", async ({ page }) => {
 		new RegExp(`^${client.invoiceNumberPrefix}`)
 	);
 	await page.getByLabel("Invoice Number").fill(invoice.invoiceNo);
-	await page
-		.getByText(supportItem.description, { exact: true })
-		.first()
-		.click();
+	await expect(
+		page.getByRole("checkbox", { name: supportItem.description })
+	).toBeChecked();
 	await page.getByRole("button", { name: "Create" }).click();
 	await waitForAlert(page, "invoice created");
 

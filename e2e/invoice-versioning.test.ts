@@ -36,10 +36,9 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 		client.invoiceNumberPrefix ? `${client.invoiceNumberPrefix}1` : ""
 	);
 	await invoiceNoInput.fill(invoice.invoiceNo);
-	await page
-		.getByText(supportItem.description, { exact: true })
-		.first()
-		.click();
+	await expect(
+		page.getByRole("checkbox", { name: supportItem.description })
+	).toBeChecked();
 	await page.getByRole("button", { name: "Create" }).click();
 	await waitForAlert(page, "invoice created");
 
@@ -63,6 +62,8 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 	expect(draftText).toContain("DRAFT");
 	expect(draftText).toContain(`Invoice Number: ${invoice.invoiceNo}`);
 	expect(draftText).not.toContain("supersedes");
+	// The preselected Pending Activity was billed.
+	expect(draftText).not.toContain("Total | $0.00");
 
 	// --- Send & download: freezes v1, clean render, locks the invoice ---
 	await page.getByRole("button", { name: "Download" }).click();

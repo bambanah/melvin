@@ -30,7 +30,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { useRouter } from "next/router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import InvoiceActivityCreationForm from "./invoice-activity-creation-form";
 import UnassignedActivities from "./unnassigned-activities";
@@ -94,6 +94,19 @@ const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
 		clientId,
 		assigned: false
 	});
+
+	// A new Invoice picks up all of its Client's Pending Activities by default.
+	const preselectedClientId = useRef<string>(undefined);
+	useEffect(() => {
+		if (existingInvoice || !clientId || !activities) return;
+		if (preselectedClientId.current === clientId) return;
+		preselectedClientId.current = clientId;
+		form.setValue(
+			"activityIds",
+			activities.map((a) => a.id),
+			{ shouldValidate: true }
+		);
+	}, [activities, clientId, existingInvoice, form]);
 
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-3">
