@@ -53,11 +53,13 @@ interface RateCellProps {
 function RateCell({ code, rate }: RateCellProps) {
 	const priceLimit = code && rate ? getPriceLimit(code) : undefined;
 	const isOver = priceLimit !== undefined && Number(rate) > priceLimit;
+	const isBelow = priceLimit !== undefined && Number(rate) < priceLimit;
 
 	return (
 		<TableCell className={`p-2 ${isOver ? "text-destructive" : ""}`}>
 			{rate && formatCurrency(Number(rate))}
 			{isOver && <p className="text-xs">Over NDIS cap</p>}
+			{isBelow && <p className="text-foreground/50 text-xs">Below NDIS cap</p>}
 		</TableCell>
 	);
 }

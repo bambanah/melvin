@@ -65,7 +65,7 @@ test("Should return correct rates", () => {
 	// Regular weekday - weekday
 	expect(getRateForActivity(activity)).toEqual(["weekday", 1]);
 
-	// 7:30pm weekday - still weekday rate (weeknight starts at 8pm)
+	// 7:30pm weekday - still weekday rate
 	activity.endTime = new Date("1970-01-01T19:30Z");
 	expect(getRateForActivity(activity)).toEqual(["weekday", 1]);
 
@@ -77,8 +77,12 @@ test("Should return correct rates", () => {
 	activity.endTime = new Date("1970-01-01T20:10Z");
 	expect(getRateForActivity(activity)).toEqual(["weeknight", 2]);
 
-	// At 8pm - weeknight
+	// Ending at 8pm - still weekday rate (NDIS daytime finishes at or before 8pm)
 	activity.endTime = new Date("1970-01-01T20:00Z");
+	expect(getRateForActivity(activity)).toEqual(["weekday", 1]);
+
+	// 8:01pm - weeknight
+	activity.endTime = new Date("1970-01-01T20:01Z");
 	expect(getRateForActivity(activity)).toEqual(["weeknight", 2]);
 
 	// Saturday - saturday
@@ -125,9 +129,9 @@ test("Should return correct rates", () => {
 	activityWithRates.endTime = new Date("1970-01-01T20:10Z");
 	expect(getRateForActivity(activityWithRates)).toEqual(["weeknight", 6]);
 
-	// At 8pm - weeknight
+	// Ending at 8pm - weekday
 	activityWithRates.endTime = new Date("1970-01-01T20:00Z");
-	expect(getRateForActivity(activityWithRates)).toEqual(["weeknight", 6]);
+	expect(getRateForActivity(activityWithRates)).toEqual(["weekday", 5]);
 
 	// Saturday - saturday
 	activityWithRates.date = new Date("2022-01-15");
@@ -148,6 +152,29 @@ test("Should return correct rates", () => {
 	activityWithRates.date = new Date("2022-01-16");
 	activityWithRates.endTime = new Date("1970-01-01T20:10Z");
 	expect(getRateForActivity(activityWithRates)).toEqual(["sunday", 8]);
+});
+
+test("bills a client's custom weeknight rate when the item has no weeknight rate", () => {
+	const activity = {
+		...baseActivity,
+		endTime: new Date("1970-01-01T21:00Z"),
+		supportItem: {
+			...baseActivity.supportItem,
+			weeknightRate: null,
+			supportItemRates: [
+				{
+					weekdayRate: null,
+					weeknightRate: new Prisma.Decimal(6),
+					saturdayRate: null,
+					sundayRate: null
+				}
+			]
+		}
+	};
+	expect(getRateForActivity(activity)).toEqual(["weeknight", 6]);
+
+	activity.supportItem.supportItemRates = [];
+	expect(getRateForActivity(activity)).toEqual(["weekday", 1]);
 });
 
 test("Should return correct total", () => {

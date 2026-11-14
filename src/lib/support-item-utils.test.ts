@@ -1,5 +1,7 @@
 import {
 	getActivityBasedTransportCode,
+	getCatalogueSupport,
+	getCatalogueWeekdaySupports,
 	getNonLabourTravelCode,
 	getPriceLimit,
 	getRegistrationGroups,
@@ -91,4 +93,36 @@ test("travel/ABT lookups resolve to a defined code for the billed 0125/0136 fami
 	expect(getActivityBasedTransportCode("04_104_0125_6_1")).toBeDefined();
 	expect(getNonLabourTravelCode("04_102_0136_6_1")).toBeDefined();
 	expect(getActivityBasedTransportCode("04_102_0136_6_1")).toBeDefined();
+});
+
+test("should find a Weekday Daytime code's description and per-day codes and caps", () => {
+	expect(getCatalogueSupport("04_104_0125_6_1")).toEqual({
+		description: "Access Community Social and Rec Activ - Standard",
+		isGroup: false,
+		days: {
+			weekday: { code: "04_104_0125_6_1", priceLimit: 73.58 },
+			weeknight: { code: "04_103_0125_6_1", priceLimit: 81.07 },
+			saturday: { code: "04_105_0125_6_1", priceLimit: 103.54 },
+			sunday: { code: "04_106_0125_6_1", priceLimit: 133.5 }
+		}
+	});
+
+	expect(getCatalogueSupport("04_102_0136_6_1")?.isGroup).toEqual(true);
+
+	// Not a Weekday Daytime code
+	expect(getCatalogueSupport("04_105_0125_6_1")).toEqual(undefined);
+	expect(getCatalogueSupport("")).toEqual(undefined);
+});
+
+test("should list every Weekday Daytime code A-Z by description", () => {
+	const supports = getCatalogueWeekdaySupports();
+
+	expect(supports).toHaveLength(31);
+	expect(supports).toContainEqual({
+		code: "04_104_0125_6_1",
+		description: "Access Community Social and Rec Activ - Standard"
+	});
+	expect(supports.map((s) => s.description)).toEqual(
+		supports.map((s) => s.description).sort((a, b) => a.localeCompare(b))
+	);
 });

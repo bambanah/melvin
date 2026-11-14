@@ -65,6 +65,14 @@ describe("CustomRatesRow", () => {
 		renderRow({ ...rate, weekdayRate: "73.58" } as unknown as typeof rate);
 
 		expect(screen.queryByText("Over NDIS cap")).not.toBeInTheDocument();
+		expect(screen.queryByText("Below NDIS cap")).not.toBeInTheDocument();
+	});
+
+	it("marks a saved Custom Rate below the NDIS cap", () => {
+		renderRow({ ...rate, weekdayRate: "70" } as unknown as typeof rate);
+
+		expect(screen.getByText("Below NDIS cap")).toBeInTheDocument();
+		expect(screen.queryByText("Over NDIS cap")).not.toBeInTheDocument();
 	});
 
 	it("flags an edited Custom Rate over the NDIS cap and sets it to the cap with 'Use cap'", async () => {

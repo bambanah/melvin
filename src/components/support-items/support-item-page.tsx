@@ -32,8 +32,8 @@ import { toast } from "react-toastify";
 
 /** The four Day Rates, in the order `getRateForActivity` resolves them. */
 const dayRates = [
-	{ period: "weekday", label: "Weekday", when: "Before 8pm" },
-	{ period: "weeknight", label: "Weeknight", when: "8pm or later" },
+	{ period: "weekday", label: "Weekday", when: "Ends by 8pm" },
+	{ period: "weeknight", label: "Weeknight", when: "Ends after 8pm" },
 	{ period: "saturday", label: "Saturday", when: "All day" },
 	{ period: "sunday", label: "Sunday", when: "All day" }
 ] as const;
@@ -114,6 +114,13 @@ const DayRates = ({
 						<TableCell className="text-right align-top tabular-nums">
 							{code && rate ? (
 								<RateCell rate={Number(rate)} code={code} perUnit={perUnit} />
+							) : code ? (
+								<Muted>
+									Client custom rates only
+									<span className="block text-xs">
+										Other Clients bill a weekday rate
+									</span>
+								</Muted>
 							) : (
 								<Muted>Same as weekday</Muted>
 							)}
@@ -125,9 +132,13 @@ const DayRates = ({
 	</Table>
 );
 
-const ClientOverrides = ({ supportItemId }: { supportItemId: string }) => {
+const ClientOverrides = ({
+	supportItem
+}: {
+	supportItem: SupportItemByIdOutput;
+}) => {
 	const { data: customRates } = trpc.supportItem.getCustomRatesForItem.useQuery(
-		{ id: supportItemId }
+		{ id: supportItem.id }
 	);
 
 	if (!customRates) return null;
@@ -143,29 +154,51 @@ const ClientOverrides = ({ supportItemId }: { supportItemId: string }) => {
 				</p>
 			) : (
 				<ul className="divide-y">
-					{customRates.map((customRate) => (
-						<li
-							key={customRate.id}
-							className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
-						>
-							<Link
-								href={`/dashboard/clients/${customRate.client?.id}`}
-								className="decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors"
+					{customRates.map((customRate) => {
+						const differences = dayRates.flatMap(({ period }) => {
+							const code = supportItem[`${period}Code`];
+							const rate = customRate[`${period}Rate`];
+							const priceLimit = code && rate ? getPriceLimit(code) : undefined;
+							return priceLimit === undefined
+								? []
+								: [Number(rate) - priceLimit];
+						});
+
+						return (
+							<li
+								key={customRate.id}
+								className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
 							>
-								{customRate.client?.name}
-							</Link>
-							<div className="flex flex-wrap gap-x-3 tabular-nums">
-								{dayRates.map(({ period, label }) =>
-									customRate[`${period}Rate`] ? (
-										<span key={period}>
-											<Muted>{label} </Muted>
-											{formatCurrency(Number(customRate[`${period}Rate`]))}
+								<Link
+									href={`/dashboard/clients/${customRate.client?.id}`}
+									className="decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors"
+								>
+									{customRate.client?.name}
+								</Link>
+								<div className="flex flex-wrap gap-x-3 tabular-nums">
+									{dayRates.map(({ period, label }) =>
+										customRate[`${period}Rate`] ? (
+											<span key={period}>
+												<Muted>{label} </Muted>
+												{formatCurrency(Number(customRate[`${period}Rate`]))}
+											</span>
+										) : null
+									)}
+									{differences.some((d) => d > 0) ? (
+										<span className="text-destructive text-xs">
+											Over NDIS cap
 										</span>
-									) : null
-								)}
-							</div>
-						</li>
-					))}
+									) : (
+										differences.some((d) => d < 0) && (
+											<span className="text-foreground/50 text-xs">
+												Below NDIS cap
+											</span>
+										)
+									)}
+								</div>
+							</li>
+						);
+					})}
 				</ul>
 			)}
 		</DetailSection>
@@ -353,7 +386,7 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 				<DayRates supportItem={supportItem} perUnit={perUnit} />
 			</DetailSection>
 
-			<ClientOverrides supportItemId={supportItem.id} />
+			<ClientOverrides supportItem={supportItem} />
 		</DetailPage>
 	);
 };

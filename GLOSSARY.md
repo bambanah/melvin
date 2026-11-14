@@ -67,7 +67,7 @@ Converting a day's captured Sessions into billable Activities. Day-atomic: it op
 ## Rates & Billing Lines
 
 **Day Rate**
-One of up to four code + rate pairs on a Support Item: weekday, weeknight, Saturday, Sunday. Each Activity resolves exactly one by its date and end time — a Saturday date takes the Saturday rate, Sunday the Sunday rate, a weekday activity ending 8 pm or later the weeknight rate, everything else the weekday rate (which is the only mandatory pair).
+One of up to four code + rate pairs on a Support Item: weekday, weeknight, Saturday, Sunday. Each Activity resolves exactly one by its date and end time — a Saturday date takes the Saturday rate, Sunday the Sunday rate, a weekday activity ending after 8 pm the weeknight rate, everything else the weekday rate (which is the only mandatory pair). A day whose code has no rate, from the Support Item or a Custom Rate, falls through to the weeknight or weekday rate.
 
 **Custom Rate**
 A per-Client override of a Support Item's Day Rates. When billing, a Custom Rate for the Invoice's Client wins over the Support Item's own rate, day type by day type.

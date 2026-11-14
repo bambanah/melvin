@@ -19,6 +19,11 @@ vi.stubGlobal(
 	}
 );
 
+// Radix Select needs pointer capture and scrollIntoView, which jsdom lacks
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.releasePointerCapture = () => {};
+Element.prototype.scrollIntoView = () => {};
+
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: toastError }
 }));
@@ -76,6 +81,95 @@ describe("SupportItemForm", () => {
 		);
 	});
 
+	it("fills the blanks from the weekday code's NDIS catalogue support", async () => {
+		render(<SupportItemForm />);
+
+		await userEvent.type(
+			screen.getAllByPlaceholderText("XX_XXX_XXXX_X_X")[0],
+			"01_011_0107_1_1"
+		);
+		await userEvent.type(screen.getAllByPlaceholderText("rate")[0], "70");
+		await userEvent.click(
+			screen.getByRole("button", { name: "Fill blanks from NDIS catalogue" })
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+		await waitFor(() =>
+			expect(create).toHaveBeenCalledWith({
+				supportItem: expect.objectContaining({
+					description: "Assistance With Self-Care Activities - Standard",
+					weekdayCode: "01_011_0107_1_1",
+					weekdayRate: 70,
+					weeknightCode: "01_015_0107_1_1",
+					weeknightRate: 81.07,
+					saturdayCode: "01_013_0107_1_1",
+					saturdayRate: 103.54,
+					sundayCode: "01_014_0107_1_1",
+					sundayRate: 133.5
+				})
+			})
+		);
+		expect(
+			screen.queryByRole("button", { name: "Fill blanks from NDIS catalogue" })
+		).not.toBeInTheDocument();
+	});
+
+	it("fills the form from a support picked in the NDIS catalogue", async () => {
+		render(<SupportItemForm />);
+
+		await userEvent.click(
+			screen.getByRole("combobox", { name: "Start from the NDIS catalogue" })
+		);
+		await userEvent.click(
+			screen.getByRole("option", {
+				name: "Access Community Social and Rec Activ - Standard (04_104_0125_6_1)"
+			})
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+		await waitFor(() =>
+			expect(create).toHaveBeenCalledWith({
+				supportItem: expect.objectContaining({
+					description: "Access Community Social and Rec Activ - Standard",
+					weekdayCode: "04_104_0125_6_1",
+					weekdayRate: 73.58,
+					weeknightCode: "04_103_0125_6_1",
+					weeknightRate: 81.07,
+					saturdayCode: "04_105_0125_6_1",
+					saturdayRate: 103.54,
+					sundayCode: "04_106_0125_6_1",
+					sundayRate: 133.5
+				})
+			})
+		);
+		expect(
+			screen.queryByRole("combobox", { name: "Start from the NDIS catalogue" })
+		).not.toBeInTheDocument();
+	});
+
+	it("ticks group activity for a group support picked in the NDIS catalogue", async () => {
+		render(<SupportItemForm />);
+
+		await userEvent.click(
+			screen.getByRole("combobox", { name: "Start from the NDIS catalogue" })
+		);
+		await userEvent.click(
+			screen.getByRole("option", {
+				name: "Group Activities - Standard (04_102_0136_6_1)"
+			})
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+		await waitFor(() =>
+			expect(create).toHaveBeenCalledWith({
+				supportItem: expect.objectContaining({
+					description: "Group Activities - Standard",
+					isGroup: true
+				})
+			})
+		);
+	});
+
 	it("clears a rate left blank instead of saving $0", async () => {
 		render(
 			<SupportItemForm
@@ -106,6 +200,19 @@ describe("SupportItemForm", () => {
 				supportItem: expect.objectContaining({ saturdayRate: null })
 			})
 		);
+	});
+
+	it("warns that a code with no rate bills only clients with a custom rate", async () => {
+		render(<SupportItemForm />);
+
+		const message = /only Clients with a Saturday Custom Rate bill this code/;
+		const [, , saturdayCode] =
+			screen.getAllByPlaceholderText("XX_XXX_XXXX_X_X");
+		await userEvent.type(saturdayCode, "01_013_0107_1_1");
+		expect(screen.getByText(message)).toBeInTheDocument();
+
+		await userEvent.type(screen.getAllByPlaceholderText("rate")[2], "90");
+		expect(screen.queryByText(message)).not.toBeInTheDocument();
 	});
 
 	it("shows the server's reason when the save fails", async () => {

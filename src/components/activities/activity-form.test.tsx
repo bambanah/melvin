@@ -3,12 +3,23 @@ import userEvent from "@testing-library/user-event";
 import { format } from "date-fns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { modify, toastError, searchParams, regularTime } = vi.hoisted(() => ({
-	modify: vi.fn(),
-	toastError: vi.fn(),
-	searchParams: { current: null as URLSearchParams | null },
-	regularTime: { claimsTravel: true }
-}));
+const { modify, toastError, searchParams, regularTime, supportItems } =
+	vi.hoisted(() => ({
+		modify: vi.fn(),
+		toastError: vi.fn(),
+		searchParams: { current: null as URLSearchParams | null },
+		regularTime: { claimsTravel: true },
+		supportItems: [
+			{
+				id: "s1",
+				description: "Community access",
+				rateType: "HOUR",
+				weekdayCode: "04_104_0125_6_1",
+				saturdayCode: null,
+				sundayCode: "04_106_0125_6_1"
+			}
+		]
+	}));
 
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: toastError }
@@ -37,9 +48,18 @@ vi.mock("@/components/forms/client-select", () => ({
 		</select>
 	)
 }));
-vi.mock("@/components/forms/support-item-select", () => ({
-	default: () => null
-}));
+vi.mock("@/components/forms/support-item-select", async () => {
+	const { useEffect } = await vi.importActual<typeof import("react")>("react");
+	const SupportItemSelect = ({
+		setSupportItems
+	}: {
+		setSupportItems: (items: typeof supportItems) => void;
+	}) => {
+		useEffect(() => setSupportItems(supportItems), [setSupportItems]);
+		return null;
+	};
+	return { default: SupportItemSelect };
+});
 vi.mock("@/lib/trpc", () => ({
 	trpc: {
 		useUtils: () => ({}),
@@ -198,5 +218,34 @@ describe("ActivityForm", () => {
 			screen.getByRole("link", { name: "Open INV-7" }).getAttribute("href")
 		).toBe("/dashboard/invoices/inv1");
 		expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+	});
+
+	it("warns that a Saturday Activity bills the weekday rate when its Support Item has no Saturday code", async () => {
+		const activityOn = (date: string) =>
+			({
+				id: "a1",
+				date: new Date(date),
+				client: { id: "c1" },
+				supportItem: { id: "s1" },
+				startTime: new Date("1970-01-01T09:00:00Z"),
+				endTime: new Date("1970-01-01T11:00:00Z")
+			}) as never;
+		const warning =
+			"Community access has no Saturday code, so this Activity bills a weekday rate.";
+
+		const { unmount } = render(
+			<ActivityForm existingActivity={activityOn("2026-11-14T00:00:00Z")} />
+		);
+		expect(await screen.findByText(warning)).toBeTruthy();
+		unmount();
+
+		render(
+			<ActivityForm existingActivity={activityOn("2026-11-15T00:00:00Z")} />
+		);
+		await waitFor(() =>
+			expect(
+				screen.queryByText(/so this Activity bills a weekday rate/)
+			).toBeNull()
+		);
 	});
 });

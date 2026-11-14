@@ -83,6 +83,28 @@ vi.mock("@/lib/trpc", () => ({
 		regularTime: {
 			list: { useQuery: () => ({ data: regularTimes }) }
 		},
+		supportItem: {
+			list: {
+				useQuery: () => ({
+					data: {
+						supportItems: [
+							{
+								id: "default-item",
+								description: "Community access",
+								saturdayCode: null,
+								sundayCode: null
+							},
+							{
+								id: "weekend-item",
+								description: "Weekend support",
+								saturdayCode: "SAT",
+								sundayCode: "SUN"
+							}
+						]
+					}
+				})
+			}
+		},
 		activity: {
 			byDateRange: {
 				// Tests open the dialog on 20 Jul 2026, so last week starts on the 7th
@@ -199,6 +221,28 @@ describe("MultiActivityForm", () => {
 		expect(mutateAsync.mock.calls[0][0].activities[0].supportItemId).toBe(
 			"weekend-item"
 		);
+	});
+
+	it("warns that a Saturday row bills the weekday rate when its Support Item has no Saturday code", async () => {
+		const user = userEvent.setup();
+		render(
+			<MultiActivityForm
+				date={new Date("2026-07-18T00:00:00")}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		);
+
+		const warning =
+			"Community access has no Saturday code, so this Activity bills a weekday rate.";
+		expect(screen.getByText(warning)).toBeInTheDocument();
+
+		await user.click(screen.getByRole("button", { name: /advanced/i }));
+		await user.selectOptions(
+			screen.getByLabelText("support item"),
+			"weekend-item"
+		);
+		expect(screen.queryByText(warning)).not.toBeInTheDocument();
 	});
 
 	it("submits the built payload when every row is valid", async () => {
@@ -497,5 +541,40 @@ describe("MultiActivityForm", () => {
 				})
 			]
 		]);
+	});
+
+	it("warns that saving last week bills a weekday rate for a Saturday with no Saturday code", async () => {
+		const toActivity = ([clientId, day, supportItemId]: string[]) => ({
+			date: new Date(day),
+			startTime: new Date("1970-01-01T09:00:00Z"),
+			endTime: new Date("1970-01-01T10:00:00Z"),
+			client: { id: clientId },
+			supportItem: { id: supportItemId, isGroup: false },
+			transportItems: []
+		});
+		lastWeekActivities.push(
+			...[
+				["client-1", "2026-07-10", "default-item"],
+				["client-2", "2026-07-11", "default-item"],
+				["client-3", "2026-07-12", "weekend-item"]
+			].map(toActivity)
+		);
+		render(
+			<MultiActivityForm
+				date={new Date(2026, 6, 20)}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		);
+
+		expect(
+			screen.getByRole("button", { name: "Save 3 from 7 Jul - 13 Jul" })
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				"Community access has no Saturday code, so Sat 18 Jul bills a weekday rate."
+			)
+		).toBeInTheDocument();
+		expect(screen.queryByText(/Sunday code/)).not.toBeInTheDocument();
 	});
 });

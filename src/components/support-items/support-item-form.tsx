@@ -18,7 +18,12 @@ import {
 	SelectTrigger,
 	SelectValue
 } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import PriceLimitHint from "@/components/support-items/price-limit-hint";
+import {
+	getCatalogueSupport,
+	getCatalogueWeekdaySupports
+} from "@/lib/support-item-utils";
 import { NDIS_PRICING_URL } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import type {
@@ -35,6 +40,8 @@ import { toast } from "react-toastify";
 
 type Day = "weekday" | "weeknight" | "saturday" | "sunday";
 
+const dayLabel = (day: Day) => day.charAt(0).toUpperCase() + day.slice(1);
+
 const DayPriceLimitHint = ({
 	form,
 	day
@@ -48,16 +55,124 @@ const DayPriceLimitHint = ({
 	});
 
 	return (
-		<PriceLimitHint
-			code={code}
-			rate={rate}
-			onUseCap={(priceLimit) =>
-				form.setValue(`${day}Rate`, priceLimit, {
-					shouldDirty: true,
-					shouldValidate: true
-				})
-			}
-		/>
+		<>
+			<PriceLimitHint
+				code={code}
+				rate={rate}
+				onUseCap={(priceLimit) =>
+					form.setValue(`${day}Rate`, priceLimit, {
+						shouldDirty: true,
+						shouldValidate: true
+					})
+				}
+			/>
+			{day !== "weekday" && code && (rate ?? "") === "" && (
+				<p className="text-xs text-amber-600">
+					With no rate, only Clients with a {dayLabel(day)} Custom Rate bill
+					this code. Other Clients bill a weekday rate.
+				</p>
+			)}
+		</>
+	);
+};
+
+const DAYS = ["weekday", "weeknight", "saturday", "sunday"] as const;
+
+type FormFill = [keyof SupportItemFormValues, string | number | boolean];
+
+/** The empty description, codes and rates, and an unticked group box, the weekday code's catalogue support can fill. */
+const getCatalogueFills = (
+	values: Partial<SupportItemFormValues>,
+	weekdayCode: string
+) => {
+	const support = getCatalogueSupport(weekdayCode);
+	if (!support) return [];
+
+	const fills: FormFill[] = [];
+	if (!values.description) fills.push(["description", support.description]);
+	if (support.isGroup && !values.isGroup) fills.push(["isGroup", true]);
+	for (const day of DAYS) {
+		const catalogueDay = support.days[day];
+		if (!catalogueDay) continue;
+		if (!values[`${day}Code`]) fills.push([`${day}Code`, catalogueDay.code]);
+		if (!values[`${day}Rate`] && catalogueDay.priceLimit !== null) {
+			fills.push([`${day}Rate`, catalogueDay.priceLimit]);
+		}
+	}
+	return fills;
+};
+
+const applyFills = (
+	form: UseFormReturn<SupportItemFormValues, unknown, SupportItemSchema>,
+	fills: FormFill[]
+) =>
+	fills.forEach(([name, value]) =>
+		form.setValue(name, value, { shouldDirty: true, shouldValidate: true })
+	);
+
+const catalogueOptions = getCatalogueWeekdaySupports().map(
+	({ code, description }) => ({
+		label: `${description} (${code})`,
+		value: code
+	})
+);
+
+/** Picks a catalogue support by name while the weekday code is empty. */
+const CataloguePicker = ({
+	form
+}: {
+	form: UseFormReturn<SupportItemFormValues, unknown, SupportItemSchema>;
+}) => {
+	const values = useWatch({ control: form.control });
+	if (values.weekdayCode) return null;
+
+	return (
+		<div className="flex flex-col gap-2">
+			<Label htmlFor="catalogue-picker">Start from the NDIS catalogue</Label>
+			<Select
+				value=""
+				onValueChange={(code) =>
+					applyFills(form, getCatalogueFills(values, code))
+				}
+			>
+				<SelectTrigger id="catalogue-picker" className="w-full">
+					<SelectValue placeholder="Pick a support..." />
+				</SelectTrigger>
+				<SelectContent>
+					{catalogueOptions.map(({ value, label }) => (
+						<SelectItem key={value} value={value}>
+							{label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			<p className="text-muted-foreground text-sm">
+				Fills the description, the codes for each day, and rates at the NDIS cap
+			</p>
+		</div>
+	);
+};
+
+/** Fills the empty description, codes and rates from the weekday code's catalogue support. */
+const CatalogueFill = ({
+	form
+}: {
+	form: UseFormReturn<SupportItemFormValues, unknown, SupportItemSchema>;
+}) => {
+	const values = useWatch({ control: form.control });
+	const fills = getCatalogueFills(values, values.weekdayCode ?? "");
+	if (!fills.length) return null;
+
+	return (
+		<Button
+			type="button"
+			variant="link"
+			size="sm"
+			className="h-auto p-0 text-xs"
+			onClick={() => applyFills(form, fills)}
+		>
+			Fill blanks from NDIS catalogue
+		</Button>
 	);
 };
 
@@ -135,6 +250,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 			<Form {...form}>
 				<form onSubmit={form.handleSubmit(onSubmit)}>
 					<div className="flex shrink flex-col gap-4">
+						<CataloguePicker form={form} />
 						<Heading size="small">General</Heading>
 						<div className="flex w-full gap-4">
 							<FormField
@@ -173,7 +289,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 										>
 											<FormControl>
 												<SelectTrigger>
-													<SelectValue placeholder="Select a verified email to display" />
+													<SelectValue placeholder="Select a rate type" />
 												</SelectTrigger>
 											</FormControl>
 											<SelectContent>
@@ -211,60 +327,59 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 					<div className="mt-4 flex flex-col gap-4">
 						<Heading size="small">Rates</Heading>
 						<FormDescription>
-							Only the weekday information is required, and will be used in the
-							event of another rate not being entered
+							Only the weekday code and rate are required. A day left blank
+							bills a weekday rate.
 						</FormDescription>
 
-						{(["weekday", "weeknight", "saturday", "sunday"] as const).map(
-							(day) => (
-								<div className="flex w-full items-start gap-4" key={day}>
-									<p className="mt-3 flex w-16 shrink-0 gap-1 text-sm font-semibold md:w-24 md:text-base">
-										{day.charAt(0).toUpperCase() + day.slice(1)}{" "}
-										<span className="text-red-500">
-											{day === "weekday" && "*"}
-										</span>
-									</p>
-									<div className="flex w-full gap-2">
-										<FormField
-											name={`${day}Code`}
-											control={form.control}
-											render={({ field }) => (
-												<FormItem className="grow basis-1/2">
-													<FormControl>
-														<Input placeholder="XX_XXX_XXXX_X_X" {...field} />
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-										<FormField
-											name={`${day}Rate`}
-											control={form.control}
-											render={({ field }) => (
-												<FormItem className="grow basis-1/2">
-													<FormControl>
-														<Input
-															type="number"
-															step={0.01}
-															register={form.register}
-															rules={{
-																setValueAs: (v) =>
-																	v === "" ? undefined : Number(v)
-															}}
-															placeholder="rate"
-															{...field}
-															value={field.value ?? ""}
-														/>
-													</FormControl>
-													<DayPriceLimitHint form={form} day={day} />
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									</div>
+						{DAYS.map((day) => (
+							<div className="flex w-full items-start gap-4" key={day}>
+								<p className="mt-3 flex w-16 shrink-0 gap-1 text-sm font-semibold md:w-24 md:text-base">
+									{dayLabel(day)}{" "}
+									<span className="text-red-500">
+										{day === "weekday" && "*"}
+									</span>
+								</p>
+								<div className="flex w-full gap-2">
+									<FormField
+										name={`${day}Code`}
+										control={form.control}
+										render={({ field }) => (
+											<FormItem className="grow basis-1/2">
+												<FormControl>
+													<Input placeholder="XX_XXX_XXXX_X_X" {...field} />
+												</FormControl>
+												{day === "weekday" && <CatalogueFill form={form} />}
+												<FormMessage />
+											</FormItem>
+										)}
+									/>
+									<FormField
+										name={`${day}Rate`}
+										control={form.control}
+										render={({ field }) => (
+											<FormItem className="grow basis-1/2">
+												<FormControl>
+													<Input
+														type="number"
+														step={0.01}
+														register={form.register}
+														rules={{
+															setValueAs: (v) =>
+																v === "" ? undefined : Number(v)
+														}}
+														placeholder="rate"
+														{...field}
+														value={field.value ?? ""}
+													/>
+												</FormControl>
+												<DayPriceLimitHint form={form} day={day} />
+												<FormMessage />
+											</FormItem>
+										)}
+									/>
 								</div>
-							)
-						)}
+							</div>
+						))}
 					</div>
 
 					<div className="mt-4 flex justify-center gap-4">

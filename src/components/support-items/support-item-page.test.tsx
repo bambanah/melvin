@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	update: vi.fn(),
-	supportItem: {} as Record<string, unknown>
+	supportItem: {} as Record<string, unknown>,
+	customRates: [] as Record<string, unknown>[]
 }));
 
 vi.mock("next/router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -22,7 +23,9 @@ vi.mock("@/lib/trpc", () => ({
 		}),
 		supportItem: {
 			byId: { useQuery: () => ({ data: mocks.supportItem }) },
-			getCustomRatesForItem: { useQuery: () => ({ data: [] }) },
+			getCustomRatesForItem: {
+				useQuery: () => ({ data: mocks.customRates })
+			},
 			delete: { useMutation: () => ({ mutateAsync: vi.fn() }) },
 			update: {
 				useMutation: () => ({ mutateAsync: mocks.update, isPending: false })
@@ -51,6 +54,7 @@ const item = (weekdayRate: string, saturdayRate: string | null) => ({
 
 describe("SupportItemPage", () => {
 	beforeEach(() => {
+		mocks.customRates = [];
 		mocks.update.mockReset().mockResolvedValue({});
 		vi.stubGlobal(
 			"confirm",
@@ -88,5 +92,44 @@ describe("SupportItemPage", () => {
 		expect(
 			screen.queryByRole("button", { name: /use ndis caps/i })
 		).not.toBeInTheDocument();
+	});
+
+	it("says a code with no rate bills only clients with a custom rate", () => {
+		mocks.supportItem = item("73.58", null);
+		render(<SupportItemPage supportItemId="s1" />);
+
+		const row = (label: string) => screen.getByText(label).closest("tr");
+		expect(row("Saturday")).toHaveTextContent("Client custom rates only");
+		expect(row("Sunday")).toHaveTextContent("Same as weekday");
+	});
+
+	it("marks each client override against the NDIS cap", () => {
+		mocks.supportItem = item("73.58", "103.54");
+		mocks.customRates = [
+			{
+				id: "r1",
+				client: { id: "c1", name: "Ann" },
+				weekdayRate: "70",
+				saturdayRate: null
+			},
+			{
+				id: "r2",
+				client: { id: "c2", name: "Sam" },
+				weekdayRate: "73.58",
+				saturdayRate: "110"
+			},
+			{
+				id: "r3",
+				client: { id: "c3", name: "Bo" },
+				weekdayRate: "73.58",
+				saturdayRate: null
+			}
+		];
+		render(<SupportItemPage supportItemId="s1" />);
+
+		const row = (name: string) => screen.getByText(name).closest("li");
+		expect(row("Ann")).toHaveTextContent("Below NDIS cap");
+		expect(row("Sam")).toHaveTextContent("Over NDIS cap");
+		expect(row("Bo")).not.toHaveTextContent("NDIS cap");
 	});
 });

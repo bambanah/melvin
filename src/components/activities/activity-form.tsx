@@ -20,7 +20,7 @@ import {
 	PopoverTrigger
 } from "@/components/ui/popover";
 import { InvoiceStatus } from "@/generated/browser";
-import { stripTimezone, toHHmm } from "@/lib/date-utils";
+import { stripTimezone, toHHmm, utcDate } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { ActivitySchema, activitySchema } from "@/schema/activity-schema";
@@ -36,7 +36,7 @@ import {
 import { ActivityByIdOutput } from "@/server/api/routers/activity-router";
 import { SupportItemListOutput } from "@/server/api/routers/support-item-router";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
+import { format, getDay } from "date-fns";
 import {
 	AlertTriangle,
 	CalendarIcon,
@@ -114,9 +114,16 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 
 	// A per-km Support Item is billed by distance and an hourly one by its time
 	// span, so the rate type decides which fields the form shows and saves.
-	const selectedRateType = supportItems?.find(
-		(i) => i.id === supportItemId
-	)?.rateType;
+	const selectedSupportItem = supportItems?.find((i) => i.id === supportItemId);
+	const selectedRateType = selectedSupportItem?.rateType;
+
+	// Without a weekend code, billing falls back to the weekday code.
+	const date = form.watch("date");
+	const day = date ? getDay(utcDate(date)) : undefined;
+	const missingWeekendCode =
+		selectedSupportItem &&
+		((day === 6 && !selectedSupportItem.saturdayCode && "Saturday") ||
+			(day === 0 && !selectedSupportItem.sundayCode && "Sunday"));
 
 	const { data: client, isFetching: isFetchingClient } =
 		trpc.clients.byId.useQuery({ id: clientId }, { enabled: !!clientId });
@@ -353,6 +360,13 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 						)}
 					/>
 				</div>
+
+				{missingWeekendCode && (
+					<p className="flex w-full items-center gap-2 text-sm text-amber-700">
+						<AlertTriangle className="size-4 shrink-0" />
+						{`${selectedSupportItem.description} has no ${missingWeekendCode} code, so this Activity bills a weekday rate.`}
+					</p>
+				)}
 
 				{selectedRateType === "KM" ? (
 					<div className="flex w-full gap-4">

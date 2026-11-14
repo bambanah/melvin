@@ -37,12 +37,12 @@ const invariants: Record<string, { contains: string[]; excludes?: string[] }> =
 				"Sample Bank"
 			]
 		},
-		weeknight: { contains: ["04_103_0125_6_1", "$68.50/hr", "$137.00"] },
+		weeknight: { contains: ["04_103_0125_6_1", "$68.50/hr", "$171.25"] },
 		saturday: { contains: ["04_105_0125_6_1", "$87.51/hr", "$175.02"] },
 		sunday: { contains: ["04_106_0125_6_1", "$112.85/hr", "$225.70"] },
 		"client-custom-rates": {
 			// Custom weekday + saturday rates apply; weeknight falls back to base
-			contains: ["$60.00/hr", "$80.00/hr", "$68.50/hr", "$417.00"]
+			contains: ["$60.00/hr", "$80.00/hr", "$68.50/hr", "$451.25"]
 		},
 		"km-rate-type": {
 			contains: ["04_590_0125_6_1", "34 km", "$0.97/km", "$32.98"]
@@ -111,7 +111,7 @@ const invariants: Record<string, { contains: string[]; excludes?: string[] }> =
 				"04_590_0125_6_1",
 				"Participant Number: 431234567",
 				"Bill To: HELP Plan Managers",
-				"$720.77"
+				"$755.02"
 			]
 		},
 		"no-payment-footer": {

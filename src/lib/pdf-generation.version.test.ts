@@ -30,7 +30,7 @@ describe("draft (live) rendering", () => {
 		const text = await extractPdfText(pdfString);
 
 		expect(text).toContain("DRAFT");
-		expect(text).toContain("$720.77");
+		expect(text).toContain("$755.02");
 	});
 });
 

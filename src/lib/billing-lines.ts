@@ -16,7 +16,7 @@ import {
 	getNonLabourTravelCode
 } from "./support-item-utils";
 
-import { format, getDay, getHours } from "date-fns";
+import { format, getDay, getHours, getMinutes } from "date-fns";
 
 interface TransportItem {
 	type: ActivityTransportType;
@@ -100,6 +100,10 @@ const getRateForDay = (
 	return customRate || Number(supportItem[`${day}Rate`]);
 };
 
+/** NDIS weekday daytime finishes at or before 8pm, so only a later end is evening. */
+const endsAfter8pm = (endTime: Date) =>
+	getHours(endTime) * 60 + getMinutes(endTime) > 20 * 60;
+
 /** The support item code + rate for an activity's own SUPPORT line. */
 export const getRateForActivity = (
 	activity: BillableActivity
@@ -138,11 +142,10 @@ export const getRateForActivity = (
 
 	if (
 		activity.endTime &&
-		getHours(utcDate(activity.endTime)) >= 20 &&
-		activity.supportItem.weeknightCode?.length &&
-		Number(activity.supportItem.weeknightRate)
+		endsAfter8pm(utcDate(activity.endTime)) &&
+		activity.supportItem.weeknightCode?.length
 	) {
-		// Day is a weekday and it's 8pm or later
+		// Day is a weekday and it ends after 8pm
 		const rate = getRateForDay(
 			"weeknight",
 			activity.supportItem,
@@ -154,7 +157,7 @@ export const getRateForActivity = (
 		}
 	}
 
-	// Weekday before 8pm
+	// Weekday ending by 8pm
 	const rate = getRateForDay(
 		"weekday",
 		activity.supportItem,

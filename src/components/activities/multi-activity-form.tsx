@@ -20,8 +20,9 @@ import { stripTimezone, toHHmm } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { addDays, format, subDays } from "date-fns";
+import { addDays, format, getDay, subDays } from "date-fns";
 import {
+	AlertTriangle,
 	ChevronDown,
 	ChevronUp,
 	Copy,
@@ -142,6 +143,22 @@ export function MultiActivityForm({
 	const noRowsFilled = activityRows.every(isEmptyRow);
 	const canCopyLastWeek = lastWeekRows.length > 0 && noRowsFilled;
 	const canSaveLastWeek = weekRowCount > lastWeekRows.length && noRowsFilled;
+	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
+	const weekendWarnings = [
+		...new Set(
+			weekDays.flatMap(({ day, rows }) =>
+				rows.flatMap((row) => {
+					const supportItem = supportItems?.find(
+						(i) => i.id === row.supportItemId
+					);
+					const weekendDay = missingWeekendCode(supportItem, day);
+					return supportItem && weekendDay
+						? `${supportItem.description} has no ${weekendDay} code, so ${format(day, "EEE d MMM")} bills a weekday rate.`
+						: [];
+				})
+			)
+		)
+	];
 	const [savingWeek, setSavingWeek] = useState(false);
 
 	// One bulkAdd per day, so trips are only linked within a day
@@ -332,6 +349,16 @@ export function MultiActivityForm({
 										{format(lastWeek, "d MMM")}
 									</Button>
 								)}
+								{canSaveLastWeek &&
+									weekendWarnings.map((warning) => (
+										<p
+											key={warning}
+											className="flex items-center gap-2 text-sm text-amber-700"
+										>
+											<AlertTriangle className="size-4 shrink-0" />
+											{warning}
+										</p>
+									))}
 
 								<div className="flex flex-col gap-4">
 									{fields.map((field, index) => (
@@ -399,6 +426,18 @@ export function MultiActivityForm({
 	);
 }
 
+// Without a weekend code, billing falls back to the weekday code.
+function missingWeekendCode(
+	supportItem:
+		| { saturdayCode: string | null; sundayCode: string | null }
+		| undefined,
+	date: Date
+) {
+	const day = getDay(date);
+	if (day === 6 && supportItem && !supportItem.saturdayCode) return "Saturday";
+	if (day === 0 && supportItem && !supportItem.sundayCode) return "Sunday";
+}
+
 interface ActivityRowProps {
 	form: UseFormReturn<MultiActivityFormModel>;
 	index: number;
@@ -422,11 +461,18 @@ function ActivityRow({
 
 	const { control, watch, getValues, setValue, clearErrors, formState } = form;
 	const { data: regularTimes } = trpc.regularTime.list.useQuery();
+	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
 	const rowErrors = formState.errors.activities?.[index];
 
 	const isGroup = watch(`activities.${index}.isGroup`);
 	const startTime = watch(`activities.${index}.timeRange.startTime`);
 	const clientId = watch(`activities.${index}.clientId`);
+	const supportItemId =
+		watch(`activities.${index}.supportItemId`) ||
+		(isGroup ? defaultGroupSupportItemId : defaultSupportItemId);
+
+	const supportItem = supportItems?.find((i) => i.id === supportItemId);
+	const weekendDay = missingWeekendCode(supportItem, watch("date"));
 
 	// Check if this activity is contiguous with a potential previous one
 	const isContiguous = startTime !== "";
@@ -607,6 +653,13 @@ function ActivityRow({
 						/>
 					)}
 				/>
+
+				{supportItem && weekendDay && (
+					<p className="flex items-center gap-2 text-sm text-amber-700">
+						<AlertTriangle className="size-4 shrink-0" />
+						{`${supportItem.description} has no ${weekendDay} code, so this Activity bills a weekday rate.`}
+					</p>
+				)}
 
 				{/* Advanced (Support Item override) */}
 				<div>
