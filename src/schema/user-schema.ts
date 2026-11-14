@@ -27,8 +27,8 @@ const digitText = (pattern: RegExp, message: string) =>
 
 export const userSchema = z.object({
 	name: z.string().optional(),
-	defaultSupportItemId: z.string().optional(),
-	defaultGroupSupportItemId: z.string().optional(),
+	defaultSupportItemId: z.string().nullish(),
+	defaultGroupSupportItemId: z.string().nullish(),
 	abn: digitsFromInput("Must be 11 digits", 11),
 	bankName: z.string().optional(),
 	bankNumber: digitText(/^\d+$/, NOT_A_NUMBER_MESSAGE),

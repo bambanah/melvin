@@ -1,11 +1,5 @@
+import { optionalAmount } from "@/schema/fields";
 import { z } from "zod";
-
-const optionalAmount = (max?: { value: number; message: string }) =>
-	z
-		.string()
-		.refine((v) => v === "" || Number(v) >= 0, "Must be positive")
-		.refine((v) => v === "" || !max || Number(v) <= max.value, max?.message)
-		.optional();
 
 export const clientSchema = z.object({
 	id: z.string().optional(),

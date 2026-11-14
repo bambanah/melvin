@@ -337,3 +337,57 @@ test("activity.bulkAdd rejects an Activity that overlaps an existing one", async
 	const { activities } = await caller.activity.list({ limit: 10 });
 	expect(activities).toHaveLength(1);
 });
+
+test("add, modify and bulkAdd refuse an Activity missing what its Support Item bills on", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const hourlyItem = await createSupportItem(user.id);
+	const perKmItem = await prisma.supportItem.create({
+		data: {
+			description: "Activity Based Transport",
+			weekdayCode: "04_590_0125_6_1",
+			weekdayRate: 1,
+			rateType: "KM",
+			ownerId: user.id
+		}
+	});
+	const timed = {
+		clientId: client.id,
+		date: new Date("2024-01-02"),
+		startTime: "09:00",
+		endTime: "10:00"
+	};
+	const distanceOnly = {
+		clientId: client.id,
+		date: new Date("2024-01-02"),
+		itemDistance: 12
+	};
+
+	await expect(
+		caller.activity.add({
+			activity: { ...timed, supportItemId: perKmItem.id }
+		})
+	).rejects.toThrow("A per-km Activity needs a distance");
+	await expect(
+		caller.activity.bulkAdd({
+			activities: [{ ...distanceOnly, supportItemId: hourlyItem.id }]
+		})
+	).rejects.toThrow("An hourly Activity needs a start and end time");
+
+	const saved = await caller.activity.add({
+		activity: { ...timed, supportItemId: hourlyItem.id }
+	});
+	await expect(
+		caller.activity.modify({
+			id: saved.id,
+			activity: { ...timed, supportItemId: perKmItem.id }
+		})
+	).rejects.toThrow("A per-km Activity needs a distance");
+
+	const { activities } = await caller.activity.bulkAdd({
+		activities: [{ ...distanceOnly, supportItemId: perKmItem.id }]
+	});
+	expect(Number(activities[0].itemDistance)).toBe(12);
+	expect(await prisma.activity.count()).toBe(2);
+});

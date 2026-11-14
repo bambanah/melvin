@@ -26,7 +26,11 @@ vi.mock("@/lib/trpc", () => ({
 			getCustomRatesForItem: {
 				useQuery: () => ({ data: mocks.customRates })
 			},
-			delete: { useMutation: () => ({ mutateAsync: vi.fn() }) },
+			delete: {
+				useMutation: () => ({
+					mutateAsync: vi.fn().mockResolvedValue("Deleted")
+				})
+			},
 			update: {
 				useMutation: () => ({ mutateAsync: mocks.update, isPending: false })
 			}
@@ -83,6 +87,24 @@ describe("SupportItemPage", () => {
 				sundayRate: null
 			})
 		});
+	});
+
+	it("warns that deleting also deletes the Clients' Custom Rates", async () => {
+		mocks.supportItem = item("73.58", null);
+		mocks.customRates = [
+			{ id: "r1", client: { id: "c1", name: "Ann" }, weekdayRate: "70" },
+			{ id: "r2", client: { id: "c2", name: "Sam" }, weekdayRate: "70" }
+		];
+		render(<SupportItemPage supportItemId="s1" />);
+
+		await userEvent.click(
+			screen.getByRole("button", { name: /support item actions/i })
+		);
+		await userEvent.click(screen.getByRole("menuitem", { name: /delete/i }));
+
+		expect(confirm).toHaveBeenCalledWith(
+			"Delete Self care? This also deletes the Custom Rates for Ann, Sam. This can't be undone."
+		);
 	});
 
 	it("hides the action when every rate already equals its cap", () => {

@@ -224,7 +224,7 @@ export function buildBulkAddPayload(
 export interface CopiedActivity {
 	startTime: Date | null;
 	endTime: Date | null;
-	client: { id: string } | null;
+	client: { id: string; active: boolean } | null;
 	supportItem: { id: string; isGroup: boolean | null };
 	transportItems: {
 		type: ActivityTransportItemSchema["type"];
@@ -235,9 +235,9 @@ export interface CopiedActivity {
 
 /**
  * Turn a past day's Activities back into form rows. Untimed Activities are
- * skipped, as are any without a Client. Group Activities sharing a time span
- * and Support Item become one group row, led by the participant with
- * transport. Rows overlapping an `alreadyEntered` Activity of one of their
+ * skipped, as are any without a Client or whose Client is inactive. Group
+ * Activities sharing a time span and Support Item become one group row, led
+ * by the participant with transport. Rows overlapping an `alreadyEntered` Activity of one of their
  * Clients are dropped, since bulkAdd would reject them as overlaps.
  */
 export function rowsFromActivities(
@@ -249,7 +249,7 @@ export function rowsFromActivities(
 
 	for (const activity of activities) {
 		const { client } = activity;
-		if (!client || !activity.startTime || !activity.endTime) continue;
+		if (!client?.active || !activity.startTime || !activity.endTime) continue;
 		const timeRange = {
 			startTime: toHHmm(activity.startTime),
 			endTime: toHHmm(activity.endTime)

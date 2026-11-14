@@ -57,9 +57,8 @@ const AccountForm = ({ existingUser }: Props) => {
 			.mutateAsync({
 				user: {
 					...values,
-					defaultSupportItemId: values.defaultSupportItemId || undefined,
-					defaultGroupSupportItemId:
-						values.defaultGroupSupportItemId || undefined
+					defaultSupportItemId: values.defaultSupportItemId || null,
+					defaultGroupSupportItemId: values.defaultGroupSupportItemId || null
 				}
 			})
 			.then(
@@ -129,12 +128,26 @@ const AccountForm = ({ existingUser }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<FormLabel>Default Support Item</FormLabel>
-									<FormControl>
-										<SupportItemSelect
-											onValueChange={field.onChange}
-											value={field.value}
-										/>
-									</FormControl>
+									<div className="flex gap-2">
+										<FormControl>
+											<SupportItemSelect
+												hourlyOnly
+												group={false}
+												onValueChange={field.onChange}
+												value={field.value ?? ""}
+											/>
+										</FormControl>
+										{field.value && (
+											<Button
+												type="button"
+												variant="ghost"
+												aria-label="Clear Default Support Item"
+												onClick={() => field.onChange("")}
+											>
+												Clear
+											</Button>
+										)}
+									</div>
 									<FormMessage />
 								</FormItem>
 							)}
@@ -145,12 +158,26 @@ const AccountForm = ({ existingUser }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<FormLabel>Default Group Support Item</FormLabel>
-									<FormControl>
-										<SupportItemSelect
-											onValueChange={field.onChange}
-											value={field.value}
-										/>
-									</FormControl>
+									<div className="flex gap-2">
+										<FormControl>
+											<SupportItemSelect
+												hourlyOnly
+												group
+												onValueChange={field.onChange}
+												value={field.value ?? ""}
+											/>
+										</FormControl>
+										{field.value && (
+											<Button
+												type="button"
+												variant="ghost"
+												aria-label="Clear Default Group Support Item"
+												onClick={() => field.onChange("")}
+											>
+												Clear
+											</Button>
+										)}
+									</div>
 									<FormMessage />
 								</FormItem>
 							)}

@@ -85,3 +85,9 @@ test("clears an optional rate left blank", () => {
 	expect(result.success).toBe(true);
 	expect(result.data?.saturdayRate).toBeNull();
 });
+
+test("rejects a negative optional rate", () => {
+	expect(
+		messageFor({ ...base, weekdayRate: 1, saturdayRate: "-5" }, "saturdayRate")
+	).toBe("Can't be negative");
+});

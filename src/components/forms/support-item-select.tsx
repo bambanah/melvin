@@ -11,28 +11,38 @@ interface SupportItemSelectProps extends Omit<
 	setSupportItems?: Dispatch<
 		SetStateAction<SupportItemListOutput[] | undefined>
 	>;
+	hourlyOnly?: boolean;
+	group?: boolean;
 }
 
 const SupportItemSelect = ({
 	setSupportItems,
+	hourlyOnly,
+	group,
 	...props
 }: SupportItemSelectProps) => {
 	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
 
 	const options = useMemo(
 		() =>
-			supportItems?.map((supportItem) => ({
-				label: (
-					<span className="flex items-center gap-2">
-						{supportItem.isGroup && (
-							<Users className="text-foreground/80 h-4 w-4" />
-						)}
-						{supportItem.description}
-					</span>
-				),
-				value: supportItem.id
-			})) ?? [],
-		[supportItems]
+			supportItems
+				?.filter(
+					(supportItem) =>
+						(!hourlyOnly || supportItem.rateType === "HOUR") &&
+						(group === undefined || !!supportItem.isGroup === group)
+				)
+				.map((supportItem) => ({
+					label: (
+						<span className="flex items-center gap-2">
+							{supportItem.isGroup && (
+								<Users className="text-foreground/80 h-4 w-4" />
+							)}
+							{supportItem.description}
+						</span>
+					),
+					value: supportItem.id
+				})) ?? [],
+		[group, hourlyOnly, supportItems]
 	);
 
 	useEffect(() => {

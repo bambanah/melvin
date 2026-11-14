@@ -58,3 +58,24 @@ test("reports a missing date with its own message", () => {
 		expect(result.error.issues[0]?.message).toBe("Date is required");
 	}
 });
+
+test("rejects a negative transit distance, transit duration or distance", () => {
+	const result = activitySchema.safeParse({
+		...base,
+		itemDistance: -5,
+		transitDistance: "-12",
+		transitDuration: "-20"
+	});
+
+	expect(result.success).toBe(false);
+	if (!result.success) {
+		const paths = result.error.issues.map((i) => i.path.join("."));
+		expect(paths).toEqual(
+			expect.arrayContaining([
+				"itemDistance",
+				"transitDistance",
+				"transitDuration"
+			])
+		);
+	}
+});

@@ -83,14 +83,16 @@ type FormFill = [keyof SupportItemFormValues, string | number | boolean];
 /** The empty description, codes and rates, and an unticked group box, the weekday code's catalogue support can fill. */
 const getCatalogueFills = (
 	values: Partial<SupportItemFormValues>,
-	weekdayCode: string
+	weekdayCode: string,
+	groupLocked = false
 ) => {
 	const support = getCatalogueSupport(weekdayCode);
 	if (!support) return [];
 
 	const fills: FormFill[] = [];
 	if (!values.description) fills.push(["description", support.description]);
-	if (support.isGroup && !values.isGroup) fills.push(["isGroup", true]);
+	if (support.isGroup && !values.isGroup && !groupLocked)
+		fills.push(["isGroup", true]);
 	for (const day of DAYS) {
 		const catalogueDay = support.days[day];
 		if (!catalogueDay) continue;
@@ -155,12 +157,18 @@ const CataloguePicker = ({
 
 /** Fills the empty description, codes and rates from the weekday code's catalogue support. */
 const CatalogueFill = ({
-	form
+	form,
+	groupLocked
 }: {
 	form: UseFormReturn<SupportItemFormValues, unknown, SupportItemSchema>;
+	groupLocked: boolean;
 }) => {
 	const values = useWatch({ control: form.control });
-	const fills = getCatalogueFills(values, values.weekdayCode ?? "");
+	const fills = getCatalogueFills(
+		values,
+		values.weekdayCode ?? "",
+		groupLocked
+	);
 	if (!fills.length) return null;
 
 	return (
@@ -182,6 +190,10 @@ interface Props {
 
 const SupportItemForm = ({ existingSupportItem }: Props) => {
 	const formPurpose = existingSupportItem ? "update" : "create";
+	// The server refuses a rate type or group change while the item is in use.
+	const kindLock = existingSupportItem?.usedBy
+		? `Used by ${existingSupportItem.usedBy}, so this can't change - create a new Support Item instead`
+		: undefined;
 
 	const router = useRouter();
 
@@ -286,6 +298,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 										<Select
 											onValueChange={field.onChange}
 											defaultValue={field.value}
+											disabled={!!kindLock}
 										>
 											<FormControl>
 												<SelectTrigger>
@@ -298,7 +311,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 											</SelectContent>
 										</Select>
 										<FormDescription>
-											This will almost always be per hour
+											{kindLock ?? "This will almost always be per hour"}
 										</FormDescription>
 										<FormMessage />
 									</FormItem>
@@ -314,11 +327,15 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 										<Checkbox
 											checked={field.value}
 											onCheckedChange={field.onChange}
+											disabled={!!kindLock}
 										/>
 									</FormControl>
-									<FormLabel className="w-full cursor-pointer">
-										Is this a group activity?
-									</FormLabel>
+									<div className="flex w-full flex-col gap-1">
+										<FormLabel className="cursor-pointer">
+											Is this a group activity?
+										</FormLabel>
+										{kindLock && <FormDescription>{kindLock}</FormDescription>}
+									</div>
 								</FormItem>
 							)}
 						/>
@@ -348,7 +365,9 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 												<FormControl>
 													<Input placeholder="XX_XXX_XXXX_X_X" {...field} />
 												</FormControl>
-												{day === "weekday" && <CatalogueFill form={form} />}
+												{day === "weekday" && (
+													<CatalogueFill form={form} groupLocked={!!kindLock} />
+												)}
 												<FormMessage />
 											</FormItem>
 										)}

@@ -213,6 +213,9 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 		id: supportItemId ?? ""
 	});
 	const { data: user } = trpc.user.fetch.useQuery();
+	const { data: customRates } = trpc.supportItem.getCustomRatesForItem.useQuery(
+		{ id: supportItemId }
+	);
 	const deletesupportItemMutation = trpc.supportItem.delete.useMutation();
 	const updateSupportItemMutation = trpc.supportItem.update.useMutation();
 
@@ -267,7 +270,15 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	const deletesupportItem = () => {
 		if (
 			supportItem &&
-			confirm(`Delete ${supportItem.description}? This can't be undone.`)
+			confirm(
+				`Delete ${supportItem.description}?${
+					customRates?.length
+						? ` This also deletes the Custom Rates for ${customRates
+								.map((customRate) => customRate.client?.name)
+								.join(", ")}.`
+						: ""
+				} This can't be undone.`
+			)
 		)
 			deletesupportItemMutation
 				.mutateAsync({ id: supportItemId })

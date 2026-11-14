@@ -303,6 +303,38 @@ describe("SupportItemForm", () => {
 		);
 	});
 
+	it("locks the rate type and group setting of a Support Item in use", () => {
+		render(
+			<SupportItemForm
+				existingSupportItem={
+					{
+						id: "s1",
+						description: "Access Community",
+						rateType: "HOUR",
+						isGroup: false,
+						weekdayCode: "01_011_0107_1_1",
+						weekdayRate: "70",
+						weeknightCode: null,
+						weeknightRate: null,
+						saturdayCode: null,
+						saturdayRate: null,
+						sundayCode: null,
+						sundayRate: null,
+						usedBy: "2 Activities"
+					} as never
+				}
+			/>
+		);
+
+		expect(screen.getByRole("combobox", { name: "Rate Type" })).toBeDisabled();
+		expect(screen.getByRole("checkbox")).toBeDisabled();
+		expect(
+			screen.getAllByText(
+				"Used by 2 Activities, so this can't change - create a new Support Item instead"
+			)
+		).toHaveLength(2);
+	});
+
 	it("opens the Price Guide in a new tab, keeping the form's input", () => {
 		render(<SupportItemForm />);
 

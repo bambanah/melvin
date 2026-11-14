@@ -6,6 +6,7 @@ import { baseListQueryInput } from "@/lib/trpc";
 import type { Prisma } from "@/generated/client";
 import { activitySchema } from "@/schema/activity-schema";
 import {
+	assertBillableAmounts,
 	createActivityBatch,
 	type ActivityDraft
 } from "@/server/api/activity-creation";
@@ -415,6 +416,7 @@ export const activityRouter = router({
 
 			await ctx.owned.client.assert(activityData.clientId);
 			await ctx.owned.supportItem.assert(activityData.supportItemId);
+			await assertBillableAmounts(ctx.owned, [activityData]);
 
 			const activity = await ctx.prisma.activity.create({
 				data: {
@@ -482,6 +484,7 @@ export const activityRouter = router({
 			await ctx.owned.activity.assertNoneOnLockedInvoice([input.id]);
 			await ctx.owned.client.assert(activityData.clientId);
 			await ctx.owned.supportItem.assert(activityData.supportItemId);
+			await assertBillableAmounts(ctx.owned, [activityData]);
 
 			// Delete existing transport items and recreate
 			if (transportItems !== undefined) {
@@ -566,6 +569,7 @@ export const activityRouter = router({
 			for (const supportItemId of supportItemIds) {
 				await ctx.owned.supportItem.assert(supportItemId);
 			}
+			await assertBillableAmounts(ctx.owned, inputActivities);
 
 			const groupSizeSupportItemIds = [
 				...new Set(
@@ -601,6 +605,7 @@ export const activityRouter = router({
 						? parseUtcTime(activity.endTime)
 						: undefined,
 					groupSize: activity.groupSize,
+					itemDistance: activity.itemDistance,
 					transitDistance: activity.transitDistance || undefined,
 					transitDuration: activity.transitDuration || undefined,
 					transportItems: activity.transportItems

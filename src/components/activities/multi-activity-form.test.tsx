@@ -424,7 +424,7 @@ describe("MultiActivityForm", () => {
 			date: new Date(day),
 			startTime: new Date(`1970-01-01T${start}:00Z`),
 			endTime: new Date(`1970-01-01T${end}:00Z`),
-			client: { id: clientId },
+			client: { id: clientId, active: true },
 			supportItem: { id: "copied-item", isGroup: false },
 			transportItems: []
 		});
@@ -498,7 +498,7 @@ describe("MultiActivityForm", () => {
 			date: new Date(day),
 			startTime: new Date("1970-01-01T09:00:00Z"),
 			endTime: new Date("1970-01-01T10:00:00Z"),
-			client: { id: clientId },
+			client: { id: clientId, active: true },
 			supportItem: { id: "copied-item", isGroup: false },
 			transportItems: []
 		});
@@ -548,7 +548,7 @@ describe("MultiActivityForm", () => {
 			date: new Date(day),
 			startTime: new Date("1970-01-01T09:00:00Z"),
 			endTime: new Date("1970-01-01T10:00:00Z"),
-			client: { id: clientId },
+			client: { id: clientId, active: true },
 			supportItem: { id: supportItemId, isGroup: false },
 			transportItems: []
 		});

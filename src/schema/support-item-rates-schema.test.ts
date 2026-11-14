@@ -66,3 +66,16 @@ test("rejects more than two decimal places", () => {
 test("requires a support item", () => {
 	expect(messageFor({ supportItemId: "" }, "supportItemId")).toBe("Required");
 });
+
+test("rejects a negative override", () => {
+	expect(
+		messageFor(
+			{
+				supportItemId: "support-item-1",
+				weekdayRate: "67.56",
+				sundayRate: "-5"
+			},
+			"sundayRate"
+		)
+	).toBe("Can't be negative");
+});

@@ -11,7 +11,11 @@
 // from - a manually entered day derives them from each Client's stored
 // distance, Promotion bills the distances captured in the field. Everything
 // downstream of those choices is shared.
-import { Prisma, type ActivityTransportType } from "@/generated/client";
+import {
+	Prisma,
+	RateType,
+	type ActivityTransportType
+} from "@/generated/client";
 import {
 	checkActivityOverlap,
 	findBatchOverlap,
@@ -22,6 +26,7 @@ import {
 	tripTransitUpdates,
 	type InterClientLeg
 } from "@/lib/trip-utils";
+import type { ownedDb } from "@/server/api/owned";
 import { applyTransitUpdates } from "@/server/api/transit";
 import { TRPCError } from "@trpc/server";
 
@@ -36,6 +41,7 @@ export interface ActivityDraft {
 	endTime?: Date;
 	/** Set on a group Activity - the rate divides by the participant count. */
 	groupSize?: number;
+	itemDistance?: number;
 	transitDistance?: DecimalInput;
 	transitDuration?: DecimalInput;
 	transportItems?: {
@@ -108,6 +114,7 @@ export async function createActivityBatch(
 					startTime: draft.startTime,
 					endTime: draft.endTime,
 					groupSize: draft.groupSize,
+					itemDistance: draft.itemDistance,
 					transitDistance: draft.transitDistance,
 					transitDuration: draft.transitDuration,
 					transportItems:
@@ -171,7 +178,8 @@ export async function createActivityBatch(
 	};
 }
 
-async function assertNoOverlap(
+/** Refuses `drafts` with CONFLICT if any overlaps an existing Activity or another draft. */
+export async function assertNoOverlap(
 	tx: Prisma.TransactionClient,
 	ownerId: string,
 	drafts: ActivityDraft[]
@@ -205,5 +213,47 @@ async function assertNoOverlap(
 	);
 	if (batchOverlap) {
 		throw new TRPCError({ code: "CONFLICT", message: batchOverlap });
+	}
+}
+
+/**
+ * Refuses an Activity missing what its Support Item bills on - a distance for
+ * a per-km item, a time span for an hourly one - since it would bill $0.
+ */
+export async function assertBillableAmounts(
+	owned: ReturnType<typeof ownedDb>,
+	activities: {
+		supportItemId: string;
+		startTime?: string;
+		endTime?: string;
+		itemDistance?: number;
+	}[]
+) {
+	const perKmSupportItemIds = new Set(
+		(
+			await owned.supportItem.findMany({
+				where: {
+					id: { in: activities.map((activity) => activity.supportItemId) },
+					rateType: RateType.KM
+				},
+				select: { id: true }
+			})
+		).map((item) => item.id)
+	);
+
+	for (const activity of activities) {
+		const isPerKm = perKmSupportItemIds.has(activity.supportItemId);
+		if (isPerKm && !activity.itemDistance) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: "A per-km Activity needs a distance"
+			});
+		}
+		if (!isPerKm && !(activity.startTime && activity.endTime)) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: "An hourly Activity needs a start and end time"
+			});
+		}
 	}
 }

@@ -29,7 +29,7 @@ export const invoiceSchema = z.object({
 						date: z.date(),
 						startTime: z.string(),
 						endTime: z.string(),
-						itemDistance: z.number()
+						itemDistance: z.number().min(0, "Can't be negative")
 					})
 					.partial({ startTime: true, endTime: true, itemDistance: true })
 					.refine((data) => !!data.startTime || !!data.itemDistance, {
@@ -40,6 +40,11 @@ export const invoiceSchema = z.object({
 						message: "End time is required",
 						path: ["endTime"]
 					})
+					// Shown only on a per-km row, which has a distance input in place of times.
+					.refine(
+						(data) => !!data.startTime || !!data.endTime || !!data.itemDistance,
+						{ message: "Distance is required", path: ["itemDistance"] }
+					)
 					.refine(
 						(data) =>
 							!data.startTime || !data.endTime || data.startTime < data.endTime,

@@ -244,7 +244,7 @@ describe("rowsFromActivities", () => {
 	): CopiedActivity => ({
 		startTime: time("09:00"),
 		endTime: time("10:30"),
-		client: { id: clientId },
+		client: { id: clientId, active: true },
 		supportItem,
 		transportItems
 	});
@@ -273,6 +273,25 @@ describe("rowsFromActivities", () => {
 		expect(
 			rowsFromActivities([{ ...activity("ann", solo), startTime: null }])
 		).toEqual([]);
+	});
+
+	it("skips Activities of inactive Clients", () => {
+		const left = (clientId: string, supportItem: typeof solo) => ({
+			...activity(clientId, supportItem),
+			client: { id: clientId, active: false }
+		});
+
+		const rows = rowsFromActivities([
+			left("ann", solo),
+			activity("bob", solo),
+			activity("cat", group),
+			left("dan", group)
+		]);
+
+		expect(rows).toMatchObject([
+			{ clientId: "bob", isGroup: false },
+			{ clientId: "cat", isGroup: true, groupClientIds: [] }
+		]);
 	});
 
 	it("merges a group's Activities into one row led by the participant with transport", () => {

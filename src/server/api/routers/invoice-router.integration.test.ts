@@ -571,3 +571,99 @@ test("create and modify reject another Client's Activities", async () => {
 	});
 	expect(unchanged.invoiceId).toBeNull();
 });
+
+test("create and modify refuse new Activities that double-book the worker", async () => {
+	const user = await createTestUser();
+	const { caller, client, supportItem, invoice } =
+		await setupInvoiceWithActivity(user);
+	const overlapping = {
+		supportItemId: supportItem.id,
+		groupClientIds: [],
+		activities: [
+			{ date: new Date("2024-01-01"), startTime: "09:30", endTime: "11:00" }
+		]
+	};
+	const doubledUp = {
+		supportItemId: supportItem.id,
+		groupClientIds: [],
+		activities: [
+			{ date: new Date("2024-01-02"), startTime: "09:00", endTime: "10:00" },
+			{ date: new Date("2024-01-02"), startTime: "09:30", endTime: "10:30" }
+		]
+	};
+
+	await expect(
+		caller.invoice.create({
+			invoice: {
+				clientId: client.id,
+				invoiceNo: "INV-2",
+				activitiesToCreate: [overlapping]
+			}
+		})
+	).rejects.toThrow(
+		"This time overlaps with an activity for Jane Citizen (09:00 - 10:00)"
+	);
+	await expect(
+		caller.invoice.modify({
+			id: invoice.id,
+			invoice: {
+				clientId: client.id,
+				invoiceNo: "INV-1",
+				activitiesToCreate: [doubledUp]
+			}
+		})
+	).rejects.toThrow("Two of these activities overlap");
+
+	expect(await prisma.activity.count()).toBe(1);
+	expect(await prisma.invoice.count()).toBe(1);
+});
+
+test("create and modify refuse a new per-km Activity with no distance, and an hourly one with no times", async () => {
+	const user = await createTestUser();
+	const { caller, client, supportItem, invoice } =
+		await setupInvoiceWithActivity(user);
+	const perKmItem = await prisma.supportItem.create({
+		data: {
+			description: "Activity Based Transport",
+			weekdayCode: "04_590_0125_6_1",
+			weekdayRate: 1,
+			rateType: "KM",
+			ownerId: user.id
+		}
+	});
+	const timedPerKm = {
+		supportItemId: perKmItem.id,
+		groupClientIds: [],
+		activities: [
+			{ date: new Date("2024-01-02"), startTime: "09:00", endTime: "10:00" }
+		]
+	};
+	const distanceOnlyHourly = {
+		supportItemId: supportItem.id,
+		groupClientIds: [],
+		activities: [{ date: new Date("2024-01-02"), itemDistance: 12 }]
+	};
+
+	await expect(
+		caller.invoice.create({
+			invoice: {
+				clientId: client.id,
+				invoiceNo: "INV-2",
+				activitiesToCreate: [timedPerKm]
+			}
+		})
+	).rejects.toThrow("A per-km Activity needs a distance");
+	await expect(
+		caller.invoice.modify({
+			id: invoice.id,
+			invoice: {
+				clientId: client.id,
+				invoiceNo: "INV-1",
+				activitiesToCreate: [distanceOnlyHourly]
+			}
+		})
+	).rejects.toThrow("An hourly Activity needs a start and end time");
+
+	expect(await prisma.activity.count()).toBe(1);
+	expect(await prisma.invoice.count()).toBe(1);
+});

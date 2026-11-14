@@ -24,6 +24,7 @@ export const numberFromInput = (error = NOT_A_NUMBER_MESSAGE) =>
  * coerces to `0`.
  */
 export const optionalRate = numberFromInput()
+	.min(0, "Can't be negative")
 	.multipleOf(0.01, TOO_MANY_DECIMALS_MESSAGE)
 	.optional();
 
@@ -33,6 +34,14 @@ export const clearableRate = z
 	.nullish()
 	.transform((v) => (v === "" ? null : v))
 	.pipe(optionalRate.nullable());
+
+/** An optional non-negative amount typed into a text field; blank is allowed. */
+export const optionalAmount = (max?: { value: number; message: string }) =>
+	z
+		.string()
+		.refine((v) => v === "" || Number(v) >= 0, "Must be positive")
+		.refine((v) => v === "" || !max || Number(v) <= max.value, max?.message)
+		.optional();
 
 /**
  * A required date, chosen from a date picker. Only a missing date gets the

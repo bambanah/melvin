@@ -1,4 +1,4 @@
-import { requiredDate } from "@/schema/fields";
+import { optionalAmount, requiredDate } from "@/schema/fields";
 import { z } from "zod";
 
 export const activityTransportTypeEnum = z.enum([
@@ -27,9 +27,9 @@ export const activitySchema = z
 		date: requiredDate("Date is required"),
 		startTime: z.string().min(1, "Start time is required"),
 		endTime: z.string().min(1, "End time is required"),
-		itemDistance: z.number(),
-		transitDistance: z.string().optional(),
-		transitDuration: z.string().optional(),
+		itemDistance: z.number().min(0, "Can't be negative"),
+		transitDistance: optionalAmount(),
+		transitDuration: optionalAmount(),
 		transportItems: z.array(activityTransportItemSchema).optional(),
 		groupSize: z.number().int().min(2).max(10).optional()
 	})

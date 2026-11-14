@@ -691,6 +691,7 @@ function ActivityRow({
 												: defaultSupportItemId)
 										}
 										onValueChange={field.onChange}
+										hourlyOnly
 									/>
 								</FormItem>
 							)}

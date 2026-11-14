@@ -406,3 +406,109 @@ test("delete removes a Support Item no Activity uses", async () => {
 
 	expect(await prisma.supportItem.count()).toBe(0);
 });
+
+test("update refuses a rate type or group change on a Support Item in use", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	await caller.activity.add({
+		activity: {
+			clientId: client.id,
+			supportItemId: supportItem.id,
+			date: new Date("2024-01-01"),
+			startTime: "09:00",
+			endTime: "10:00",
+			itemDistance: 0
+		}
+	});
+	const update = (changes: { rateType?: "HOUR" | "KM"; isGroup?: boolean }) =>
+		caller.supportItem.update({
+			supportItem: {
+				id: supportItem.id,
+				description: "Renamed",
+				weekdayCode: "01_001_0125_6_1",
+				weekdayRate: 100,
+				...changes
+			}
+		});
+	const refusal =
+		"This Support Item is used by 1 Activity, so its rate type and group setting can't change - create a new Support Item instead";
+
+	await expect(update({ rateType: "KM" })).rejects.toThrow(refusal);
+	await expect(update({ isGroup: true })).rejects.toThrow(refusal);
+	await expect(update({ isGroup: false })).resolves.toBeDefined();
+	expect(
+		await prisma.supportItem.findUniqueOrThrow({
+			where: { id: supportItem.id }
+		})
+	).toMatchObject({ description: "Renamed", rateType: "HOUR" });
+});
+
+test("update refuses a group change on a Support Item that is the account's default", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+	await caller.user.update({ user: { defaultSupportItemId: supportItem.id } });
+
+	await expect(
+		caller.supportItem.update({
+			supportItem: {
+				id: supportItem.id,
+				description: "Standard Support",
+				weekdayCode: "01_001_0125_6_1",
+				weekdayRate: 100,
+				isGroup: true
+			}
+		})
+	).rejects.toThrow(
+		"This Support Item is used by your account as a default, so its rate type and group setting can't change - create a new Support Item instead"
+	);
+});
+
+test("byId says what uses a Support Item", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+
+	expect(await caller.supportItem.byId({ id: supportItem.id })).toMatchObject({
+		usedBy: undefined
+	});
+
+	await caller.user.update({ user: { defaultSupportItemId: supportItem.id } });
+
+	expect(await caller.supportItem.byId({ id: supportItem.id })).toMatchObject({
+		usedBy: "your account as a default"
+	});
+});
+
+test("update refuses a rate type change on a Support Item with a Client Custom Rate", async () => {
+	const user = await createTestUser();
+	const caller = callerFor(user);
+	const supportItem = await createSupportItem(user.id);
+	const client = await caller.clients.create({ client: { name: "Jane" } });
+	await caller.supportItem.addCustomRates({
+		supportItemRates: {
+			supportItemId: supportItem.id,
+			clientId: client.id,
+			weekdayRate: 200
+		}
+	});
+
+	expect(await caller.supportItem.byId({ id: supportItem.id })).toMatchObject({
+		usedBy: "Custom Rates for 1 Client"
+	});
+	await expect(
+		caller.supportItem.update({
+			supportItem: {
+				id: supportItem.id,
+				description: "Standard Support",
+				weekdayCode: "01_001_0125_6_1",
+				weekdayRate: 100,
+				rateType: "KM"
+			}
+		})
+	).rejects.toThrow(
+		"This Support Item is used by Custom Rates for 1 Client, so its rate type and group setting can't change - create a new Support Item instead"
+	);
+});

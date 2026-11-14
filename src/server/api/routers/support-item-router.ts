@@ -8,7 +8,7 @@ import {
 import { supportItemSchema } from "@/schema/support-item-schema";
 import { paginate } from "@/server/api/owned";
 import { authedProcedure, router } from "@/server/api/trpc";
-import { Prisma } from "@/generated/client";
+import { Prisma, type PrismaClient } from "@/generated/client";
 import { TRPCError, inferRouterOutputs } from "@trpc/server";
 import { z } from "zod";
 import { DEFAULT_LIST_LIMIT } from "./router.constants";
@@ -27,6 +27,41 @@ const defaultSupportItemSelect = {
 	sundayCode: true,
 	sundayRate: true
 } as const satisfies Prisma.SupportItemSelect;
+
+/** What uses a Support Item that was checked against its rate type and group setting, or undefined if nothing does. */
+const describeUse = async (
+	prisma: PrismaClient,
+	userId: string,
+	supportItemId: string
+) => {
+	const where = { supportItemId };
+	const [activityCount, regularTimeCount, customRateCount, defaultCount] =
+		await Promise.all([
+			prisma.activity.count({ where }),
+			prisma.regularTime.count({ where }),
+			prisma.supportItemRates.count({
+				where: { supportItemId, clientId: { not: null } }
+			}),
+			prisma.user.count({
+				where: {
+					id: userId,
+					OR: [
+						{ defaultSupportItemId: supportItemId },
+						{ defaultGroupSupportItemId: supportItemId }
+					]
+				}
+			})
+		]);
+	return activityCount > 0
+		? `${activityCount} ${activityCount === 1 ? "Activity" : "Activities"}`
+		: regularTimeCount > 0
+			? `the Regular Time for ${regularTimeCount} ${regularTimeCount === 1 ? "Client" : "Clients"}`
+			: customRateCount > 0
+				? `Custom Rates for ${customRateCount} ${customRateCount === 1 ? "Client" : "Clients"}`
+				: defaultCount > 0
+					? "your account as a default"
+					: undefined;
+};
 
 export const supportItemRouter = router({
 	list: authedProcedure
@@ -88,7 +123,10 @@ export const supportItemRouter = router({
 				throw new TRPCError({ code: "NOT_FOUND" });
 			}
 
-			return supportItem;
+			return {
+				...supportItem,
+				usedBy: await describeUse(ctx.prisma, ctx.session.user.id, input.id)
+			};
 		}),
 	create: authedProcedure
 		.input(
@@ -276,6 +314,30 @@ export const supportItemRouter = router({
 		)
 		.mutation(async ({ ctx, input }) => {
 			await ctx.owned.supportItem.assert(input.supportItem.id);
+
+			// Activities, Regular Times and account defaults were checked against
+			// the item's rate type and group setting when they were saved.
+			const current = await ctx.prisma.supportItem.findUniqueOrThrow({
+				where: { id: input.supportItem.id },
+				select: { rateType: true, isGroup: true }
+			});
+			const kindChanges =
+				input.supportItem.rateType !== current.rateType ||
+				(input.supportItem.isGroup !== undefined &&
+					input.supportItem.isGroup !== !!current.isGroup);
+			if (kindChanges) {
+				const usedBy = await describeUse(
+					ctx.prisma,
+					ctx.session.user.id,
+					input.supportItem.id
+				);
+				if (usedBy) {
+					throw new TRPCError({
+						code: "CONFLICT",
+						message: `This Support Item is used by ${usedBy}, so its rate type and group setting can't change - create a new Support Item instead`
+					});
+				}
+			}
 
 			const supportItem = await ctx.prisma.supportItem.update({
 				where: {

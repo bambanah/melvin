@@ -63,4 +63,26 @@ describe("AccountForm", () => {
 			})
 		);
 	});
+
+	it("clears a saved Default Support Item", async () => {
+		render(
+			<AccountForm
+				existingUser={{ ...existingUser, defaultSupportItemId: "item-1" }}
+			/>
+		);
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Clear Default Support Item" })
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+		await waitFor(() =>
+			expect(update).toHaveBeenCalledWith({
+				user: expect.objectContaining({ defaultSupportItemId: null })
+			})
+		);
+		expect(
+			screen.queryByRole("button", { name: "Clear Default Support Item" })
+		).toBeNull();
+	});
 });

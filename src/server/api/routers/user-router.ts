@@ -1,7 +1,7 @@
 import { placeholderName } from "@/lib/placeholder-name";
 import { userSchema } from "@/schema/user-schema";
 import { authedProcedure, router } from "@/server/api/trpc";
-import { Prisma } from "@/generated/client";
+import { Prisma, RateType } from "@/generated/client";
 import { inferRouterOutputs, TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -51,6 +51,41 @@ export const userRouter = router({
 			})
 		)
 		.mutation(async ({ input, ctx }) => {
+			const defaultIds = [
+				input.user.defaultSupportItemId,
+				input.user.defaultGroupSupportItemId
+			].filter((id): id is string => !!id);
+			const hourlyDefaults = await ctx.owned.supportItem.findMany({
+				where: { id: { in: defaultIds }, rateType: RateType.HOUR },
+				select: { id: true, isGroup: true }
+			});
+			if (hourlyDefaults.length !== new Set(defaultIds).size) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "A default Support Item must be one of your hourly items"
+				});
+			}
+			const isGroupItem = (id: string) =>
+				!!hourlyDefaults.find((item) => item.id === id)?.isGroup;
+			if (
+				input.user.defaultSupportItemId &&
+				isGroupItem(input.user.defaultSupportItemId)
+			) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "The Default Support Item must not be a group item"
+				});
+			}
+			if (
+				input.user.defaultGroupSupportItemId &&
+				!isGroupItem(input.user.defaultGroupSupportItemId)
+			) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "The Default Group Support Item must be a group item"
+				});
+			}
+
 			const user = await ctx.prisma.user.update({
 				where: { id: ctx.session.user.id },
 				data: { ...input.user }

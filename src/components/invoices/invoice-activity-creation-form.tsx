@@ -24,6 +24,7 @@ import { format } from "date-fns";
 import {
 	ArrowRight,
 	CalendarIcon,
+	Car,
 	ChevronDown,
 	ChevronUp,
 	Clock,
@@ -59,6 +60,23 @@ const InvoiceActivityCreationForm = ({
 		() => groupSupportItems?.map((item) => item.id),
 		[groupSupportItems]
 	);
+	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
+
+	const isPerKmSupportItem = (supportItemId?: string) =>
+		supportItems?.find((item) => item.id === supportItemId)?.rateType === "KM";
+
+	type DraftActivity =
+		InvoiceFormValues["activitiesToCreate"][number]["activities"][number];
+
+	// Drops the times or distance left over from a different rate type, which
+	// the row no longer shows but would otherwise still be saved.
+	const fitToSupportItem = (
+		activity: DraftActivity,
+		supportItemId?: string
+	): DraftActivity =>
+		isPerKmSupportItem(supportItemId)
+			? { ...activity, startTime: undefined, endTime: undefined }
+			: { ...activity, itemDistance: undefined };
 
 	const {
 		fields,
@@ -84,7 +102,10 @@ const InvoiceActivityCreationForm = ({
 
 		const previousActivities =
 			getValues().activitiesToCreate[previousFieldIndex].activities;
-		const activityToMove = previousActivities[activityFieldIndex];
+		const activityToMove = fitToSupportItem(
+			previousActivities[activityFieldIndex],
+			getValues().activitiesToCreate[newIndex].supportItemId
+		);
 
 		setValue(`activitiesToCreate.${previousFieldIndex}.activities`, [
 			...previousActivities.slice(0, activityFieldIndex),
@@ -161,6 +182,14 @@ const InvoiceActivityCreationForm = ({
 												onValueChange={(value) => {
 													field.onChange(value);
 													clearParticipantsUnlessGroup(index, value);
+													setValue(
+														`activitiesToCreate.${index}.activities`,
+														getValues().activitiesToCreate[
+															index
+														].activities.map((activity) =>
+															fitToSupportItem(activity, value)
+														)
+													);
 												}}
 												value={field.value}
 											/>
@@ -297,35 +326,70 @@ const InvoiceActivityCreationForm = ({
 												)}
 											/>
 										</span>
-										<span className="flex items-center gap-2">
-											<Clock className="h-6 w-6" />
-											<FormField
-												name={`activitiesToCreate.${index}.activities.${activityFieldIndex}.startTime`}
-												control={control}
-												render={({ field }) => (
-													<FormItem className="shrink grow basis-1/2">
-														<FormControl>
-															<Input type="time" {...field} />
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
+										{isPerKmSupportItem(
+											watch("activitiesToCreate")[index].supportItemId
+										) ? (
+											<span className="flex items-center gap-2">
+												<Car className="h-6 w-6" />
+												<FormField
+													name={`activitiesToCreate.${index}.activities.${activityFieldIndex}.itemDistance`}
+													control={control}
+													render={({ field }) => (
+														<FormItem className="shrink grow basis-1/2">
+															<FormControl>
+																<Input
+																	type="number"
+																	step={1}
+																	min={0}
+																	aria-label="Distance (km)"
+																	placeholder="km"
+																	{...field}
+																	value={field.value ?? ""}
+																	onChange={(e) =>
+																		field.onChange(
+																			e.target.value === ""
+																				? undefined
+																				: parseInt(e.target.value, 10)
+																		)
+																	}
+																/>
+															</FormControl>
+															<FormMessage />
+														</FormItem>
+													)}
+												/>
+											</span>
+										) : (
+											<span className="flex items-center gap-2">
+												<Clock className="h-6 w-6" />
+												<FormField
+													name={`activitiesToCreate.${index}.activities.${activityFieldIndex}.startTime`}
+													control={control}
+													render={({ field }) => (
+														<FormItem className="shrink grow basis-1/2">
+															<FormControl>
+																<Input type="time" {...field} />
+															</FormControl>
+															<FormMessage />
+														</FormItem>
+													)}
+												/>
 
-											<ArrowRight className="h-6 w-6" />
-											<FormField
-												name={`activitiesToCreate.${index}.activities.${activityFieldIndex}.endTime`}
-												control={control}
-												render={({ field }) => (
-													<FormItem className="shrink grow basis-1/2">
-														<FormControl>
-															<Input type="time" {...field} />
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
-										</span>
+												<ArrowRight className="h-6 w-6" />
+												<FormField
+													name={`activitiesToCreate.${index}.activities.${activityFieldIndex}.endTime`}
+													control={control}
+													render={({ field }) => (
+														<FormItem className="shrink grow basis-1/2">
+															<FormControl>
+																<Input type="time" {...field} />
+															</FormControl>
+															<FormMessage />
+														</FormItem>
+													)}
+												/>
+											</span>
+										)}
 										<Button
 											className="ml-auto"
 											variant="ghost"

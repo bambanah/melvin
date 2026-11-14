@@ -20,6 +20,9 @@ vi.mock("@/components/forms/support-item-select", () => ({
 			<button type="button" onClick={() => onValueChange("solo-item")}>
 				Pick solo item
 			</button>
+			<button type="button" onClick={() => onValueChange("km-item")}>
+				Pick per-km item
+			</button>
 		</>
 	)
 }));
@@ -27,7 +30,17 @@ vi.mock("@/lib/trpc", () => ({
 	trpc: {
 		supportItem: {
 			list: {
-				useQuery: () => ({ data: { supportItems: [{ id: "group-item" }] } })
+				useQuery: ({ isGroup }: { isGroup?: boolean }) => ({
+					data: {
+						supportItems: isGroup
+							? [{ id: "group-item" }]
+							: [
+									{ id: "group-item", rateType: "HOUR" },
+									{ id: "solo-item", rateType: "HOUR" },
+									{ id: "km-item", rateType: "KM" }
+								]
+					}
+				})
 			}
 		}
 	}
@@ -112,5 +125,63 @@ describe("InvoiceActivityCreationForm", () => {
 		expect(
 			await screen.findByText(/End time must be after start time/)
 		).toBeTruthy();
+	});
+
+	it("asks for a distance instead of times on a per-km Support Item", async () => {
+		const { container } = render(<Harness />);
+		fireEvent.click(screen.getByText("+ Add Support Item"));
+		fireEvent.click(screen.getByText("Pick per-km item"));
+		expect(container.querySelectorAll('input[type="time"]')).toHaveLength(0);
+
+		fireEvent.click(screen.getByText("Save"));
+		expect(await screen.findByText("Distance is required")).toBeTruthy();
+
+		fireEvent.change(screen.getByLabelText("Distance (km)"), {
+			target: { value: "12" }
+		});
+		expect(
+			readActivitiesToCreate(container)[0].activities[0].itemDistance
+		).toBe(12);
+	});
+
+	it("drops the times or distance a row no longer bills on when its Support Item changes rate type", () => {
+		const { container } = render(<Harness />);
+		fireEvent.click(screen.getByText("+ Add Support Item"));
+		fireEvent.click(screen.getByText("Pick solo item"));
+		const timeInputs = container.querySelectorAll('input[type="time"]');
+		fireEvent.change(timeInputs[0], { target: { value: "09:00" } });
+		fireEvent.change(timeInputs[1], { target: { value: "10:00" } });
+
+		fireEvent.click(screen.getByText("Pick per-km item"));
+		fireEvent.change(screen.getByLabelText("Distance (km)"), {
+			target: { value: "12" }
+		});
+		expect(readActivitiesToCreate(container)[0].activities[0]).toEqual({
+			date: expect.any(String),
+			itemDistance: 12
+		});
+
+		fireEvent.click(screen.getByText("Pick solo item"));
+		expect(
+			readActivitiesToCreate(container)[0].activities[0].itemDistance
+		).toBeUndefined();
+	});
+
+	it("drops a moved row's times when it moves under a per-km Support Item", () => {
+		const { container } = render(<Harness />);
+		fireEvent.click(screen.getByText("+ Add Support Item"));
+		fireEvent.click(screen.getByText("+ Add Support Item"));
+		fireEvent.click(screen.getAllByText("Pick solo item")[0]);
+		fireEvent.click(screen.getAllByText("Pick per-km item")[1]);
+		const timeInputs = container.querySelectorAll('input[type="time"]');
+		fireEvent.change(timeInputs[0], { target: { value: "09:00" } });
+		fireEvent.change(timeInputs[1], { target: { value: "10:00" } });
+
+		fireEvent.click(
+			screen.getAllByRole("button", { name: "Move to next Support Item" })[0]
+		);
+		const [solo, km] = readActivitiesToCreate(container);
+		expect(solo.activities).toHaveLength(0);
+		expect(km.activities[1]).toEqual({ date: expect.any(String) });
 	});
 });

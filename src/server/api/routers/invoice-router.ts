@@ -14,6 +14,10 @@ import {
 	totalGroupSize
 } from "@/schema/invoice-schema";
 import { amendFirst, ownedDb, paginate } from "@/server/api/owned";
+import {
+	assertBillableAmounts,
+	assertNoOverlap
+} from "@/server/api/activity-creation";
 import { authedProcedure, router } from "@/server/api/trpc";
 import {
 	Client,
@@ -163,6 +167,28 @@ const generateNestedWriteForActivities = (
 		}
 	)
 });
+
+/** Guard: the invoice form's new Activities can't double-book the worker, as every other creation path refuses. */
+const assertNewActivitiesDontOverlap = (
+	tx: Prisma.TransactionClient,
+	ownerId: string,
+	inputInvoice: InvoiceSchema
+) =>
+	assertNoOverlap(
+		tx,
+		ownerId,
+		inputInvoice.activitiesToCreate.flatMap(({ supportItemId, activities }) =>
+			activities.map((activity) => ({
+				clientId: inputInvoice.clientId,
+				supportItemId,
+				date: activity.date,
+				startTime: activity.startTime
+					? parseUtcTime(activity.startTime)
+					: undefined,
+				endTime: activity.endTime ? parseUtcTime(activity.endTime) : undefined
+			}))
+		)
+	);
 
 const generateNestedWriteForGroupActivities = (
 	activitiesToCreate: InvoiceSchema["activitiesToCreate"],
@@ -598,7 +624,21 @@ export const invoiceRouter = router({
 				inputInvoice.activitiesToCreate
 			);
 
+			await assertBillableAmounts(
+				ctx.owned,
+				inputInvoice.activitiesToCreate.flatMap(
+					({ supportItemId, activities }) =>
+						activities.map((activity) => ({ ...activity, supportItemId }))
+				)
+			);
+
 			const invoice = await ctx.prisma.$transaction(async (tx) => {
+				await assertNewActivitiesDontOverlap(
+					tx,
+					ctx.session.user.id,
+					inputInvoice
+				);
+
 				const invoice = await tx.invoice.create({
 					data: {
 						invoiceNo: inputInvoice.invoiceNo,
@@ -683,7 +723,21 @@ export const invoiceRouter = router({
 				inputInvoice.activitiesToCreate
 			);
 
+			await assertBillableAmounts(
+				ctx.owned,
+				inputInvoice.activitiesToCreate.flatMap(
+					({ supportItemId, activities }) =>
+						activities.map((activity) => ({ ...activity, supportItemId }))
+				)
+			);
+
 			const invoice = await ctx.prisma.$transaction(async (tx) => {
+				await assertNewActivitiesDontOverlap(
+					tx,
+					ctx.session.user.id,
+					inputInvoice
+				);
+
 				// `activityIds` is the invoice's full set, so unticked activities go back to Pending.
 				if (inputInvoice.activityIds) {
 					await tx.activity.updateMany({
