@@ -30,7 +30,7 @@ import {
 	Plus,
 	X
 } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import {
 	Control,
 	UseFormGetValues,
@@ -111,14 +111,13 @@ const InvoiceActivityCreationForm = ({
 	};
 
 	const handleDelete = (fieldIndex: number, activityFieldIndex: number) => {
-		fields[fieldIndex].activities.splice(activityFieldIndex, 1);
 		const field = getValues().activitiesToCreate[fieldIndex];
 
 		update(fieldIndex, {
 			...field,
 			activities: [
 				...field.activities.slice(0, activityFieldIndex),
-				...field.activities.slice(activityFieldIndex)
+				...field.activities.slice(activityFieldIndex + 1)
 			]
 		});
 	};
@@ -129,14 +128,14 @@ const InvoiceActivityCreationForm = ({
 		[groupSupportItemIds]
 	);
 
-	const activitiesToCreate = watch("activitiesToCreate");
-	useEffect(() => {
-		activitiesToCreate?.forEach((activity, idx) => {
-			if (isGroupSupportItem(activity.supportItemId)) {
-				setValue(`activitiesToCreate.${idx}.groupClientIds`, []);
-			}
-		});
-	}, [isGroupSupportItem, setValue, activitiesToCreate]);
+	const clearParticipantsUnlessGroup = (
+		index: number,
+		supportItemId: string
+	) => {
+		if (!isGroupSupportItem(supportItemId)) {
+			setValue(`activitiesToCreate.${index}.groupClientIds`, []);
+		}
+	};
 
 	const setGroupClientIds = (activityIndex: number, groupClientIds: string[]) =>
 		setValue(
@@ -159,7 +158,10 @@ const InvoiceActivityCreationForm = ({
 									render={({ field }) => (
 										<FormItem className="shrink grow basis-1/2">
 											<SupportItemSelect
-												onValueChange={field.onChange}
+												onValueChange={(value) => {
+													field.onChange(value);
+													clearParticipantsUnlessGroup(index, value);
+												}}
 												value={field.value}
 											/>
 											<FormMessage />
@@ -170,6 +172,7 @@ const InvoiceActivityCreationForm = ({
 									variant="ghost"
 									size="icon"
 									onClick={() => remove(index)}
+									aria-label="Remove Support Item"
 									type="button"
 								>
 									<X className="h-6 w-6" />
@@ -226,6 +229,7 @@ const InvoiceActivityCreationForm = ({
 													onClick={() =>
 														handleMove("UP", index, activityFieldIndex)
 													}
+													aria-label="Move to previous Support Item"
 													type="button"
 												>
 													<ChevronUp className="h-6 w-6" />
@@ -239,6 +243,7 @@ const InvoiceActivityCreationForm = ({
 													onClick={() =>
 														handleMove("DOWN", index, activityFieldIndex)
 													}
+													aria-label="Move to next Support Item"
 													type="button"
 												>
 													<ChevronDown className="h-6 w-6" />
@@ -326,6 +331,7 @@ const InvoiceActivityCreationForm = ({
 											variant="ghost"
 											size="icon"
 											onClick={() => handleDelete(index, activityFieldIndex)}
+											aria-label="Remove Activity"
 											type="button"
 										>
 											<X className="h-6 w-6" />
@@ -335,6 +341,7 @@ const InvoiceActivityCreationForm = ({
 								<li>
 									<Button
 										onClick={() => appendActivity(index)}
+										aria-label="Add Activity"
 										className="mt-2 px-6"
 										variant="secondary"
 										type="button"

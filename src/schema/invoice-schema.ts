@@ -32,9 +32,22 @@ export const invoiceSchema = z.object({
 						itemDistance: z.number()
 					})
 					.partial({ startTime: true, endTime: true, itemDistance: true })
+					.refine((data) => !!data.startTime || !!data.itemDistance, {
+						message: "Start time is required",
+						path: ["startTime"]
+					})
+					.refine((data) => !!data.endTime || !!data.itemDistance, {
+						message: "End time is required",
+						path: ["endTime"]
+					})
 					.refine(
 						(data) =>
-							(!!data.startTime && !!data.endTime) || !!data.itemDistance
+							!data.startTime || !data.endTime || data.startTime < data.endTime,
+						{
+							message:
+								"End time must be after start time - activities can't cross midnight",
+							path: ["endTime"]
+						}
 					)
 			)
 		})

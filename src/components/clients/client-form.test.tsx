@@ -109,4 +109,18 @@ describe("ClientForm", () => {
 			})
 		);
 	});
+
+	it("refuses a negative travel distance, time or rate", async () => {
+		create.mockClear();
+		render(<ClientForm />);
+
+		await userEvent.type(screen.getByLabelText(/Participant Name/), "Sam");
+		await userEvent.type(screen.getByLabelText(/Distance to Client/), "-15");
+		await userEvent.type(screen.getByLabelText(/Travel Time to Client/), "-20");
+		await userEvent.type(screen.getByLabelText(/Transit Rate/), "-1");
+		await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+		expect(await screen.findAllByText("Must be positive")).toHaveLength(3);
+		expect(create).not.toHaveBeenCalled();
+	});
 });

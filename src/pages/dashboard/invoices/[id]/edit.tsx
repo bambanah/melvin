@@ -52,6 +52,7 @@ const EditInvoice = () => {
 			.then(() => {
 				trpcUtils.invoice.list.invalidate();
 				trpcUtils.invoice.byId.invalidate({ id: invoice.id });
+				trpcUtils.activity.invalidate();
 
 				toast.success("Invoice updated");
 				router.back();

@@ -29,7 +29,7 @@ const defaultActivitySelect = {
 	transitDuration: true,
 	itemDistance: true,
 	date: true,
-	supportItem: true,
+	supportItem: { include: { supportItemRates: true } },
 	client: true,
 	invoice: {
 		select: {
@@ -53,6 +53,25 @@ const defaultActivitySelect = {
 		}
 	}
 };
+
+// Prisma can't filter the nested rates by each activity's clientId, so keep
+// only that Client's custom rates here, as the PDF does.
+function withClientRates<
+	A extends {
+		client: { id: string } | null;
+		supportItem: { supportItemRates: { clientId: string | null }[] };
+	}
+>(activity: A): A {
+	return {
+		...activity,
+		supportItem: {
+			...activity.supportItem,
+			supportItemRates: activity.supportItem.supportItemRates.filter(
+				(rates) => rates.clientId === activity.client?.id
+			)
+		}
+	};
+}
 
 const latestVersionSelect = {
 	select: { versionNumber: true },
@@ -180,6 +199,7 @@ export const activityRouter = router({
 					ctx.owned.activity.findMany({
 						select: {
 							...defaultActivitySelect,
+							groupSize: true,
 							invoice: {
 								select: {
 									id: true,
@@ -209,7 +229,7 @@ export const activityRouter = router({
 
 			return {
 				activities: activities.map((activity) => ({
-					...activity,
+					...withClientRates(activity),
 					invoice: activity.invoice && withDisplayInvoiceNo(activity.invoice)
 				})),
 				nextCursor
@@ -234,7 +254,7 @@ export const activityRouter = router({
 					})
 			});
 
-			return { activities, nextCursor };
+			return { activities: activities.map(withClientRates), nextCursor };
 		}),
 	// Count + grand total for the whole unbilled set, computed by running every
 	// unbilled activity through the single billing path — never summed from the
@@ -253,9 +273,9 @@ export const activityRouter = router({
 				select: { ...defaultActivitySelect, groupSize: true },
 				where: unbilledActivityWhere
 			});
-			const activities = unbilled.filter(
-				(activity) => activity.date <= input.today
-			);
+			const activities = unbilled
+				.filter((activity) => activity.date <= input.today)
+				.map(withClientRates);
 
 			const user = await ctx.prisma.user.findUnique({
 				where: { id: ctx.session.user.id },
@@ -297,7 +317,7 @@ export const activityRouter = router({
 			}
 
 			// Add the activity to the appropriate group
-			acc[clientName].push(activity);
+			acc[clientName].push(withClientRates(activity));
 
 			return acc;
 		}, {});
@@ -327,7 +347,7 @@ export const activityRouter = router({
 				orderBy: [{ date: "asc" }, { startTime: "asc" }]
 			});
 
-			return activities;
+			return activities.map(withClientRates);
 		}),
 	byId: authedProcedure
 		.input(z.object({ id: z.string() }))
@@ -344,7 +364,7 @@ export const activityRouter = router({
 			}
 
 			return {
-				...activity,
+				...withClientRates(activity),
 				invoice: activity.invoice && withDisplayInvoiceNo(activity.invoice)
 			};
 		}),
@@ -359,7 +379,7 @@ export const activityRouter = router({
 			});
 
 			return activities.length > 0
-				? { activities }
+				? { activities: activities.map(withClientRates) }
 				: new TRPCError({ code: "NOT_FOUND" });
 		}),
 	add: authedProcedure

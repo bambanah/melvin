@@ -108,19 +108,31 @@ const InvoiceForm = ({
 		clientId,
 		assigned: false
 	});
+	const { data: { activities: invoiceActivities = [] } = {} } =
+		trpc.activity.list.useQuery(
+			{ invoiceId: existingInvoice?.id },
+			{ enabled: !!existingInvoice }
+		);
 
-	// A new Invoice picks up its Client's delivered Pending Activities by default.
-	const preselectedClientId = useRef<string>(undefined);
+	// A new invoice, or one moved to another Client, picks up that Client's
+	// delivered Pending Activities. Moving back restores the invoice's own.
+	const preselectedClientId = useRef(existingInvoice?.clientId);
 	useEffect(() => {
-		if (existingInvoice || !clientId || !activities) return;
+		if (!clientId || !activities) return;
 		if (preselectedClientId.current === clientId) return;
 		preselectedClientId.current = clientId;
 		form.setValue(
 			"activityIds",
-			activities.filter((a) => !isAfterToday(a.date)).map((a) => a.id),
+			clientId === existingInvoice?.clientId
+				? existingInvoice.activities.map((a) => a.id)
+				: activities.filter((a) => !isAfterToday(a.date)).map((a) => a.id),
 			{ shouldValidate: true }
 		);
 	}, [activities, clientId, existingInvoice, form]);
+	const listedActivities = [
+		...(clientId === existingInvoice?.clientId ? invoiceActivities : []),
+		...(activities ?? [])
+	];
 
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-3">
@@ -248,9 +260,9 @@ const InvoiceForm = ({
 						/>
 					</div>
 
-					{clientId && !!activities?.length && (
+					{clientId && !!listedActivities.length && (
 						<UnassignedActivities
-							activities={activities}
+							activities={listedActivities}
 							setValue={form.setValue}
 							getValues={form.getValues}
 						/>

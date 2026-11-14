@@ -117,6 +117,17 @@ test("clients.update clears a blank distance, travel time or transit rate and ke
 	expect(byId.travelTimeToClient?.toString()).toBe("20");
 });
 
+test("clients.create refuses a negative distance or a transit rate over the cap", async () => {
+	const caller = callerFor(await createTestUser());
+
+	await expect(
+		caller.clients.create({ client: { name: "Sam", distanceToClient: "-12" } })
+	).rejects.toThrow("Must be positive");
+	await expect(
+		caller.clients.create({ client: { name: "Sam", transitRatePerKm: "1.5" } })
+	).rejects.toThrow("Maximum $0.99/km");
+});
+
 test("delete refuses a Client with unbilled Activities", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);

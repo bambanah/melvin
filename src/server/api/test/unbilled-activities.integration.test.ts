@@ -184,6 +184,46 @@ describe("activity.unbilledList / unbilledSummary", () => {
 		expect(summary.upcomingCount).toBe(1);
 	});
 
+	test("summary and list bill each Client's custom rate", async () => {
+		const owner = await createTestUser();
+		const caller = callerFor(owner);
+		const supportItem = await createSupportItem(owner);
+		const client = await createClient(owner);
+		const otherClient = await createClient(owner, "Other Client");
+		await prisma.supportItemRates.createMany({
+			data: [
+				{
+					supportItemId: supportItem.id,
+					clientId: client.id,
+					weekdayRate: 120,
+					ownerId: owner.id
+				},
+				{
+					supportItemId: supportItem.id,
+					clientId: otherClient.id,
+					weekdayRate: 150,
+					ownerId: owner.id
+				}
+			]
+		});
+
+		await createActivity(owner, client.id, supportItem.id, {
+			date: "2024-06-27T00:00:00.000Z",
+			start: "2024-06-27T09:00:00.000Z",
+			end: "2024-06-27T10:00:00.000Z",
+			status: "PENDING"
+		});
+
+		const summary = await caller.activity.unbilledSummary({ today: TODAY });
+		expect(summary.total).toBeCloseTo(120, 2);
+
+		const { activities } = await caller.activity.unbilledList({});
+		const listTotal = billableLines(activities[0], {
+			userTransitRatePerKm: 0.99
+		}).reduce((sum, line) => sum + line.total, 0);
+		expect(listTotal).toBeCloseTo(120, 2);
+	});
+
 	test("orders oldest first by date then start time, across all months", async () => {
 		const owner = await createTestUser();
 		const caller = callerFor(owner);

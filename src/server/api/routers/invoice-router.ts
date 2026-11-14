@@ -34,6 +34,7 @@ const defaultInvoiceSelect = {
 	invoiceNo: true,
 	date: true,
 	status: true,
+	clientId: true,
 	client: {
 		select: { name: true, number: true, id: true, invoiceEmail: true }
 	},
@@ -45,10 +46,37 @@ const defaultInvoiceSelect = {
 			transitDuration: true,
 			itemDistance: true,
 			date: true,
-			supportItem: true
+			groupSize: true,
+			client: { select: { transitRatePerKm: true } },
+			transportItems: { select: { type: true, amount: true, note: true } },
+			supportItem: { include: { supportItemRates: true } }
 		}
 	}
 };
+
+// Prisma can't filter the nested rates by the invoice's clientId, so keep
+// only that Client's custom rates here, as the PDF does.
+function withClientRates<
+	T extends {
+		clientId: string;
+		activities: {
+			supportItem: { supportItemRates: { clientId: string | null }[] };
+		}[];
+	}
+>(invoice: T): T {
+	return {
+		...invoice,
+		activities: invoice.activities.map((activity) => ({
+			...activity,
+			supportItem: {
+				...activity.supportItem,
+				supportItemRates: activity.supportItem.supportItemRates.filter(
+					(rates) => rates.clientId === invoice.clientId
+				)
+			}
+		}))
+	};
+}
 
 const versionSelect = {
 	versionNumber: true,
@@ -191,6 +219,25 @@ const assertInvoiceNoUnused = async (
 		throw new TRPCError({
 			code: "CONFLICT",
 			message: `${invoice.invoiceNo} is already used for this client`
+		});
+	}
+};
+
+/** Guard: an invoice can only bill its own Client's Activities. */
+const assertActivitiesForClient = async (
+	owned: RouterCtx["owned"],
+	activityIds: string[],
+	clientId: string
+) => {
+	const other = await owned.activity.findFirst({
+		where: { id: { in: activityIds }, clientId: { not: clientId } },
+		select: { id: true }
+	});
+
+	if (other) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: "Activities must belong to the invoice's client"
 		});
 	}
 };
@@ -442,7 +489,9 @@ export const invoiceRouter = router({
 			});
 
 			return {
-				invoices: invoices.map((invoice) => parseInvoice(invoice)),
+				invoices: invoices.map((invoice) =>
+					parseInvoice(withClientRates(invoice))
+				),
 				nextCursor
 			};
 		}),
@@ -501,7 +550,7 @@ export const invoiceRouter = router({
 				throw new TRPCError({ code: "NOT_FOUND" });
 			}
 
-			return parseInvoice(invoice);
+			return parseInvoice(withClientRates(invoice));
 		}),
 	create: authedProcedure
 		.input(
@@ -532,6 +581,11 @@ export const invoiceRouter = router({
 				// whatever invoice currently holds it.
 				await ctx.owned.activity.assertNoneOnLockedInvoice(
 					inputInvoice.activityIds
+				);
+				await assertActivitiesForClient(
+					ctx.owned,
+					inputInvoice.activityIds,
+					inputInvoice.clientId
 				);
 			}
 
@@ -613,6 +667,11 @@ export const invoiceRouter = router({
 				await ctx.owned.activity.assertNoneOnLockedInvoice(
 					inputInvoice.activityIds
 				);
+				await assertActivitiesForClient(
+					ctx.owned,
+					inputInvoice.activityIds,
+					inputInvoice.clientId
+				);
 			}
 
 			await assertInvoiceNoUnused(ctx.owned, inputInvoice, id);
@@ -625,6 +684,14 @@ export const invoiceRouter = router({
 			);
 
 			const invoice = await ctx.prisma.$transaction(async (tx) => {
+				// `activityIds` is the invoice's full set, so unticked activities go back to Pending.
+				if (inputInvoice.activityIds) {
+					await tx.activity.updateMany({
+						where: { invoiceId: id, id: { notIn: inputInvoice.activityIds } },
+						data: { invoiceId: null }
+					});
+				}
+
 				const invoice = await tx.invoice.update({
 					where: {
 						id

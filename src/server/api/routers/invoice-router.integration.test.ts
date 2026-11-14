@@ -1,3 +1,4 @@
+import { getTotalCostOfActivities } from "@/lib/activity-utils";
 import prisma from "@/server/prisma";
 import { TRPCError } from "@trpc/server";
 import { beforeEach, expect, test } from "vitest";
@@ -456,4 +457,117 @@ test("invoice.list pages through invoices created at the same moment without rep
 	} while (cursor && seen.length <= ids.length);
 
 	expect(seen.toSorted()).toEqual(ids.toSorted());
+});
+
+test("a draft's live total bills the Client's custom rate, as the sent invoice does", async () => {
+	const user = await createTestUser();
+	const { caller, client, supportItem, invoice } =
+		await setupInvoiceWithActivity(user);
+	const otherClient = await caller.clients.create({
+		client: { name: "Other Client" }
+	});
+	await prisma.supportItemRates.createMany({
+		data: [
+			{
+				supportItemId: supportItem.id,
+				clientId: client.id,
+				weekdayRate: 120,
+				ownerId: user.id
+			},
+			{
+				supportItemId: supportItem.id,
+				clientId: otherClient.id,
+				weekdayRate: 150,
+				ownerId: user.id
+			}
+		]
+	});
+
+	const draft = await caller.invoice.byId({ id: invoice.id });
+	const { invoices } = await caller.invoice.list({});
+
+	expect(getTotalCostOfActivities(draft.activities)).toBe(120);
+	expect(getTotalCostOfActivities(invoices[0].activities)).toBe(120);
+
+	const sent = await caller.invoice.send({ ids: [invoice.id] });
+	expect(sent.invoices[0].versions![0].total).toBe(120);
+});
+
+test("modify takes unticked Activities off a draft and back to Pending", async () => {
+	const user = await createTestUser();
+	const { caller, client, supportItem, activity, invoice } =
+		await setupInvoiceWithActivity(user);
+	const kept = await caller.activity.add({
+		activity: {
+			clientId: client.id,
+			supportItemId: supportItem.id,
+			date: new Date("2024-01-02"),
+			startTime: "09:00",
+			endTime: "10:00",
+			itemDistance: 0
+		}
+	});
+
+	await caller.invoice.modify({
+		id: invoice.id,
+		invoice: {
+			clientId: client.id,
+			invoiceNo: "INV-1",
+			activityIds: [kept.id],
+			activitiesToCreate: []
+		}
+	});
+
+	const onInvoice = await prisma.activity.findMany({
+		where: { invoiceId: invoice.id },
+		select: { id: true }
+	});
+	expect(onInvoice).toEqual([{ id: kept.id }]);
+	const removed = await prisma.activity.findUniqueOrThrow({
+		where: { id: activity.id }
+	});
+	expect(removed.invoiceId).toBeNull();
+});
+
+test("create and modify reject another Client's Activities", async () => {
+	const user = await createTestUser();
+	const { caller, supportItem, invoice } = await setupInvoiceWithActivity(user);
+	const bob = await caller.clients.create({ client: { name: "Bob" } });
+	const bobsActivity = await caller.activity.add({
+		activity: {
+			clientId: bob.id,
+			supportItemId: supportItem.id,
+			date: new Date("2024-01-02"),
+			startTime: "09:00",
+			endTime: "10:00",
+			itemDistance: 0
+		}
+	});
+
+	await expect(
+		caller.invoice.modify({
+			id: invoice.id,
+			invoice: {
+				clientId: invoice.clientId,
+				invoiceNo: "INV-1",
+				activityIds: [bobsActivity.id],
+				activitiesToCreate: []
+			}
+		})
+	).rejects.toThrow("Activities must belong to the invoice's client");
+	await expect(
+		caller.invoice.create({
+			invoice: {
+				clientId: invoice.clientId,
+				invoiceNo: "INV-2",
+				activityIds: [bobsActivity.id],
+				activitiesToCreate: []
+			}
+		})
+	).rejects.toThrow("Activities must belong to the invoice's client");
+
+	const unchanged = await prisma.activity.findUniqueOrThrow({
+		where: { id: bobsActivity.id }
+	});
+	expect(unchanged.invoiceId).toBeNull();
 });
