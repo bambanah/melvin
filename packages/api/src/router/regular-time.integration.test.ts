@@ -26,7 +26,7 @@ function createSupportItem(
 async function setUp() {
 	const user = await createTestUser();
 	const caller = callerFor(user);
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Jane", distanceToClient: "12", travelTimeToClient: "20" }
 	});
 	const supportItem = await createSupportItem(user.id);
@@ -46,7 +46,7 @@ test("a Client's Regular Time is set, read back on the Client, and cleared", asy
 		}
 	});
 
-	const { regularTime } = await caller.clients.byId({ id: client.id });
+	const { regularTime } = await caller.client.byId({ id: client.id });
 	expect(regularTime).toMatchObject({
 		supportItem: { id: supportItem.id },
 		claimsTravel: false
@@ -55,7 +55,7 @@ test("a Client's Regular Time is set, read back on the Client, and cleared", asy
 	expect(format(utcDate(regularTime!.endTime), "HH:mm")).toBe("16:35");
 
 	await caller.regularTime.clear({ clientId: client.id });
-	expect((await caller.clients.byId({ id: client.id })).regularTime).toBeNull();
+	expect((await caller.client.byId({ id: client.id })).regularTime).toBeNull();
 });
 
 test("a Regular Time takes only the Provider's own solo, hourly Support Items", async () => {
@@ -80,7 +80,7 @@ test("a Regular Time takes only the Provider's own solo, hourly Support Items", 
 	await expect(set(group.id)).rejects.toThrow(/solo, hourly/);
 	await expect(set(perKm.id)).rejects.toThrow(/solo, hourly/);
 	await expect(set(notMine.id)).rejects.toThrow();
-	expect((await caller.clients.byId({ id: client.id })).regularTime).toBeNull();
+	expect((await caller.client.byId({ id: client.id })).regularTime).toBeNull();
 });
 
 test("a Regular Time must end after it starts", async () => {
@@ -200,7 +200,7 @@ test("a Regular Time applies to today but never to a future date", async () => {
 
 test("datesWithActivity names the candidate dates that already hold an Activity for that Client", async () => {
 	const { caller, client, supportItem } = await setUp();
-	const otherClient = await caller.clients.create({ client: { name: "Sam" } });
+	const otherClient = await caller.client.create({ client: { name: "Sam" } });
 
 	const addOn = (clientId: string, date: string) =>
 		caller.activity.add({
@@ -226,12 +226,12 @@ test("datesWithActivity names the candidate dates that already hold an Activity 
 
 test("list offers only active Clients that have a Regular Time", async () => {
 	const { caller, client, supportItem } = await setUp();
-	const inactive = await caller.clients.create({ client: { name: "Former" } });
-	await caller.clients.create({ client: { name: "Irregular" } });
+	const inactive = await caller.client.create({ client: { name: "Former" } });
+	await caller.client.create({ client: { name: "Irregular" } });
 
 	await setRegularTime(caller, client.id, supportItem.id, true);
 	await setRegularTime(caller, inactive.id, supportItem.id, false);
-	await caller.clients.update({
+	await caller.client.update({
 		id: inactive.id,
 		client: { name: inactive.name, active: false }
 	});

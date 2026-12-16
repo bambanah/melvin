@@ -25,7 +25,7 @@ test("activity.list cursor advances across pages without overlap or gaps", async
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	const supportItem = await createSupportItem(user.id);
 
 	// Three activities on distinct dates; list orders date desc, so the stable
@@ -72,7 +72,7 @@ test("activity.list sends Decimal fields as their exact strings", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	const supportItem = await createSupportItem(user.id);
 
 	await caller.activity.add({

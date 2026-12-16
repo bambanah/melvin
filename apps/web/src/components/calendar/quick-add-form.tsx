@@ -82,7 +82,7 @@ const QuickAddForm = ({ day, open, onOpenChange, onSuggestTrip }: Props) => {
 	}, [open, day, form, defaultSupportItemId]);
 
 	const { data: client, isFetching: isFetchingClient } = useQuery(
-		orpc.clients.byId.queryOptions({
+		orpc.client.byId.queryOptions({
 			input: { id: form.watch("clientId") },
 			enabled: !!form.watch("clientId")
 		})

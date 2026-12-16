@@ -12,7 +12,7 @@ async function setupInvoiceWithActivity(
 ) {
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Jane Citizen" }
 	});
 	const supportItem = await prisma.supportItem.create({
@@ -87,7 +87,7 @@ test("double-send is rejected", async () => {
 test("sending an invoice with no activities is rejected", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "No Activities" }
 	});
 	const invoice = await caller.invoice.create({

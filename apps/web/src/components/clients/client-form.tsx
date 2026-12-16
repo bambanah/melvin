@@ -32,10 +32,10 @@ const ClientForm = ({ existingClient }: Props) => {
 
 	const queryClient = useQueryClient();
 	const updateClientMutation = useMutation(
-		orpc.clients.update.mutationOptions()
+		orpc.client.update.mutationOptions()
 	);
 	const createClientMutation = useMutation(
-		orpc.clients.create.mutationOptions()
+		orpc.client.create.mutationOptions()
 	);
 
 	const form = useForm<ClientSchema>({
@@ -53,7 +53,7 @@ const ClientForm = ({ existingClient }: Props) => {
 	});
 
 	const submitCallback = (successMessage: string) => {
-		queryClient.invalidateQueries({ queryKey: orpc.clients.list.key() });
+		queryClient.invalidateQueries({ queryKey: orpc.client.list.key() });
 		toast.success(successMessage);
 
 		router.back();

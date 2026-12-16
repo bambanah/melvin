@@ -11,7 +11,7 @@ async function setupSentInvoice() {
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Jane Citizen" }
 	});
 	const supportItem = await prisma.supportItem.create({
@@ -151,7 +151,7 @@ test("activity.delete rejects an activity on a locked invoice", async () => {
 test("activity.modify still works on a draft invoice's activity", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
-	const client = await caller.clients.create({ client: { name: "Draft" } });
+	const client = await caller.client.create({ client: { name: "Draft" } });
 	const supportItem = await prisma.supportItem.create({
 		data: {
 			description: "Support",
@@ -246,7 +246,7 @@ test("trip.addActivity rejects when the incoming activity is on a locked invoice
 test("trip.removeActivity/update/delete reject once the trip's activities are on a locked invoice", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
-	const client = await caller.clients.create({ client: { name: "Trip" } });
+	const client = await caller.client.create({ client: { name: "Trip" } });
 	const supportItem = await prisma.supportItem.create({
 		data: {
 			description: "Support",
@@ -315,7 +315,7 @@ test("support-item.delete rejects when an activity on a locked invoice uses it",
 test("clients.delete rejects when the client has a sent invoice", async () => {
 	const { caller, client } = await setupSentInvoice();
 
-	await expect(caller.clients.delete({ id: client.id })).rejects.toThrow(
+	await expect(caller.client.delete({ id: client.id })).rejects.toThrow(
 		ORPCError
 	);
 });

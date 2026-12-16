@@ -129,7 +129,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 	)?.rateType;
 
 	const { data: client, isFetching: isFetchingClient } = useQuery(
-		orpc.clients.byId.queryOptions({
+		orpc.client.byId.queryOptions({
 			input: { id: clientId },
 			enabled: !!clientId
 		})

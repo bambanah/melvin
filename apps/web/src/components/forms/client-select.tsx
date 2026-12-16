@@ -17,7 +17,7 @@ function ClientSelect({
 	...props
 }: ClientSelectProps) {
 	const { data: { clients } = {} } = useQuery(
-		orpc.clients.list.queryOptions({ input: {} })
+		orpc.client.list.queryOptions({ input: {} })
 	);
 
 	const options = useMemo(() => {

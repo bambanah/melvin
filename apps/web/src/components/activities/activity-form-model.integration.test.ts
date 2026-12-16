@@ -27,7 +27,7 @@ test("editing an activity through the form's transforms keeps its transport and 
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	const supportItem = await createSupportItem(user.id);
 
 	const created = await caller.activity.add({
@@ -76,7 +76,7 @@ test("clearing an activity's provider travel and transport removes them", async 
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	const supportItem = await createSupportItem(user.id);
 
 	const created = await caller.activity.add({

@@ -14,7 +14,7 @@ async function createLegacySentInvoice(
 ) {
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Legacy Client" }
 	});
 	const supportItem = await prisma.supportItem.create({
@@ -123,7 +123,7 @@ test("does not touch a draft (CREATED) invoice or one that already has a version
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({ client: { name: "Draft" } });
+	const client = await caller.client.create({ client: { name: "Draft" } });
 	const supportItem = await prisma.supportItem.create({
 		data: {
 			description: "Support",

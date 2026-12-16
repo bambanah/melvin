@@ -44,7 +44,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 
 	const queryClient = useQueryClient();
 	const { data: client, error } = useQuery(
-		orpc.clients.byId.queryOptions({
+		orpc.client.byId.queryOptions({
 			input: {
 				id: clientId ?? ""
 			}
@@ -52,10 +52,10 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 	);
 
 	const deleteClientMutation = useMutation(
-		orpc.clients.delete.mutationOptions()
+		orpc.client.delete.mutationOptions()
 	);
 	const updateClientMutation = useMutation(
-		orpc.clients.update.mutationOptions()
+		orpc.client.update.mutationOptions()
 	);
 
 	const deleteClient = () => {
@@ -63,7 +63,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 			deleteClientMutation
 				.mutateAsync({ id: clientId })
 				.then(() => {
-					queryClient.invalidateQueries({ queryKey: orpc.clients.list.key() });
+					queryClient.invalidateQueries({ queryKey: orpc.client.list.key() });
 					toast.success("Client deleted");
 					router.push("/dashboard/clients");
 				})
@@ -96,9 +96,9 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 			})
 			.then(() => {
 				queryClient.invalidateQueries({
-					queryKey: orpc.clients.byId.key({ input: { id: clientId } })
+					queryKey: orpc.client.byId.key({ input: { id: clientId } })
 				});
-				queryClient.invalidateQueries({ queryKey: orpc.clients.list.key() });
+				queryClient.invalidateQueries({ queryKey: orpc.client.list.key() });
 				toast.success(
 					client.active ? "Client deactivated" : "Client reactivated"
 				);

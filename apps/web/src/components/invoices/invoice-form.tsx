@@ -61,7 +61,7 @@ const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
 	const clientId = form.watch("clientId");
 
 	const { data: billTo, refetch: refetchBillTo } = useQuery(
-		orpc.clients.getBillTo.queryOptions({
+		orpc.client.getBillTo.queryOptions({
 			input: {
 				id: clientId
 			},
@@ -72,7 +72,7 @@ const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
 		data: { nextInvoiceNo, latestInvoiceNo } = {},
 		refetch: refetchNextInvoiceNo
 	} = useQuery(
-		orpc.clients.getNextInvoiceNo.queryOptions({
+		orpc.client.getNextInvoiceNo.queryOptions({
 			input: {
 				id: clientId
 			},

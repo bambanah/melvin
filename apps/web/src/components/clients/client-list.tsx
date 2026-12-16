@@ -72,7 +72,7 @@ const columns: ColumnDef<ClientListOutput>[] = [
 							</DropdownMenuItem>
 						</Link>
 
-						<DeleteEntityButton entityId={client.id} entityType={"clients"} />
+						<DeleteEntityButton entityId={client.id} entityType={"client"} />
 					</DropdownMenuContent>
 				</DropdownMenu>
 			);
@@ -83,7 +83,7 @@ const columns: ColumnDef<ClientListOutput>[] = [
 const ClientList = () => {
 	const [includeInactive, setIncludeInactive] = useState(false);
 	const { data: clients } = useQuery(
-		orpc.clients.list.queryOptions({ input: { includeInactive } })
+		orpc.client.list.queryOptions({ input: { includeInactive } })
 	);
 
 	return (

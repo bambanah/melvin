@@ -82,7 +82,7 @@ test("reset clears all owned data and nulls the profile, leaving other users unt
 	const otherCaller = callerFor(other);
 
 	const supportItem = await createSupportItem(owner.id);
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	const activity = await caller.activity.add({
 		activity: {
 			clientId: client.id,
@@ -106,7 +106,7 @@ test("reset clears all owned data and nulls the profile, leaving other users unt
 
 	// Another user's data, to prove reset is owner-scoped.
 	const otherSupportItem = await createSupportItem(other.id, "Other Support");
-	const otherClient = await otherCaller.clients.create({
+	const otherClient = await otherCaller.client.create({
 		client: { name: "Other Client" }
 	});
 	await otherCaller.activity.add({
@@ -159,7 +159,7 @@ test("reset wipes everything including a sent invoice and its frozen version", a
 
 	// Client 1: has a sent invoice (the reset blocker).
 	const sentSupportItem = await createSupportItem(owner.id, "Sent Support");
-	const sentClient = await caller.clients.create({ client: { name: "Sent" } });
+	const sentClient = await caller.client.create({ client: { name: "Sent" } });
 	const sentActivity = await caller.activity.add({
 		activity: {
 			clientId: sentClient.id,
@@ -183,7 +183,7 @@ test("reset wipes everything including a sent invoice and its frozen version", a
 	// Client 2: entirely clean, with its own support item and activity - its
 	// survival proves all-or-nothing.
 	const cleanSupportItem = await createSupportItem(owner.id, "Clean Support");
-	const cleanClient = await caller.clients.create({
+	const cleanClient = await caller.client.create({
 		client: { name: "Clean" }
 	});
 	const cleanActivity = await caller.activity.add({
