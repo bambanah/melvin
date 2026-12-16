@@ -5,11 +5,11 @@ packages:
 saveExact: true
 
 allowBuilds:
-  "@prisma/engines": true
+  "@prisma/engines": false
   canvas: true
   core-js: true
   esbuild: true
-  prisma: true
+  prisma: false
   sharp: true
 
 minimumReleaseAgeExclude:

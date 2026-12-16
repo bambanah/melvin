@@ -8,7 +8,12 @@ import path from "node:path";
 const nextConfig: NextConfig = {
 	output: "standalone",
 	outputFileTracingRoot: path.join(__dirname, "../.."),
-	transpilePackages: ["@melvin/domain", "@melvin/contract", "@melvin/api"],
+	transpilePackages: [
+		"@melvin/domain",
+		"@melvin/contract",
+		"@melvin/db",
+		"@melvin/api"
+	],
 	agentRules: false,
 	async headers() {
 		return [

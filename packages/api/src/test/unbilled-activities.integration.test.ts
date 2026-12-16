@@ -1,6 +1,15 @@
 import { billableLines } from "@melvin/domain/billing-lines";
-import type { InvoiceStatus, User } from "../../generated/prisma/client";
-import prisma from "../prisma";
+import {
+	activity,
+	activityTransportItem,
+	client,
+	db,
+	invoice,
+	supportItem,
+	toDecimal,
+	type InvoiceStatus,
+	type User
+} from "@melvin/db";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -9,21 +18,25 @@ beforeEach(async () => {
 });
 
 async function createSupportItem(owner: User) {
-	return prisma.supportItem.create({
-		data: {
+	const [created] = await db
+		.insert(supportItem)
+		.values({
 			description: "Support",
 			weekdayCode: "01_011_0107_1_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			rateType: "HOUR",
 			ownerId: owner.id
-		}
-	});
+		})
+		.returning();
+	return created;
 }
 
 async function createClient(owner: User, name = "Client") {
-	return prisma.client.create({
-		data: { name, ownerId: owner.id, transitRatePerKm: 0.99 }
-	});
+	const [created] = await db
+		.insert(client)
+		.values({ name, ownerId: owner.id, transitRatePerKm: "0.99" })
+		.returning();
+	return created;
 }
 
 interface ActivityFixtureOptions {
@@ -44,40 +57,44 @@ async function createActivity(
 ) {
 	let invoiceId: string | undefined;
 	if (options.status && options.status !== "PENDING") {
-		const invoice = await prisma.invoice.create({
-			data: {
+		const [created] = await db
+			.insert(invoice)
+			.values({
 				invoiceNo: `INV-${options.status}-${options.date}`,
 				date: new Date(options.date),
 				status: options.status,
 				clientId,
 				ownerId: owner.id
-			}
-		});
-		invoiceId = invoice.id;
+			})
+			.returning();
+		invoiceId = created.id;
 	}
 
-	return prisma.activity.create({
-		data: {
+	const [created] = await db
+		.insert(activity)
+		.values({
 			date: new Date(options.date),
 			startTime: options.start ? new Date(options.start) : undefined,
 			endTime: options.end ? new Date(options.end) : undefined,
-			transitDistance: options.transitDistance,
-			transitDuration: options.transitDuration,
+			transitDistance: toDecimal(options.transitDistance),
+			transitDuration: toDecimal(options.transitDuration),
 			ownerId: owner.id,
 			clientId,
 			supportItemId,
-			invoiceId,
-			transportItems: options.transport
-				? {
-						create: options.transport.map((t) => ({
-							type: t.type,
-							amount: t.amount,
-							note: t.note
-						}))
-					}
-				: undefined
-		}
-	});
+			invoiceId
+		})
+		.returning();
+	if (options.transport) {
+		await db.insert(activityTransportItem).values(
+			options.transport.map((t) => ({
+				activityId: created.id,
+				type: t.type,
+				amount: toDecimal(t.amount),
+				note: t.note
+			}))
+		);
+	}
+	return created;
 }
 
 describe("activity.unbilledList / unbilledSummary", () => {

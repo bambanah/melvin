@@ -1,4 +1,9 @@
-import prisma from "../prisma";
+import {
+	db,
+	invoice as invoiceTable,
+	supportItem as supportItemTable
+} from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
@@ -14,14 +19,15 @@ async function setupSentInvoice() {
 	const client = await caller.client.create({
 		client: { name: "Jane Citizen" }
 	});
-	const supportItem = await prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: user.id
-		}
-	});
+		})
+		.returning();
 	const activityA = await caller.activity.add({
 		activity: {
 			clientId: client.id,
@@ -116,10 +122,11 @@ test("invoice.delete rejects an invoice with a version", async () => {
 		ORPCError
 	);
 
-	const stillExists = await prisma.invoice.findUnique({
-		where: { id: invoice.id }
-	});
-	expect(stillExists).not.toBeNull();
+	const [stillExists] = await db
+		.select()
+		.from(invoiceTable)
+		.where(eq(invoiceTable.id, invoice.id));
+	expect(stillExists).toBeDefined();
 });
 
 test("activity.modify rejects an activity on a locked invoice", async () => {
@@ -152,14 +159,15 @@ test("activity.modify still works on a draft invoice's activity", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
 	const client = await caller.client.create({ client: { name: "Draft" } });
-	const supportItem = await prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Support",
 			weekdayCode: "01",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: user.id
-		}
-	});
+		})
+		.returning();
 	const activity = await caller.activity.add({
 		activity: {
 			clientId: client.id,
@@ -247,14 +255,15 @@ test("trip.removeActivity/update/delete reject once the trip's activities are on
 	const user = await createTestUser();
 	const caller = callerFor(user);
 	const client = await caller.client.create({ client: { name: "Trip" } });
-	const supportItem = await prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Support",
 			weekdayCode: "01",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: user.id
-		}
-	});
+		})
+		.returning();
 	const activityA = await caller.activity.add({
 		activity: {
 			clientId: client.id,

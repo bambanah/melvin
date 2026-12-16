@@ -1,6 +1,8 @@
 import { buildBillingReport, type ReportInvoice } from "../billing-report";
 import { invoiceVersionContentSchema } from "@melvin/contract/invoice-version-schema";
 import { authed } from "../orpc";
+import { invoice, invoiceVersion } from "@melvin/db";
+import { desc, inArray } from "drizzle-orm";
 
 export const reportRouter = {
 	/**
@@ -10,14 +12,14 @@ export const reportRouter = {
 	 */
 	billing: authed.report.billing.handler(async ({ context: ctx, input }) => {
 		const invoices = await ctx.owned.invoice.findMany({
-			where: { status: { in: ["SENT", "PAID"] } },
-			select: {
-				date: true,
-				client: { select: { id: true, name: true } },
+			where: inArray(invoice.status, ["SENT", "PAID"]),
+			columns: { date: true },
+			with: {
+				client: { columns: { id: true, name: true } },
 				versions: {
-					select: { content: true },
-					orderBy: { versionNumber: "desc" },
-					take: 1
+					columns: { content: true },
+					orderBy: desc(invoiceVersion.versionNumber),
+					limit: 1
 				}
 			}
 		});

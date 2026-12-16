@@ -1,4 +1,4 @@
-import prisma from "@melvin/api/prisma";
+import { activity, db } from "@melvin/db";
 import { expect, test } from "@playwright/test";
 import {
 	createRandomClient,
@@ -9,7 +9,7 @@ import {
 /**
  * The schema now rejects end-before-start times on write,
  * but rows written before that fix can still exist. This seeds one directly
- * via Prisma — bypassing the app layer, the only way such a row can exist —
+ * directly in the database — bypassing the app layer, the only way such a row can exist —
  * to prove the activities list degrades instead of crashing on it.
  */
 test("Activities list degrades gracefully on a legacy reversed-time activity", async ({
@@ -18,15 +18,13 @@ test("Activities list degrades gracefully on a legacy reversed-time activity", a
 	const client = await createRandomClient();
 	const supportItem = await createRandomSupportItem();
 
-	await prisma.activity.create({
-		data: {
-			clientId: client.id,
-			supportItemId: supportItem.id,
-			date: new Date(),
-			startTime: new Date("1970-01-01T23:00:00.000Z"),
-			endTime: new Date("1970-01-01T01:00:00.000Z"),
-			ownerId: testUser.id
-		}
+	await db.insert(activity).values({
+		clientId: client.id,
+		supportItemId: supportItem.id,
+		date: new Date(),
+		startTime: new Date("1970-01-01T23:00:00.000Z"),
+		endTime: new Date("1970-01-01T01:00:00.000Z"),
+		ownerId: testUser.id
 	});
 
 	await page.goto("/dashboard/activities");

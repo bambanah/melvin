@@ -1,5 +1,5 @@
 import { utcDate } from "@melvin/domain/date-utils";
-import prisma from "../prisma";
+import { db, supportItem } from "@melvin/db";
 import { format } from "date-fns";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "../test/harness";
@@ -8,19 +8,21 @@ beforeEach(async () => {
 	await resetDb();
 });
 
-function createSupportItem(
+async function createSupportItem(
 	ownerId: string,
 	data: { rateType?: "HOUR" | "KM"; isGroup?: boolean } = {}
 ) {
-	return prisma.supportItem.create({
-		data: {
+	const [created] = await db
+		.insert(supportItem)
+		.values({
 			description: "Standard Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId,
 			...data
-		}
-	});
+		})
+		.returning();
+	return created;
 }
 
 async function setUp() {

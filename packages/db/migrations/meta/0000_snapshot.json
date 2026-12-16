@@ -1,0 +1,2015 @@
+{
+	"id": "4d00967a-491a-4455-9c2f-f57c6765b204",
+	"prevId": "00000000-0000-0000-0000-000000000000",
+	"version": "7",
+	"dialect": "postgresql",
+	"tables": {
+		"public.Account": {
+			"name": "Account",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"accountId": {
+					"name": "accountId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"providerId": {
+					"name": "providerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"accessToken": {
+					"name": "accessToken",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"refreshToken": {
+					"name": "refreshToken",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"idToken": {
+					"name": "idToken",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"accessTokenExpiresAt": {
+					"name": "accessTokenExpiresAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"refreshTokenExpiresAt": {
+					"name": "refreshTokenExpiresAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"scope": {
+					"name": "scope",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"password": {
+					"name": "password",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"Account_providerId_accountId_key": {
+					"name": "Account_providerId_accountId_key",
+					"columns": [
+						{
+							"expression": "providerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "accountId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Account_userId_idx": {
+					"name": "Account_userId_idx",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"Account_userId_fkey": {
+					"name": "Account_userId_fkey",
+					"tableFrom": "Account",
+					"tableTo": "User",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.Activity": {
+			"name": "Activity",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"created": {
+					"name": "created",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"date": {
+					"name": "date",
+					"type": "date",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"startTime": {
+					"name": "startTime",
+					"type": "time",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"endTime": {
+					"name": "endTime",
+					"type": "time",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"transitDuration": {
+					"name": "transitDuration",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"transitDistance": {
+					"name": "transitDistance",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"itemDistance": {
+					"name": "itemDistance",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"groupSize": {
+					"name": "groupSize",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"clientId": {
+					"name": "clientId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"supportItemId": {
+					"name": "supportItemId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"invoiceId": {
+					"name": "invoiceId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"tripId": {
+					"name": "tripId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"Activity_ownerId_idx": {
+					"name": "Activity_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Activity_ownerId_date_startTime_idx": {
+					"name": "Activity_ownerId_date_startTime_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "date",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "startTime",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Activity_clientId_idx": {
+					"name": "Activity_clientId_idx",
+					"columns": [
+						{
+							"expression": "clientId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Activity_supportItemId_idx": {
+					"name": "Activity_supportItemId_idx",
+					"columns": [
+						{
+							"expression": "supportItemId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Activity_invoiceId_idx": {
+					"name": "Activity_invoiceId_idx",
+					"columns": [
+						{
+							"expression": "invoiceId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Activity_tripId_idx": {
+					"name": "Activity_tripId_idx",
+					"columns": [
+						{
+							"expression": "tripId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"Activity_ownerId_fkey": {
+					"name": "Activity_ownerId_fkey",
+					"tableFrom": "Activity",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"Activity_clientId_fkey": {
+					"name": "Activity_clientId_fkey",
+					"tableFrom": "Activity",
+					"tableTo": "Client",
+					"columnsFrom": ["clientId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"Activity_supportItemId_fkey": {
+					"name": "Activity_supportItemId_fkey",
+					"tableFrom": "Activity",
+					"tableTo": "SupportItem",
+					"columnsFrom": ["supportItemId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"Activity_invoiceId_fkey": {
+					"name": "Activity_invoiceId_fkey",
+					"tableFrom": "Activity",
+					"tableTo": "Invoice",
+					"columnsFrom": ["invoiceId"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "cascade"
+				},
+				"Activity_tripId_fkey": {
+					"name": "Activity_tripId_fkey",
+					"tableFrom": "Activity",
+					"tableTo": "Trip",
+					"columnsFrom": ["tripId"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.ActivityTransportItem": {
+			"name": "ActivityTransportItem",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"activityId": {
+					"name": "activityId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"type": {
+					"name": "type",
+					"type": "ActivityTransportType",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"amount": {
+					"name": "amount",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"note": {
+					"name": "note",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"ActivityTransportItem_activityId_idx": {
+					"name": "ActivityTransportItem_activityId_idx",
+					"columns": [
+						{
+							"expression": "activityId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"ActivityTransportItem_activityId_fkey": {
+					"name": "ActivityTransportItem_activityId_fkey",
+					"tableFrom": "ActivityTransportItem",
+					"tableTo": "Activity",
+					"columnsFrom": ["activityId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.Client": {
+			"name": "Client",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"created": {
+					"name": "created",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"number": {
+					"name": "number",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"invoiceEmail": {
+					"name": "invoiceEmail",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"active": {
+					"name": "active",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": true
+				},
+				"defaultTransitDistance": {
+					"name": "defaultTransitDistance",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"defaultTransitTime": {
+					"name": "defaultTransitTime",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"transitRatePerKm": {
+					"name": "transitRatePerKm",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"billTo": {
+					"name": "billTo",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"invoiceNumberPrefix": {
+					"name": "invoiceNumberPrefix",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"Client_ownerId_idx": {
+					"name": "Client_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"Client_ownerId_fkey": {
+					"name": "Client_ownerId_fkey",
+					"tableFrom": "Client",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.InterClientLeg": {
+			"name": "InterClientLeg",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"tripId": {
+					"name": "tripId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fromActivityId": {
+					"name": "fromActivityId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"toActivityId": {
+					"name": "toActivityId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"distance": {
+					"name": "distance",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"duration": {
+					"name": "duration",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"InterClientLeg_tripId_idx": {
+					"name": "InterClientLeg_tripId_idx",
+					"columns": [
+						{
+							"expression": "tripId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"InterClientLeg_tripId_fkey": {
+					"name": "InterClientLeg_tripId_fkey",
+					"tableFrom": "InterClientLeg",
+					"tableTo": "Trip",
+					"columnsFrom": ["tripId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.Invoice": {
+			"name": "Invoice",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"created": {
+					"name": "created",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"sentAt": {
+					"name": "sentAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"paidAt": {
+					"name": "paidAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"invoiceNo": {
+					"name": "invoiceNo",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"billTo": {
+					"name": "billTo",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"date": {
+					"name": "date",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"status": {
+					"name": "status",
+					"type": "InvoiceStatus",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'CREATED'"
+				},
+				"clientId": {
+					"name": "clientId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"Invoice_clientId_idx": {
+					"name": "Invoice_clientId_idx",
+					"columns": [
+						{
+							"expression": "clientId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Invoice_ownerId_idx": {
+					"name": "Invoice_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"Invoice_clientId_fkey": {
+					"name": "Invoice_clientId_fkey",
+					"tableFrom": "Invoice",
+					"tableTo": "Client",
+					"columnsFrom": ["clientId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"Invoice_ownerId_fkey": {
+					"name": "Invoice_ownerId_fkey",
+					"tableFrom": "Invoice",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.InvoiceVersion": {
+			"name": "InvoiceVersion",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"invoiceId": {
+					"name": "invoiceId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"versionNumber": {
+					"name": "versionNumber",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"sentAt": {
+					"name": "sentAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"paidAt": {
+					"name": "paidAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"total": {
+					"name": "total",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"content": {
+					"name": "content",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"InvoiceVersion_invoiceId_versionNumber_key": {
+					"name": "InvoiceVersion_invoiceId_versionNumber_key",
+					"columns": [
+						{
+							"expression": "invoiceId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "versionNumber",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"InvoiceVersion_invoiceId_idx": {
+					"name": "InvoiceVersion_invoiceId_idx",
+					"columns": [
+						{
+							"expression": "invoiceId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"InvoiceVersion_invoiceId_fkey": {
+					"name": "InvoiceVersion_invoiceId_fkey",
+					"tableFrom": "InvoiceVersion",
+					"tableTo": "Invoice",
+					"columnsFrom": ["invoiceId"],
+					"columnsTo": ["id"],
+					"onDelete": "restrict",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.RegularTime": {
+			"name": "RegularTime",
+			"schema": "",
+			"columns": {
+				"clientId": {
+					"name": "clientId",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"startTime": {
+					"name": "startTime",
+					"type": "time(6)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"endTime": {
+					"name": "endTime",
+					"type": "time(6)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"supportItemId": {
+					"name": "supportItemId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"claimsTravel": {
+					"name": "claimsTravel",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"RegularTime_supportItemId_idx": {
+					"name": "RegularTime_supportItemId_idx",
+					"columns": [
+						{
+							"expression": "supportItemId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"RegularTime_clientId_fkey": {
+					"name": "RegularTime_clientId_fkey",
+					"tableFrom": "RegularTime",
+					"tableTo": "Client",
+					"columnsFrom": ["clientId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"RegularTime_supportItemId_fkey": {
+					"name": "RegularTime_supportItemId_fkey",
+					"tableFrom": "RegularTime",
+					"tableTo": "SupportItem",
+					"columnsFrom": ["supportItemId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.Session": {
+			"name": "Session",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"token": {
+					"name": "token",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"expiresAt": {
+					"name": "expiresAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"ipAddress": {
+					"name": "ipAddress",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"userAgent": {
+					"name": "userAgent",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"userId": {
+					"name": "userId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"Session_token_key": {
+					"name": "Session_token_key",
+					"columns": [
+						{
+							"expression": "token",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Session_userId_idx": {
+					"name": "Session_userId_idx",
+					"columns": [
+						{
+							"expression": "userId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"Session_userId_fkey": {
+					"name": "Session_userId_fkey",
+					"tableFrom": "Session",
+					"tableTo": "User",
+					"columnsFrom": ["userId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.SupportItem": {
+			"name": "SupportItem",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"created": {
+					"name": "created",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"description": {
+					"name": "description",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"rateType": {
+					"name": "rateType",
+					"type": "RateType",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'HOUR'"
+				},
+				"isGroup": {
+					"name": "isGroup",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"weekdayCode": {
+					"name": "weekdayCode",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"weeknightCode": {
+					"name": "weeknightCode",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"saturdayCode": {
+					"name": "saturdayCode",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"sundayCode": {
+					"name": "sundayCode",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"weekdayRate": {
+					"name": "weekdayRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"weeknightRate": {
+					"name": "weeknightRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"saturdayRate": {
+					"name": "saturdayRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"sundayRate": {
+					"name": "sundayRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"SupportItem_ownerId_idx": {
+					"name": "SupportItem_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"SupportItem_ownerId_fkey": {
+					"name": "SupportItem_ownerId_fkey",
+					"tableFrom": "SupportItem",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.SupportItemRates": {
+			"name": "SupportItemRates",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"supportItemId": {
+					"name": "supportItemId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"clientId": {
+					"name": "clientId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"weekdayRate": {
+					"name": "weekdayRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"weeknightRate": {
+					"name": "weeknightRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"saturdayRate": {
+					"name": "saturdayRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"sundayRate": {
+					"name": "sundayRate",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"SupportItemRates_supportItemId_idx": {
+					"name": "SupportItemRates_supportItemId_idx",
+					"columns": [
+						{
+							"expression": "supportItemId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"SupportItemRates_ownerId_idx": {
+					"name": "SupportItemRates_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"SupportItemRates_clientId_idx": {
+					"name": "SupportItemRates_clientId_idx",
+					"columns": [
+						{
+							"expression": "clientId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"SupportItemRates_ownerId_fkey": {
+					"name": "SupportItemRates_ownerId_fkey",
+					"tableFrom": "SupportItemRates",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"SupportItemRates_supportItemId_fkey": {
+					"name": "SupportItemRates_supportItemId_fkey",
+					"tableFrom": "SupportItemRates",
+					"tableTo": "SupportItem",
+					"columnsFrom": ["supportItemId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"SupportItemRates_clientId_fkey": {
+					"name": "SupportItemRates_clientId_fkey",
+					"tableFrom": "SupportItemRates",
+					"tableTo": "Client",
+					"columnsFrom": ["clientId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.Trip": {
+			"name": "Trip",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"created": {
+					"name": "created",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"date": {
+					"name": "date",
+					"type": "date",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"Trip_ownerId_idx": {
+					"name": "Trip_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"Trip_ownerId_date_idx": {
+					"name": "Trip_ownerId_date_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "date",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"Trip_ownerId_fkey": {
+					"name": "Trip_ownerId_fkey",
+					"tableFrom": "Trip",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.User": {
+			"name": "User",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"email": {
+					"name": "email",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"emailVerified": {
+					"name": "emailVerified",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"image": {
+					"name": "image",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"abn": {
+					"name": "abn",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"bankName": {
+					"name": "bankName",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"bankNumber": {
+					"name": "bankNumber",
+					"type": "bigint",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"bsb": {
+					"name": "bsb",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"transitRatePerKm": {
+					"name": "transitRatePerKm",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'0.99'"
+				},
+				"defaultSupportItemId": {
+					"name": "defaultSupportItemId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"defaultGroupSupportItemId": {
+					"name": "defaultGroupSupportItemId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"User_email_key": {
+					"name": "User_email_key",
+					"columns": [
+						{
+							"expression": "email",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"User_defaultSupportItemId_idx": {
+					"name": "User_defaultSupportItemId_idx",
+					"columns": [
+						{
+							"expression": "defaultSupportItemId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"User_defaultGroupSupportItemId_idx": {
+					"name": "User_defaultGroupSupportItemId_idx",
+					"columns": [
+						{
+							"expression": "defaultGroupSupportItemId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"User_defaultSupportItemId_fkey": {
+					"name": "User_defaultSupportItemId_fkey",
+					"tableFrom": "User",
+					"tableTo": "SupportItem",
+					"columnsFrom": ["defaultSupportItemId"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "cascade"
+				},
+				"User_defaultGroupSupportItemId_fkey": {
+					"name": "User_defaultGroupSupportItemId_fkey",
+					"tableFrom": "User",
+					"tableTo": "SupportItem",
+					"columnsFrom": ["defaultGroupSupportItemId"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.Verification": {
+			"name": "Verification",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"identifier": {
+					"name": "identifier",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"value": {
+					"name": "value",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"expiresAt": {
+					"name": "expiresAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"Verification_identifier_idx": {
+					"name": "Verification_identifier_idx",
+					"columns": [
+						{
+							"expression": "identifier",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.WorkSession": {
+			"name": "WorkSession",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"createdAt": {
+					"name": "createdAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"updatedAt": {
+					"name": "updatedAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "CURRENT_TIMESTAMP"
+				},
+				"startAt": {
+					"name": "startAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"endAt": {
+					"name": "endAt",
+					"type": "timestamp (3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"timeZone": {
+					"name": "timeZone",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"ownerId": {
+					"name": "ownerId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"precededByWorkSessionId": {
+					"name": "precededByWorkSessionId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"handoverType": {
+					"name": "handoverType",
+					"type": "HandoverType",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"interClientDistance": {
+					"name": "interClientDistance",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"interClientDuration": {
+					"name": "interClientDuration",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"WorkSession_precededByWorkSessionId_key": {
+					"name": "WorkSession_precededByWorkSessionId_key",
+					"columns": [
+						{
+							"expression": "precededByWorkSessionId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"WorkSession_ownerId_idx": {
+					"name": "WorkSession_ownerId_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"WorkSession_ownerId_startAt_idx": {
+					"name": "WorkSession_ownerId_startAt_idx",
+					"columns": [
+						{
+							"expression": "ownerId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "startAt",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"WorkSession_ownerId_fkey": {
+					"name": "WorkSession_ownerId_fkey",
+					"tableFrom": "WorkSession",
+					"tableTo": "User",
+					"columnsFrom": ["ownerId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"WorkSession_precededByWorkSessionId_fkey": {
+					"name": "WorkSession_precededByWorkSessionId_fkey",
+					"tableFrom": "WorkSession",
+					"tableTo": "WorkSession",
+					"columnsFrom": ["precededByWorkSessionId"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.WorkSessionParticipant": {
+			"name": "WorkSessionParticipant",
+			"schema": "",
+			"columns": {
+				"workSessionId": {
+					"name": "workSessionId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"clientId": {
+					"name": "clientId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {
+				"WorkSessionParticipant_clientId_idx": {
+					"name": "WorkSessionParticipant_clientId_idx",
+					"columns": [
+						{
+							"expression": "clientId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"WorkSessionParticipant_workSessionId_fkey": {
+					"name": "WorkSessionParticipant_workSessionId_fkey",
+					"tableFrom": "WorkSessionParticipant",
+					"tableTo": "WorkSession",
+					"columnsFrom": ["workSessionId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				},
+				"WorkSessionParticipant_clientId_fkey": {
+					"name": "WorkSessionParticipant_clientId_fkey",
+					"tableFrom": "WorkSessionParticipant",
+					"tableTo": "Client",
+					"columnsFrom": ["clientId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {
+				"WorkSessionParticipant_pkey": {
+					"name": "WorkSessionParticipant_pkey",
+					"columns": ["workSessionId", "clientId"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.WorkSessionTransportItem": {
+			"name": "WorkSessionTransportItem",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"workSessionId": {
+					"name": "workSessionId",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"type": {
+					"name": "type",
+					"type": "ActivityTransportType",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"amount": {
+					"name": "amount",
+					"type": "numeric(65, 30)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"note": {
+					"name": "note",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"WorkSessionTransportItem_workSessionId_idx": {
+					"name": "WorkSessionTransportItem_workSessionId_idx",
+					"columns": [
+						{
+							"expression": "workSessionId",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"WorkSessionTransportItem_workSessionId_fkey": {
+					"name": "WorkSessionTransportItem_workSessionId_fkey",
+					"tableFrom": "WorkSessionTransportItem",
+					"tableTo": "WorkSession",
+					"columnsFrom": ["workSessionId"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "cascade"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		}
+	},
+	"enums": {
+		"public.ActivityTransportType": {
+			"name": "ActivityTransportType",
+			"schema": "public",
+			"values": ["DISTANCE", "PARKING", "TOLL", "OTHER"]
+		},
+		"public.HandoverType": {
+			"name": "HandoverType",
+			"schema": "public",
+			"values": ["TRAVEL", "IN_PLACE"]
+		},
+		"public.InvoiceStatus": {
+			"name": "InvoiceStatus",
+			"schema": "public",
+			"values": ["CREATED", "SENT", "PAID"]
+		},
+		"public.RateType": {
+			"name": "RateType",
+			"schema": "public",
+			"values": ["KM", "HOUR"]
+		}
+	},
+	"schemas": {},
+	"sequences": {},
+	"roles": {},
+	"policies": {},
+	"views": {},
+	"_meta": {
+		"columns": {},
+		"schemas": {},
+		"tables": {}
+	}
+}

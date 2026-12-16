@@ -1,5 +1,13 @@
 import { dayKeyIn, instantOf } from "@melvin/domain/log/log-time";
-import prisma from "@melvin/api/prisma";
+import {
+	activity as activityTable,
+	db,
+	trip as tripTable,
+	user,
+	workSession,
+	workSessionParticipant
+} from "@melvin/db";
+import { asc, count, eq, inArray } from "drizzle-orm";
 import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { subDays } from "date-fns";
 import {
@@ -33,8 +41,16 @@ const logUser = {
 
 let logUserCookies: Cookie[];
 
+async function countSessions() {
+	const [row] = await db
+		.select({ count: count() })
+		.from(workSession)
+		.where(eq(workSession.ownerId, logUser.id));
+	return row.count;
+}
+
 test.beforeAll(async ({ browser, baseURL }) => {
-	await prisma.user.deleteMany({ where: { email: logUser.email } });
+	await db.delete(user).where(eq(user.email, logUser.email));
 	await createSignInableUser(logUser);
 
 	// better-auth rate-limits /sign-in to 3 requests per 10s per IP (on by
@@ -47,7 +63,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 });
 
 test.afterAll(async () => {
-	await prisma.user.deleteMany({ where: { email: logUser.email } });
+	await db.delete(user).where(eq(user.email, logUser.email));
 });
 
 test.beforeEach(async ({ page }) => {
@@ -56,7 +72,7 @@ test.beforeEach(async ({ page }) => {
 	await page.context().clearCookies();
 	await page.context().addCookies(logUserCookies);
 	// One Open Session per Provider - start each test from an empty Log.
-	await prisma.workSession.deleteMany({ where: { ownerId: logUser.id } });
+	await db.delete(workSession).where(eq(workSession.ownerId, logUser.id));
 });
 
 test("Captures a day of sessions and promotes it to Activities and a Trip", async ({
@@ -125,28 +141,34 @@ test("Captures a day of sessions and promotes it to Activities and a Trip", asyn
 	await expect(
 		logSection(page, clientA.name).getByText("no Sessions")
 	).toBeVisible();
-	expect(
-		await prisma.workSession.count({ where: { ownerId: logUser.id } })
-	).toBe(0);
+	expect(await countSessions()).toBe(0);
 
 	// ...and the Activity/Trip world now holds the day: two Pending
 	// Activities, the in-session trip on A's Activity, and a Trip whose
 	// inter-client leg bills the captured 12 km over the 20 minute gap.
-	const activities = await prisma.activity.findMany({
-		where: { clientId: { in: [clientA.id, clientB.id] } },
-		include: { transportItems: true },
-		orderBy: { startTime: "asc" }
+	const activities = await db.query.activity.findMany({
+		where: inArray(activityTable.clientId, [clientA.id, clientB.id]),
+		with: { transportItems: true },
+		orderBy: asc(activityTable.startTime)
 	});
 	expect(activities).toHaveLength(2);
 	expect(activities[0].clientId).toBe(clientA.id);
 	expect(activities[0].transportItems).toHaveLength(1);
 	expect(Number(activities[0].transportItems[0].amount)).toBe(8);
 
-	const trip = await prisma.trip.findFirst({
-		where: { activities: { some: { clientId: clientA.id } } },
-		include: { interClientLegs: true }
-	});
-	expect(trip).not.toBeNull();
+	const [tripRow] = await db
+		.selectDistinct({ id: tripTable.id })
+		.from(tripTable)
+		.innerJoin(activityTable, eq(activityTable.tripId, tripTable.id))
+		.where(eq(activityTable.clientId, clientA.id))
+		.limit(1);
+	const trip = tripRow
+		? await db.query.trip.findFirst({
+				where: eq(tripTable.id, tripRow.id),
+				with: { interClientLegs: true }
+			})
+		: undefined;
+	expect(trip).toBeDefined();
 	expect(trip?.interClientLegs).toHaveLength(1);
 	expect(Number(trip?.interClientLegs[0].distance)).toBe(12);
 	expect(Number(trip?.interClientLegs[0].duration)).toBe(20);
@@ -204,23 +226,18 @@ test("Capture works offline and syncs when signal returns", async ({
 	await expect(page.getByText("Session in progress")).toBeVisible();
 	await expect(page.getByText(/Offline - captures are saved/)).toBeVisible();
 	await expect(page.getByText(/1 waiting to sync/)).toBeVisible();
-	expect(
-		await prisma.workSession.count({ where: { ownerId: logUser.id } })
-	).toBe(0);
+	expect(await countSessions()).toBe(0);
 
 	// Signal returns: the queued capture replays without any user action.
 	await context.setOffline(false);
-	await expect
-		.poll(() => prisma.workSession.count({ where: { ownerId: logUser.id } }), {
-			timeout: 15_000
-		})
-		.toBe(1);
+	await expect.poll(countSessions, { timeout: 15_000 }).toBe(1);
 	await expect(page.getByText(/Offline - captures are saved/)).toBeHidden();
 
-	const session = await prisma.workSession.findFirstOrThrow({
-		where: { ownerId: logUser.id },
-		include: { participants: true }
+	const session = await db.query.workSession.findFirst({
+		where: eq(workSession.ownerId, logUser.id),
+		with: { participants: true }
 	});
+	if (!session) throw new Error("No WorkSession found");
 	expect(session.endAt).toBeNull();
 	expect(session.participants.map((p) => p.clientId)).toEqual([client.id]);
 });
@@ -256,13 +273,18 @@ test("A Session left open past its day is ended automatically at 23:59", async (
 	// at end-of-day, where it was captured, the moment it wakes up.
 	const timeZone = "Australia/Sydney";
 	const yesterday = dayKeyIn(subDays(new Date(), 1), timeZone);
-	await prisma.workSession.create({
-		data: {
-			ownerId: logUser.id,
-			startAt: instantOf(yesterday, "18:00", timeZone),
-			timeZone,
-			participants: { create: [{ clientId: client.id }] }
-		}
+	await db.transaction(async (tx) => {
+		const [created] = await tx
+			.insert(workSession)
+			.values({
+				ownerId: logUser.id,
+				startAt: instantOf(yesterday, "18:00", timeZone),
+				timeZone
+			})
+			.returning({ id: workSession.id });
+		await tx
+			.insert(workSessionParticipant)
+			.values({ workSessionId: created.id, clientId: client.id });
 	});
 
 	await page.goto("/dashboard/log");
@@ -277,9 +299,11 @@ test("A Session left open past its day is ended automatically at 23:59", async (
 	await expect
 		.poll(
 			async () => {
-				const session = await prisma.workSession.findFirst({
-					where: { ownerId: logUser.id }
-				});
+				const [session] = await db
+					.select({ endAt: workSession.endAt })
+					.from(workSession)
+					.where(eq(workSession.ownerId, logUser.id))
+					.limit(1);
 				return session?.endAt?.toISOString() ?? null;
 			},
 			{ timeout: 15_000 }

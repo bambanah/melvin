@@ -10,16 +10,23 @@
 // from - a manually entered day derives them from each Client's stored
 // distance, Promotion bills the distances captured in the field. Everything
 // downstream of those choices is shared.
-import { Prisma, type ActivityTransportType } from "../generated/prisma/client";
+import {
+	activity,
+	activityTransportItem,
+	interClientLeg,
+	toDecimal,
+	trip,
+	type DbExecutor,
+	type DecimalInput
+} from "@melvin/db";
 import {
 	standaloneTransitUpdates,
 	tripTransitUpdates,
 	type InterClientLeg
 } from "@melvin/domain/trip-utils";
+import type { TransportType } from "@melvin/domain/types";
+import { eq, inArray } from "drizzle-orm";
 import { applyTransitUpdates } from "./transit";
-
-/** Anything Prisma accepts for a Decimal column. */
-type DecimalInput = number | string | Prisma.Decimal;
 
 export interface ActivityDraft {
 	clientId: string;
@@ -32,7 +39,7 @@ export interface ActivityDraft {
 	transitDistance?: DecimalInput;
 	transitDuration?: DecimalInput;
 	transportItems?: {
-		type: ActivityTransportType;
+		type: TransportType;
 		amount: DecimalInput;
 		note?: string | null;
 	}[];
@@ -40,22 +47,27 @@ export interface ActivityDraft {
 
 // Everything trip-utils' allocation reads, plus the transport items callers
 // echo back to their own callers.
-const createdActivityArgs = {
-	include: {
-		transportItems: true,
-		client: {
-			select: {
-				distanceToClient: true,
-				travelTimeToClient: true,
-				transitRatePerKm: true
-			}
+const createdActivityWith = {
+	transportItems: true,
+	client: {
+		columns: {
+			distanceToClient: true,
+			travelTimeToClient: true,
+			transitRatePerKm: true
 		}
 	}
-} satisfies { include: Prisma.ActivityInclude };
+} as const;
 
-export type CreatedActivity = Prisma.ActivityGetPayload<
-	typeof createdActivityArgs
->;
+async function loadCreatedActivity(tx: DbExecutor, id: string) {
+	const created = await tx.query.activity.findFirst({
+		where: eq(activity.id, id),
+		with: createdActivityWith
+	});
+	if (!created) throw new Error(`Activity ${id} vanished mid-transaction`);
+	return created;
+}
+
+export type CreatedActivity = Awaited<ReturnType<typeof loadCreatedActivity>>;
 
 /**
  * How a batch's Provider Travel is handled once its Activities exist.
@@ -79,7 +91,7 @@ export interface TravelPlan {
  * with its Trip and allocated travel, or not at all.
  */
 export async function createActivityBatch(
-	tx: Prisma.TransactionClient,
+	tx: DbExecutor,
 	ownerId: string,
 	drafts: ActivityDraft[],
 	planTravel: (created: CreatedActivity[]) => TravelPlan | null
@@ -88,32 +100,31 @@ export async function createActivityBatch(
 	for (const draft of drafts) {
 		// Written field by field rather than spread: a draft is built from user
 		// input, and the columns a batch create may set are this list only.
-		activities.push(
-			await tx.activity.create({
-				data: {
-					ownerId,
-					clientId: draft.clientId,
-					supportItemId: draft.supportItemId,
-					date: draft.date,
-					startTime: draft.startTime,
-					endTime: draft.endTime,
-					groupSize: draft.groupSize,
-					transitDistance: draft.transitDistance,
-					transitDuration: draft.transitDuration,
-					transportItems:
-						draft.transportItems && draft.transportItems.length > 0
-							? {
-									create: draft.transportItems.map((item) => ({
-										type: item.type,
-										amount: item.amount,
-										note: item.note
-									}))
-								}
-							: undefined
-				},
-				...createdActivityArgs
+		const [row] = await tx
+			.insert(activity)
+			.values({
+				ownerId,
+				clientId: draft.clientId,
+				supportItemId: draft.supportItemId,
+				date: draft.date,
+				startTime: draft.startTime,
+				endTime: draft.endTime,
+				groupSize: draft.groupSize,
+				transitDistance: toDecimal(draft.transitDistance),
+				transitDuration: toDecimal(draft.transitDuration)
 			})
-		);
+			.returning({ id: activity.id });
+		if (draft.transportItems && draft.transportItems.length > 0) {
+			await tx.insert(activityTransportItem).values(
+				draft.transportItems.map((item) => ({
+					activityId: row.id,
+					type: item.type,
+					amount: toDecimal(item.amount),
+					note: item.note
+				}))
+			);
+		}
+		activities.push(await loadCreatedActivity(tx, row.id));
 	}
 
 	const plan = planTravel(activities);
@@ -126,23 +137,30 @@ export async function createActivityBatch(
 
 	let tripId: string | null = null;
 	if (isTrip) {
-		const trip = await tx.trip.create({
-			data: {
-				date: plan.activities[0].date,
-				ownerId,
-				activities: {
-					connect: plan.activities.map((activity) => ({ id: activity.id }))
-				},
-				interClientLegs: {
-					create: plan.legs.map((leg) => ({
-						...leg,
-						distance: Number(leg.distance),
-						duration: Number(leg.duration)
-					}))
-				}
-			}
-		});
-		tripId = trip.id;
+		const [created] = await tx
+			.insert(trip)
+			.values({ date: plan.activities[0].date, ownerId })
+			.returning({ id: trip.id });
+		await tx
+			.update(activity)
+			.set({ tripId: created.id })
+			.where(
+				inArray(
+					activity.id,
+					plan.activities.map((activity) => activity.id)
+				)
+			);
+		if (plan.legs.length > 0) {
+			await tx.insert(interClientLeg).values(
+				plan.legs.map((leg) => ({
+					...leg,
+					tripId: created.id,
+					distance: toDecimal(Number(leg.distance)),
+					duration: toDecimal(Number(leg.duration))
+				}))
+			);
+		}
+		tripId = created.id;
 	}
 
 	const updates = isTrip
@@ -159,8 +177,8 @@ export async function createActivityBatch(
 			if (!update) return activity;
 			return {
 				...activity,
-				transitDistance: new Prisma.Decimal(update.transitDistance),
-				transitDuration: new Prisma.Decimal(update.transitDuration)
+				transitDistance: String(update.transitDistance),
+				transitDuration: String(update.transitDuration)
 			};
 		}),
 		tripId

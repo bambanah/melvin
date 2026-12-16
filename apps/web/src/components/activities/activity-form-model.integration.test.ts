@@ -1,4 +1,4 @@
-import prisma from "@melvin/api/prisma";
+import { db, supportItem as supportItemTable } from "@melvin/db";
 import { callerFor, createTestUser, resetDb } from "@melvin/api/test/harness";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";
@@ -10,14 +10,16 @@ beforeEach(async () => {
 });
 
 async function createSupportItem(ownerId: string) {
-	return prisma.supportItem.create({
-		data: {
+	const [created] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Standard Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId
-		}
-	});
+		})
+		.returning();
+	return created;
 }
 
 // The edit form's round trip: byId -> form defaults -> submit payload -> modify.

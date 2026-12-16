@@ -1,12 +1,15 @@
 import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
+import { account, db, session, user, verification } from "@melvin/db";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
 import { sendMail } from "./email";
-import prisma from "./prisma";
 
 export const auth = betterAuth({
-	database: prismaAdapter(prisma, { provider: "postgresql" }),
+	database: drizzleAdapter(db, {
+		provider: "pg",
+		schema: { user, session, account, verification }
+	}),
 	socialProviders: {
 		google: {
 			clientId: process.env.GOOGLE_ID || "",
@@ -47,7 +50,7 @@ export const auth = betterAuth({
 		// re-linked on first sign-in rather than rejected as OAuthAccountNotLinked.
 		accountLinking: { trustedProviders: ["google"] }
 	},
-	// Auth rows carry `@default(cuid())` like the rest of the schema.
+	// Auth rows take their ids from the schema, like every other table.
 	advanced: { database: { generateId: false } }
 });
 

@@ -1,4 +1,10 @@
-import prisma from "../prisma";
+import {
+	db,
+	supportItem as supportItemTable,
+	supportItemRates,
+	toDecimal
+} from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "../test/harness";
 
@@ -7,14 +13,25 @@ beforeEach(async () => {
 });
 
 async function createSupportItem(ownerId: string, weekdayRate = 100) {
-	return prisma.supportItem.create({
-		data: {
+	const [created] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Standard Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate,
+			weekdayRate: toDecimal(weekdayRate),
 			ownerId
-		}
-	});
+		})
+		.returning();
+	return created;
+}
+
+async function findRate(id: string) {
+	const [rate] = await db
+		.select()
+		.from(supportItemRates)
+		.where(eq(supportItemRates.id, id));
+	if (!rate) throw new Error(`SupportItemRates ${id} not found`);
+	return rate;
 }
 
 test("addCustomRates then getCustomRatesForClient returns the rate with the support item description", async () => {
@@ -95,9 +112,7 @@ test("updateCustomRate with a partial payload updates only the provided fields",
 		supportItemRates: { weekdayRate: 300 }
 	});
 
-	const updated = await prisma.supportItemRates.findUniqueOrThrow({
-		where: { id: rate.id }
-	});
+	const updated = await findRate(rate.id);
 	expect(Number(updated.weekdayRate)).toBe(300);
 	// The untouched field must survive - pins the `.partial()` semantics so a
 	// regression that drops omitted fields on update is caught.
@@ -128,9 +143,7 @@ test("updateCustomRate rejects another user's rate row with NOT_FOUND", async ()
 	).rejects.toMatchObject({ code: "NOT_FOUND" });
 
 	// A's rate is unchanged.
-	const untouched = await prisma.supportItemRates.findUniqueOrThrow({
-		where: { id: rate.id }
-	});
+	const untouched = await findRate(rate.id);
 	expect(Number(untouched.weekdayRate)).toBe(200);
 });
 
@@ -187,15 +200,16 @@ test("supportItem.list cursor advances across pages without overlap or gaps", as
 	// (item-3, item-2, item-1) so the cursor round-trip is deterministic.
 	const idByOrder: string[] = [];
 	for (let i = 1; i <= 3; i++) {
-		const created = await prisma.supportItem.create({
-			data: {
+		const [created] = await db
+			.insert(supportItemTable)
+			.values({
 				description: `Item ${i}`,
 				weekdayCode: `01_001_0125_6_${i}`,
-				weekdayRate: 100,
+				weekdayRate: "100",
 				ownerId: user.id,
 				createdAt: new Date(`2024-01-0${i}T00:00:00.000Z`)
-			}
-		});
+			})
+			.returning();
 		idByOrder.push(created.id);
 	}
 	// createdAt desc => newest (item-3) first.

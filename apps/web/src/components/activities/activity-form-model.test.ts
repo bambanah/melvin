@@ -8,7 +8,7 @@ import {
 	toActivityPayload
 } from "./activity-form-model";
 
-// The wire shape: Prisma Decimals arrive as strings, times as UTC-anchored Dates.
+// The wire shape: Decimals arrive as strings, times as UTC-anchored Dates.
 const EXISTING = {
 	date: new Date("2026-07-20T00:00:00Z"),
 	client: { id: "client-1" },

@@ -1,4 +1,4 @@
-import prisma from "../prisma";
+import { db, supportItem } from "@melvin/db";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "../test/harness";
 
@@ -7,14 +7,16 @@ beforeEach(async () => {
 });
 
 async function createSupportItem(ownerId: string) {
-	return prisma.supportItem.create({
-		data: {
+	const [created] = await db
+		.insert(supportItem)
+		.values({
 			description: "Standard Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId
-		}
-	});
+		})
+		.returning();
+	return created;
 }
 
 // These are characterization tests: they pin the wire shape `activity.list`

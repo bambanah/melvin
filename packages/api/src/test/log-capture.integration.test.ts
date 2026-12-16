@@ -1,6 +1,6 @@
 import { instantOf } from "@melvin/domain/log/log-time";
-import prisma from "../prisma";
-import type { User } from "../../generated/prisma/client";
+import { client as clientTable, db, type User } from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -20,9 +20,11 @@ const SYDNEY = "Australia/Sydney";
 async function createClients(owner: User, count: number) {
 	return Promise.all(
 		Array.from({ length: count }, (_, index) =>
-			prisma.client.create({
-				data: { name: `Client ${index + 1}`, ownerId: owner.id }
-			})
+			db
+				.insert(clientTable)
+				.values({ name: `Client ${index + 1}`, ownerId: owner.id })
+				.returning()
+				.then(([created]) => created)
 		)
 	);
 }
@@ -920,9 +922,9 @@ describe("log.listByClient", () => {
 		const owner = await createTestUser();
 		const caller = callerFor(owner);
 		const [alice, bob, carol] = await createClients(owner, 3);
-		await prisma.client.create({
-			data: { name: "Departed", ownerId: owner.id, active: false }
-		});
+		await db
+			.insert(clientTable)
+			.values({ name: "Departed", ownerId: owner.id, active: false });
 
 		const group = await caller.log.start({
 			date: DAY,
@@ -952,10 +954,10 @@ describe("log.listByClient", () => {
 			startTime: "09:00",
 			clientIds: [alice.id]
 		});
-		await prisma.client.update({
-			where: { id: alice.id },
-			data: { active: false }
-		});
+		await db
+			.update(clientTable)
+			.set({ active: false })
+			.where(eq(clientTable.id, alice.id));
 
 		const sections = await caller.log.listByClient();
 		expect(sections.map((s) => s.client.id)).toEqual([alice.id]);

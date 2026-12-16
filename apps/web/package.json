@@ -3,7 +3,7 @@
 	"private": true,
 	"scripts": {
 		"build": "next build",
-		"build-ci": "next build && pnpm --filter @melvin/api prisma:deploy",
+		"build-ci": "next build && pnpm --filter @melvin/db db:migrate",
 		"build-analyze": "cross-env ANALYZE=true pnpm build",
 		"db:up": "docker compose up -d",
 		"db:down": "docker compose down",
@@ -61,6 +61,7 @@
 	},
 	"devDependencies": {
 		"@faker-js/faker": "10.5.0",
+		"@melvin/db": "workspace:*",
 		"@playwright/test": "1.61.0",
 		"@tailwindcss/postcss": "4.3.1",
 		"@testing-library/dom": "10.4.1",
@@ -74,6 +75,7 @@
 		"@vitejs/plugin-react": "5.1.4",
 		"autoprefixer": "10.5.0",
 		"cross-env": "10.1.0",
+		"drizzle-orm": "0.45.4",
 		"jsdom": "29.1.1",
 		"pdfjs-dist": "5.4.296",
 		"postcss": "8.5.23",

@@ -1,7 +1,34 @@
-import prisma from "../prisma";
+import {
+	activity as activityTable,
+	db,
+	invoice as invoiceTable,
+	supportItem as supportItemTable,
+	supportItemRates
+} from "@melvin/db";
+import { count, eq } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
+
+async function createSupportItem(ownerId: string) {
+	const [created] = await db
+		.insert(supportItemTable)
+		.values({
+			description: "Support",
+			weekdayCode: "01",
+			weekdayRate: "100",
+			ownerId
+		})
+		.returning();
+	return created;
+}
+
+async function countRows(
+	table: typeof activityTable | typeof supportItemRates
+) {
+	const [row] = await db.select({ count: count() }).from(table);
+	return row.count;
+}
 
 beforeEach(async () => {
 	await resetDb();
@@ -77,14 +104,7 @@ test("activity.modify rejects a cross-tenant modification", async () => {
 	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
-	const supportItem = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userA.id
-		}
-	});
+	const supportItem = await createSupportItem(userA.id);
 	const activity = await callerA.activity.add({
 		activity: {
 			clientId: client.id,
@@ -125,14 +145,7 @@ test("invoice.getTotalOwing excludes another owner's SENT invoices", async () =>
 	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
-	const supportItem = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userA.id
-		}
-	});
+	const supportItem = await createSupportItem(userA.id);
 	const activity = await callerA.activity.add({
 		activity: {
 			clientId: client.id,
@@ -188,9 +201,10 @@ test("invoice.modify rejects another user's clientId, leaving clientId unchanged
 		})
 	).rejects.toThrow(ORPCError);
 
-	const row = await prisma.invoice.findUniqueOrThrow({
-		where: { id: invoice.id }
-	});
+	const [row] = await db
+		.select()
+		.from(invoiceTable)
+		.where(eq(invoiceTable.id, invoice.id));
 	expect(row.clientId).toBe(clientB.id);
 });
 
@@ -203,14 +217,7 @@ test("activity.add rejects another user's clientId and creates no activity", asy
 	const clientA = await callerA.client.create({
 		client: { name: "A's client" }
 	});
-	const supportItemB = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userB.id
-		}
-	});
+	const supportItemB = await createSupportItem(userB.id);
 
 	await expect(
 		callerB.activity.add({
@@ -225,7 +232,7 @@ test("activity.add rejects another user's clientId and creates no activity", asy
 		})
 	).rejects.toThrow(ORPCError);
 
-	expect(await prisma.activity.count()).toBe(0);
+	expect(await countRows(activityTable)).toBe(0);
 });
 
 test("activity.add rejects another user's supportItemId", async () => {
@@ -236,14 +243,7 @@ test("activity.add rejects another user's supportItemId", async () => {
 	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
-	const supportItemA = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userA.id
-		}
-	});
+	const supportItemA = await createSupportItem(userA.id);
 
 	await expect(
 		callerB.activity.add({
@@ -258,7 +258,7 @@ test("activity.add rejects another user's supportItemId", async () => {
 		})
 	).rejects.toThrow(ORPCError);
 
-	expect(await prisma.activity.count()).toBe(0);
+	expect(await countRows(activityTable)).toBe(0);
 });
 
 test("supportItem.addCustomRates rejects another user's supportItemId and creates no rate row", async () => {
@@ -266,14 +266,7 @@ test("supportItem.addCustomRates rejects another user's supportItemId and create
 	const userB = await createTestUser();
 	const callerB = callerFor(userB);
 
-	const supportItemA = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userA.id
-		}
-	});
+	const supportItemA = await createSupportItem(userA.id);
 
 	await expect(
 		callerB.supportItem.addCustomRates({
@@ -284,7 +277,7 @@ test("supportItem.addCustomRates rejects another user's supportItemId and create
 		})
 	).rejects.toThrow(ORPCError);
 
-	expect(await prisma.supportItemRates.count()).toBe(0);
+	expect(await countRows(supportItemRates)).toBe(0);
 });
 
 test("invoice.create rejects another user's supportItemId in activitiesToCreate", async () => {
@@ -295,14 +288,7 @@ test("invoice.create rejects another user's supportItemId in activitiesToCreate"
 	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
-	const supportItemA = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userA.id
-		}
-	});
+	const supportItemA = await createSupportItem(userA.id);
 
 	await expect(
 		callerB.invoice.create({
@@ -327,7 +313,7 @@ test("invoice.create rejects another user's supportItemId in activitiesToCreate"
 		})
 	).rejects.toThrow(ORPCError);
 
-	expect(await prisma.activity.count()).toBe(0);
+	expect(await countRows(activityTable)).toBe(0);
 });
 
 test("invoice.modify rejects another user's supportItemId in activitiesToCreate", async () => {
@@ -338,14 +324,7 @@ test("invoice.modify rejects another user's supportItemId in activitiesToCreate"
 	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
-	const supportItemA = await prisma.supportItem.create({
-		data: {
-			description: "Support",
-			weekdayCode: "01",
-			weekdayRate: 100,
-			ownerId: userA.id
-		}
-	});
+	const supportItemA = await createSupportItem(userA.id);
 	const invoice = await callerB.invoice.create({
 		invoice: {
 			clientId: clientB.id,
@@ -378,7 +357,7 @@ test("invoice.modify rejects another user's supportItemId in activitiesToCreate"
 		})
 	).rejects.toThrow(ORPCError);
 
-	expect(await prisma.activity.count()).toBe(0);
+	expect(await countRows(activityTable)).toBe(0);
 });
 
 test("pdf.forInvoice denies a cross-tenant request", async () => {

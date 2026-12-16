@@ -1,5 +1,6 @@
-import type { PrismaClient } from "../generated/prisma/client";
+import { activity, type DbExecutor } from "@melvin/db";
 import { findOverlap, type ConflictingActivity } from "@melvin/domain/overlap";
+import { and, eq, gt, lt, ne } from "drizzle-orm";
 
 export interface OverlapCheckInput {
 	date: Date;
@@ -10,7 +11,7 @@ export interface OverlapCheckInput {
 }
 
 export async function checkActivityOverlap(
-	prisma: PrismaClient,
+	db: DbExecutor,
 	input: OverlapCheckInput
 ): Promise<ConflictingActivity | null> {
 	const { date, startTime, endTime, ownerId, excludeActivityId } = input;
@@ -19,20 +20,18 @@ export async function checkActivityOverlap(
 		return null;
 	}
 
-	const sameDay = await prisma.activity.findMany({
-		where: {
-			ownerId,
-			date,
-			id: excludeActivityId ? { not: excludeActivityId } : undefined,
-			startTime: { lt: endTime },
-			endTime: { gt: startTime }
-		},
-		select: {
-			id: true,
-			startTime: true,
-			endTime: true,
-			client: { select: { name: true } },
-			supportItem: { select: { isGroup: true } }
+	const sameDay = await db.query.activity.findMany({
+		where: and(
+			eq(activity.ownerId, ownerId),
+			eq(activity.date, date),
+			excludeActivityId ? ne(activity.id, excludeActivityId) : undefined,
+			lt(activity.startTime, endTime),
+			gt(activity.endTime, startTime)
+		),
+		columns: { id: true, startTime: true, endTime: true },
+		with: {
+			client: { columns: { name: true } },
+			supportItem: { columns: { isGroup: true } }
 		}
 	});
 

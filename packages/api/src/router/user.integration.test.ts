@@ -1,5 +1,15 @@
 import { placeholderName } from "../placeholder-name";
-import prisma from "../prisma";
+import {
+	activity as activityTable,
+	client as clientTable,
+	db,
+	invoice as invoiceTable,
+	invoiceVersion,
+	supportItem as supportItemTable,
+	user as userTable
+} from "@melvin/db";
+import { count, eq } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "../test/harness";
 
@@ -15,15 +25,43 @@ const PROFILE = {
 	bsb: 123_456
 };
 
-function createSupportItem(ownerId: string, description = "Support") {
-	return prisma.supportItem.create({
-		data: {
+async function createSupportItem(ownerId: string, description = "Support") {
+	const [created] = await db
+		.insert(supportItemTable)
+		.values({
 			description,
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId
-		}
-	});
+		})
+		.returning();
+	return created;
+}
+
+async function countOwned(
+	table: PgTable & { ownerId: PgColumn },
+	ownerId: string
+) {
+	const [row] = await db
+		.select({ count: count() })
+		.from(table)
+		.where(eq(table.ownerId, ownerId));
+	return row.count;
+}
+
+async function countVersionsOwnedBy(ownerId: string) {
+	const [row] = await db
+		.select({ count: count() })
+		.from(invoiceVersion)
+		.innerJoin(invoiceTable, eq(invoiceVersion.invoiceId, invoiceTable.id))
+		.where(eq(invoiceTable.ownerId, ownerId));
+	return row.count;
+}
+
+async function findUser(id: string) {
+	const [found] = await db.select().from(userTable).where(eq(userTable.id, id));
+	if (!found) throw new Error(`User ${id} not found`);
+	return found;
 }
 
 test("update then fetch round-trips the profile and bank fields", async () => {
@@ -122,16 +160,12 @@ test("reset clears all owned data and nulls the profile, leaving other users unt
 
 	await caller.user.reset();
 
-	expect(await prisma.client.count({ where: { ownerId: owner.id } })).toBe(0);
-	expect(await prisma.invoice.count({ where: { ownerId: owner.id } })).toBe(0);
-	expect(await prisma.activity.count({ where: { ownerId: owner.id } })).toBe(0);
-	expect(await prisma.supportItem.count({ where: { ownerId: owner.id } })).toBe(
-		0
-	);
+	expect(await countOwned(clientTable, owner.id)).toBe(0);
+	expect(await countOwned(invoiceTable, owner.id)).toBe(0);
+	expect(await countOwned(activityTable, owner.id)).toBe(0);
+	expect(await countOwned(supportItemTable, owner.id)).toBe(0);
 
-	const nulled = await prisma.user.findUniqueOrThrow({
-		where: { id: owner.id }
-	});
+	const nulled = await findUser(owner.id);
 	expect(nulled.abn).toBeNull();
 	// Name is NOT NULL since #418, so it drops back to the placeholder.
 	expect(nulled.name).toBe(placeholderName(owner.email));
@@ -140,11 +174,9 @@ test("reset clears all owned data and nulls the profile, leaving other users unt
 	expect(nulled.bsb).toBeNull();
 
 	// The other user is untouched.
-	expect(await prisma.client.count({ where: { ownerId: other.id } })).toBe(1);
-	expect(await prisma.activity.count({ where: { ownerId: other.id } })).toBe(1);
-	expect(await prisma.supportItem.count({ where: { ownerId: other.id } })).toBe(
-		1
-	);
+	expect(await countOwned(clientTable, other.id)).toBe(1);
+	expect(await countOwned(activityTable, other.id)).toBe(1);
+	expect(await countOwned(supportItemTable, other.id)).toBe(1);
 });
 
 // A confirmed account reset is the sanctioned exception to ADR-0004's
@@ -198,36 +230,30 @@ test("reset wipes everything including a sent invoice and its frozen version", a
 	});
 
 	// Sending froze a version - the record ADR-0004 restricts.
-	expect(
-		await prisma.invoiceVersion.count({
-			where: { invoice: { ownerId: owner.id } }
-		})
-	).toBe(1);
+	expect(await countVersionsOwnedBy(owner.id)).toBe(1);
 
 	await caller.user.reset();
 
 	// Everything is gone, including the sent invoice and its frozen version.
-	expect(await prisma.client.count({ where: { ownerId: owner.id } })).toBe(0);
+	expect(await countOwned(clientTable, owner.id)).toBe(0);
 	expect(
-		await prisma.invoice.findUnique({ where: { id: sentInvoice.id } })
-	).toBeNull();
-	expect(await prisma.activity.count({ where: { ownerId: owner.id } })).toBe(0);
+		await db
+			.select()
+			.from(invoiceTable)
+			.where(eq(invoiceTable.id, sentInvoice.id))
+	).toHaveLength(0);
+	expect(await countOwned(activityTable, owner.id)).toBe(0);
 	expect(
-		await prisma.activity.findUnique({ where: { id: cleanActivity.id } })
-	).toBeNull();
-	expect(await prisma.supportItem.count({ where: { ownerId: owner.id } })).toBe(
-		0
-	);
-	expect(
-		await prisma.invoiceVersion.count({
-			where: { invoice: { ownerId: owner.id } }
-		})
-	).toBe(0);
+		await db
+			.select()
+			.from(activityTable)
+			.where(eq(activityTable.id, cleanActivity.id))
+	).toHaveLength(0);
+	expect(await countOwned(supportItemTable, owner.id)).toBe(0);
+	expect(await countVersionsOwnedBy(owner.id)).toBe(0);
 
 	// Billing profile fields all nulled.
-	const nulled = await prisma.user.findUniqueOrThrow({
-		where: { id: owner.id }
-	});
+	const nulled = await findUser(owner.id);
 	expect(nulled.abn).toBeNull();
 	// Name is NOT NULL since #418, so it drops back to the placeholder.
 	expect(nulled.name).toBe(placeholderName(owner.email));

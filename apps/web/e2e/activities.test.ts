@@ -1,4 +1,9 @@
-import prisma from "@melvin/api/prisma";
+import {
+	activity as activityTable,
+	client as clientTable,
+	db
+} from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import {
 	createDefaultSupportItem,
@@ -11,10 +16,10 @@ import {
 test("Can create activity", async ({ page }) => {
 	const client = await createRandomClient();
 	await createDefaultSupportItem();
-	await prisma.client.update({
-		where: { id: client.id },
-		data: { distanceToClient: 40, travelTimeToClient: 55 }
-	});
+	await db
+		.update(clientTable)
+		.set({ distanceToClient: "40", travelTimeToClient: "55" })
+		.where(eq(clientTable.id, client.id));
 
 	await page.goto("/dashboard");
 
@@ -30,9 +35,12 @@ test("Can create activity", async ({ page }) => {
 	// A day of one activity forms no trip, so it bills the return trip home →
 	// client → home with each leg capped at 30 minutes - it used to be saved with
 	// no provider travel at all.
-	const saved = await prisma.activity.findFirstOrThrow({
-		where: { clientId: client.id }
-	});
+	const [saved] = await db
+		.select()
+		.from(activityTable)
+		.where(eq(activityTable.clientId, client.id))
+		.limit(1);
+	expect(saved).toBeDefined();
 	expect(saved.tripId).toBeNull();
 	expect(Number(saved.transitDistance)).toBe(80);
 	expect(Number(saved.transitDuration)).toBe(60);
@@ -71,10 +79,10 @@ test("Editing an activity keeps its support item, provider travel and transport"
 	// written over the loaded activity the moment the edit form mounted.
 	await createDefaultSupportItem();
 	const supportItem = await createRandomSupportItem();
-	await prisma.client.update({
-		where: { id: client.id },
-		data: { distanceToClient: 40, travelTimeToClient: 55 }
-	});
+	await db
+		.update(clientTable)
+		.set({ distanceToClient: "40", travelTimeToClient: "55" })
+		.where(eq(clientTable.id, client.id));
 	const activity = await createRandomActivity(
 		client.id,
 		supportItem.id,
@@ -109,10 +117,11 @@ test("Editing an activity keeps its support item, provider travel and transport"
 	await page.getByRole("button", { name: "Update" }).click();
 	await waitForAlert(page, "activity updated");
 
-	const saved = await prisma.activity.findUniqueOrThrow({
-		where: { id: activity.id },
-		include: { transportItems: true }
+	const saved = await db.query.activity.findFirst({
+		where: eq(activityTable.id, activity.id),
+		with: { transportItems: true }
 	});
+	if (!saved) throw new Error(`Activity ${activity.id} not found`);
 
 	expect(saved.supportItemId).toBe(supportItem.id);
 	expect(saved.transitDistance?.toString()).toBe("12.5");
@@ -127,10 +136,10 @@ test("A new activity prefills the client's return trip as provider travel", asyn
 }) => {
 	const client = await createRandomClient();
 	await createDefaultSupportItem();
-	await prisma.client.update({
-		where: { id: client.id },
-		data: { distanceToClient: 40, travelTimeToClient: 55 }
-	});
+	await db
+		.update(clientTable)
+		.set({ distanceToClient: "40", travelTimeToClient: "55" })
+		.where(eq(clientTable.id, client.id));
 
 	await page.goto("/dashboard/activities/create");
 

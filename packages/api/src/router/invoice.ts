@@ -10,62 +10,102 @@ import { amendFirst, ownedDb, paginate } from "../owned";
 import { ORPCError } from "@orpc/server";
 import { authed } from "../orpc";
 import {
-	Client,
-	Invoice,
-	InvoiceStatus,
-	PrismaClient,
-	type Prisma
-} from "../../generated/prisma/client";
+	activity as activityTable,
+	client as clientTable,
+	invoice as invoiceTable,
+	invoiceVersion,
+	supportItem,
+	toDecimal,
+	type Client,
+	type DbExecutor,
+	type Invoice,
+	type InvoiceStatus
+} from "@melvin/db";
+import { and, count, desc, eq, inArray, or } from "drizzle-orm";
+import { containsInsensitive } from "../sql";
 import { parseUtcTime, utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";
 import { DEFAULT_LIST_LIMIT } from "./router.constants";
 
-const defaultInvoiceSelect = {
+const defaultInvoiceColumns = {
 	id: true,
 	billTo: true,
 	invoiceNo: true,
 	date: true,
-	status: true,
+	status: true
+} as const;
+
+const defaultActivityColumns = {
+	startTime: true,
+	endTime: true,
+	transitDistance: true,
+	transitDuration: true,
+	itemDistance: true,
+	date: true
+} as const;
+
+const defaultInvoiceWith = {
 	client: {
-		select: { name: true, number: true, id: true, invoiceEmail: true }
+		columns: { name: true, number: true, id: true, invoiceEmail: true }
 	},
 	activities: {
-		select: {
-			startTime: true,
-			endTime: true,
-			transitDistance: true,
-			transitDuration: true,
-			itemDistance: true,
-			date: true,
-			supportItem: true
-		}
+		columns: defaultActivityColumns,
+		with: { supportItem: true }
 	}
-};
+} as const;
 
-const versionSelect = {
+const versionColumns = {
 	versionNumber: true,
 	sentAt: true,
 	paidAt: true,
 	total: true,
 	content: true
-} satisfies Prisma.InvoiceVersionSelect;
-
-// The version rows every status transition returns to its UI caller, newest
-// first. Shared so `send`/`amend`/`markPaid`/`unmarkPaid` can't drift apart.
-const versionInclude = {
-	versions: {
-		select: versionSelect,
-		orderBy: { versionNumber: "desc" }
-	}
-} satisfies Prisma.InvoiceInclude;
+} as const;
 
 type VersionRow = {
 	versionNumber: number;
 	sentAt: Date;
 	paidAt: Date | null;
-	total: Prisma.Decimal;
-	content: Prisma.JsonValue;
+	total: string;
+	content: unknown;
 };
+
+// The invoice row plus its versions, newest first, that every status
+// transition returns to its UI caller. Shared so `send`/`amend`/`markPaid`/
+// `unmarkPaid` can't drift apart.
+async function invoiceWithVersions(db: DbExecutor, id: string) {
+	const invoice = await db.query.invoice.findFirst({
+		where: eq(invoiceTable.id, id),
+		with: {
+			versions: {
+				columns: versionColumns,
+				orderBy: desc(invoiceVersion.versionNumber)
+			}
+		}
+	});
+
+	if (!invoice) throw new ORPCError("NOT_FOUND");
+
+	return invoice;
+}
+
+async function findInvoiceOrThrow(db: DbExecutor, id: string) {
+	const [invoice] = await db
+		.select()
+		.from(invoiceTable)
+		.where(eq(invoiceTable.id, id));
+
+	if (!invoice) throw new ORPCError("NOT_FOUND");
+
+	return invoice;
+}
+
+function latestVersion(db: DbExecutor, invoiceId: string) {
+	return db.query.invoiceVersion.findFirst({
+		where: eq(invoiceVersion.invoiceId, invoiceId),
+		orderBy: desc(invoiceVersion.versionNumber)
+	});
+}
 
 function parseVersion(invoiceNo: string, version: VersionRow) {
 	const content =
@@ -106,12 +146,22 @@ export function parseInvoice<
 	} as ParsedInvoice<T>;
 }
 
+const transitColumns = (client: Client | null) => {
+	const { transitDistance, transitDuration } = standaloneTransitFields(client);
+
+	return {
+		transitDistance: toDecimal(transitDistance),
+		transitDuration: toDecimal(transitDuration)
+	};
+};
+
 const generateNestedWriteForActivities = (
 	activitiesToCreate: InvoiceSchema["activitiesToCreate"],
 	client: Client,
-	ownerId: string
-) => ({
-	data: activitiesToCreate.flatMap(
+	ownerId: string,
+	invoiceId: string
+) =>
+	activitiesToCreate.flatMap(
 		({ supportItemId, groupClientIds, activities }) => {
 			const groupSize =
 				groupClientIds.length > 0 ? totalGroupSize(groupClientIds) : undefined;
@@ -125,21 +175,21 @@ const generateNestedWriteForActivities = (
 				// Each Activity created here stands alone - the invoice form builds no
 				// Trips - so its Provider Travel is the return trip home → Client →
 				// home, capped per leg.
-				...standaloneTransitFields(client),
+				...transitColumns(client),
 				supportItemId,
 				groupSize,
-				ownerId
+				ownerId,
+				invoiceId
 			}));
 		}
-	)
-});
+	);
 
 const generateNestedWriteForGroupActivities = (
 	activitiesToCreate: InvoiceSchema["activitiesToCreate"],
 	ownerId: string,
 	clients: Client[]
-) => ({
-	data: activitiesToCreate.flatMap(
+) =>
+	activitiesToCreate.flatMap(
 		({ supportItemId, groupClientIds, activities }) => {
 			const groupSize = totalGroupSize(groupClientIds);
 
@@ -156,18 +206,17 @@ const generateNestedWriteForGroupActivities = (
 					// As above: the mirrored Activity bills its own participant's return
 					// trip. (Unlike a promoted group Session, where the day's travel
 					// bills once - see `createActivityBatch`.)
-					...standaloneTransitFields(client ?? null),
+					...transitColumns(client ?? null),
 					groupSize,
 					ownerId
 				}));
 			});
 		}
-	)
-});
+	);
 
 type RouterCtx = {
 	owned: ReturnType<typeof ownedDb>;
-	prisma: PrismaClient;
+	db: DbExecutor;
 };
 
 /**
@@ -189,8 +238,11 @@ const assertGroupRowsHaveParticipants = async (
 	if (soloRowSupportItemIds.length === 0) return;
 
 	const groupSupportItemsAmongSoloRows = await owned.supportItem.findMany({
-		where: { id: { in: soloRowSupportItemIds }, isGroup: true },
-		select: { id: true }
+		where: and(
+			inArray(supportItem.id, soloRowSupportItemIds),
+			eq(supportItem.isGroup, true)
+		),
+		columns: { id: true }
 	});
 
 	if (groupSupportItemsAmongSoloRows.length > 0) {
@@ -223,7 +275,7 @@ const assertSupportItemsOwned = async (
  */
 const createGroupMirrorActivities = async (
 	ctx: RouterCtx,
-	db: Prisma.TransactionClient,
+	db: DbExecutor,
 	inputInvoice: InvoiceSchema,
 	ownerId: string
 ) => {
@@ -254,7 +306,7 @@ const createGroupMirrorActivities = async (
 	);
 
 	const clients = await ctx.owned.client.findMany({
-		where: { id: { in: allGroupClientIds } }
+		where: inArray(clientTable.id, allGroupClientIds)
 	});
 
 	if (clients.length !== new Set(allGroupClientIds).size) {
@@ -263,14 +315,33 @@ const createGroupMirrorActivities = async (
 		});
 	}
 
-	await db.activity.createMany(
-		generateNestedWriteForGroupActivities(
-			groupActivitiesToCreate,
-			ownerId,
-			clients
-		)
+	const rows = generateNestedWriteForGroupActivities(
+		groupActivitiesToCreate,
+		ownerId,
+		clients
 	);
+
+	if (rows.length > 0) await db.insert(activityTable).values(rows);
 };
+
+/** Moves `activityIds` onto the invoice and inserts `activitiesToCreate`. */
+async function attachActivities(
+	db: DbExecutor,
+	invoiceId: string,
+	activityIds: string[] | undefined,
+	activitiesToCreate: (typeof activityTable.$inferInsert)[]
+) {
+	if (activityIds && activityIds.length > 0) {
+		await db
+			.update(activityTable)
+			.set({ invoiceId })
+			.where(inArray(activityTable.id, activityIds));
+	}
+
+	if (activitiesToCreate.length > 0) {
+		await db.insert(activityTable).values(activitiesToCreate);
+	}
+}
 
 /**
  * Shared scaffolding for the bulk id-list transitions (`send`, `markPaid`,
@@ -283,13 +354,13 @@ async function transitionInvoices<
 >(
 	ctx: RouterCtx,
 	ids: string[],
-	work: (tx: Prisma.TransactionClient, id: string) => Promise<T>
+	work: (tx: DbExecutor, id: string) => Promise<T>
 ) {
 	const invoices: T[] = [];
 
 	for (const id of ids) {
 		await ctx.owned.invoice.assert(id);
-		invoices.push(await ctx.prisma.$transaction((tx) => work(tx, id)));
+		invoices.push(await ctx.db.transaction((tx) => work(tx, id)));
 	}
 
 	return { invoices: invoices.map((invoice) => parseInvoice(invoice)) };
@@ -312,7 +383,7 @@ function setPaidState(
 	}
 ) {
 	return transitionInvoices(ctx, ids, async (tx, id) => {
-		const existing = await tx.invoice.findUniqueOrThrow({ where: { id } });
+		const existing = await findInvoiceOrThrow(tx, id);
 
 		if (existing.status !== opts.from) {
 			throw new ORPCError("CONFLICT", {
@@ -320,23 +391,21 @@ function setPaidState(
 			});
 		}
 
-		const latestVersion = await tx.invoiceVersion.findFirst({
-			where: { invoiceId: id },
-			orderBy: { versionNumber: "desc" }
-		});
+		const latest = await latestVersion(tx, id);
 
-		if (latestVersion) {
-			await tx.invoiceVersion.update({
-				where: { id: latestVersion.id },
-				data: { paidAt: opts.paidAt }
-			});
+		if (latest) {
+			await tx
+				.update(invoiceVersion)
+				.set({ paidAt: opts.paidAt })
+				.where(eq(invoiceVersion.id, latest.id));
 		}
 
-		return tx.invoice.update({
-			where: { id },
-			data: { status: opts.to, paidAt: opts.paidAt },
-			include: versionInclude
-		});
+		await tx
+			.update(invoiceTable)
+			.set({ status: opts.to, paidAt: opts.paidAt })
+			.where(eq(invoiceTable.id, id));
+
+		return invoiceWithVersions(tx, id);
 	});
 }
 
@@ -346,48 +415,71 @@ export const invoiceRouter = {
 		const { cursor, status, clientId, search } = input;
 
 		const { items: invoices, nextCursor } = await paginate({
+			db: ctx.db,
+			table: invoiceTable,
+			orderBy: [
+				{ column: invoiceTable.status, direction: "asc" },
+				{ column: invoiceTable.createdAt, direction: "desc" }
+			],
 			limit,
 			cursor,
-			query: ({ take, cursor }) =>
+			query: (page) =>
 				ctx.owned.invoice.findMany({
-					select: {
-						...defaultInvoiceSelect,
-						_count: {
-							select: { activities: true }
-						},
+					columns: defaultInvoiceColumns,
+					with: {
+						...defaultInvoiceWith,
 						versions: {
-							select: versionSelect,
-							orderBy: { versionNumber: "desc" },
-							take: 1
+							columns: versionColumns,
+							orderBy: desc(invoiceVersion.versionNumber),
+							limit: 1
 						}
 					},
-					take,
-					where: {
-						status: { in: status },
-						clientId,
-						...(search && {
-							OR: [
-								{ invoiceNo: { contains: search, mode: "insensitive" } },
-								{
-									client: { name: { contains: search, mode: "insensitive" } }
-								}
-							]
-						})
-					},
-					cursor,
-					orderBy: [
-						{
-							status: "asc"
-						},
-						{
-							createdAt: "desc"
-						}
-					]
+					where: and(
+						status ? inArray(invoiceTable.status, status) : undefined,
+						clientId ? eq(invoiceTable.clientId, clientId) : undefined,
+						search
+							? or(
+									containsInsensitive(invoiceTable.invoiceNo, search),
+									inArray(
+										invoiceTable.clientId,
+										ctx.db
+											.select({ id: clientTable.id })
+											.from(clientTable)
+											.where(containsInsensitive(clientTable.name, search))
+									)
+								)
+							: undefined,
+						page.where
+					),
+					orderBy: page.orderBy,
+					limit: page.limit
 				})
 		});
 
+		const activityCounts =
+			invoices.length === 0
+				? []
+				: await ctx.db
+						.select({ invoiceId: activityTable.invoiceId, activities: count() })
+						.from(activityTable)
+						.where(
+							inArray(
+								activityTable.invoiceId,
+								invoices.map((invoice) => invoice.id)
+							)
+						)
+						.groupBy(activityTable.invoiceId);
+		const activitiesByInvoice = new Map(
+			activityCounts.map((row) => [row.invoiceId, row.activities])
+		);
+
 		return {
-			invoices: invoices.map((invoice) => parseInvoice(invoice)),
+			invoices: invoices.map((invoice) =>
+				parseInvoice({
+					...invoice,
+					_count: { activities: activitiesByInvoice.get(invoice.id) ?? 0 }
+				})
+			),
 			nextCursor
 		};
 	}),
@@ -397,16 +489,15 @@ export const invoiceRouter = {
 	getTotalOwing: authed.invoice.getTotalOwing.handler(
 		async ({ context: ctx }) => {
 			const invoices = await ctx.owned.invoice.findMany({
-				select: {
+				columns: { id: true },
+				with: {
 					versions: {
-						select: { total: true },
-						orderBy: { versionNumber: "desc" },
-						take: 1
+						columns: { total: true },
+						orderBy: desc(invoiceVersion.versionNumber),
+						limit: 1
 					}
 				},
-				where: {
-					status: "SENT"
-				}
+				where: eq(invoiceTable.status, "SENT")
 			});
 
 			return invoices.reduce(
@@ -417,29 +508,30 @@ export const invoiceRouter = {
 	),
 	byId: authed.invoice.byId.handler(async ({ context: ctx, input }) => {
 		const invoice = await ctx.owned.invoice.findFirst({
-			select: {
-				...defaultInvoiceSelect,
+			columns: {
+				...defaultInvoiceColumns,
 				createdAt: true,
-				status: true,
 				clientId: true,
 				ownerId: true,
 				sentAt: true,
-				paidAt: true,
+				paidAt: true
+			},
+			with: {
+				client: defaultInvoiceWith.client,
 				activities: {
-					select: {
-						...defaultInvoiceSelect.activities.select,
+					columns: {
+						...defaultActivityColumns,
 						id: true,
 						supportItemId: true
-					}
+					},
+					with: { supportItem: true }
 				},
 				versions: {
-					select: versionSelect,
-					orderBy: { versionNumber: "desc" }
+					columns: versionColumns,
+					orderBy: desc(invoiceVersion.versionNumber)
 				}
 			},
-			where: {
-				id: input.id
-			}
+			where: eq(invoiceTable.id, input.id)
 		});
 
 		if (!invoice) {
@@ -452,7 +544,7 @@ export const invoiceRouter = {
 		const { invoice: inputInvoice } = input;
 
 		const client = await ctx.owned.client.findFirst({
-			where: { id: inputInvoice.clientId }
+			where: eq(clientTable.id, inputInvoice.clientId)
 		});
 
 		if (!client) {
@@ -466,7 +558,7 @@ export const invoiceRouter = {
 				inputInvoice.activityIds,
 				"One or more activities not found"
 			);
-			// `connect` below would silently reassign an activity away from
+			// Attaching below would silently reassign an activity away from
 			// whatever invoice currently holds it.
 			await ctx.owned.activity.assertNoneOnLockedInvoice(
 				inputInvoice.activityIds
@@ -480,28 +572,33 @@ export const invoiceRouter = {
 			inputInvoice.activitiesToCreate
 		);
 
-		const invoice = await ctx.prisma.$transaction(async (tx) => {
-			const invoice = await tx.invoice.create({
-				data: {
+		const invoice = await ctx.db.transaction(async (tx) => {
+			const [invoice] = await tx
+				.insert(invoiceTable)
+				.values({
 					invoiceNo: inputInvoice.invoiceNo,
 					billTo: inputInvoice.billTo,
 					clientId: inputInvoice.clientId,
 					date: inputInvoice.date ? inputInvoice.date : new Date(),
-					ownerId: ctx.session.user.id,
-					activities: {
-						connect: inputInvoice.activityIds?.map((id) => ({ id })),
-						createMany: generateNestedWriteForActivities(
-							inputInvoice.activitiesToCreate,
-							client,
-							ctx.session.user.id
-						)
-					}
-				}
-			});
+					ownerId: ctx.session.user.id
+				})
+				.returning();
 
 			if (!invoice) {
 				throw new ORPCError("NOT_FOUND");
 			}
+
+			await attachActivities(
+				tx,
+				invoice.id,
+				inputInvoice.activityIds,
+				generateNestedWriteForActivities(
+					inputInvoice.activitiesToCreate,
+					client,
+					ctx.session.user.id,
+					invoice.id
+				)
+			);
 
 			await createGroupMirrorActivities(
 				ctx,
@@ -521,7 +618,7 @@ export const invoiceRouter = {
 		await ctx.owned.invoice.assertUnlocked(id);
 
 		const client = await ctx.owned.client.findFirst({
-			where: { id: inputInvoice.clientId }
+			where: eq(clientTable.id, inputInvoice.clientId)
 		});
 
 		if (!client) {
@@ -535,7 +632,7 @@ export const invoiceRouter = {
 				inputInvoice.activityIds,
 				"One or more activities not found"
 			);
-			// `connect` below would silently reassign an activity away from
+			// Attaching below would silently reassign an activity away from
 			// whatever invoice currently holds it.
 			await ctx.owned.activity.assertNoneOnLockedInvoice(
 				inputInvoice.activityIds
@@ -549,36 +646,36 @@ export const invoiceRouter = {
 			inputInvoice.activitiesToCreate
 		);
 
-		const invoice = await ctx.prisma.$transaction(async (tx) => {
-			const invoice = await tx.invoice.update({
-				where: {
-					id
-				},
-				data: {
+		const invoice = await ctx.db.transaction(async (tx) => {
+			const [invoice] = await tx
+				.update(invoiceTable)
+				.set({
 					invoiceNo: inputInvoice.invoiceNo,
 					billTo: inputInvoice.billTo,
 					clientId: inputInvoice.clientId,
-					date: inputInvoice.date ? utcDate(inputInvoice.date) : new Date(),
-					activities: {
-						connect: inputInvoice.activityIds?.map((id) => ({ id })),
-						createMany: inputInvoice.activitiesToCreate
-							? generateNestedWriteForActivities(
-									inputInvoice.activitiesToCreate,
-									client,
-									ctx.session.user.id
-								)
-							: undefined
-					}
-				},
-				select: {
-					date: true,
-					invoiceNo: true
-				}
-			});
+					date: inputInvoice.date ? utcDate(inputInvoice.date) : new Date()
+				})
+				.where(eq(invoiceTable.id, id))
+				.returning({
+					date: invoiceTable.date,
+					invoiceNo: invoiceTable.invoiceNo
+				});
 
 			if (!invoice) {
 				throw new ORPCError("NOT_FOUND");
 			}
+
+			await attachActivities(
+				tx,
+				id,
+				inputInvoice.activityIds,
+				generateNestedWriteForActivities(
+					inputInvoice.activitiesToCreate,
+					client,
+					ctx.session.user.id,
+					id
+				)
+			);
 
 			await createGroupMirrorActivities(
 				ctx,
@@ -596,9 +693,9 @@ export const invoiceRouter = {
 	}),
 	send: authed.invoice.send.handler(({ context: ctx, input }) =>
 		transitionInvoices(ctx, input.ids, async (tx, id) => {
-			const existing = await tx.invoice.findUniqueOrThrow({ where: { id } });
+			const existing = await findInvoiceOrThrow(tx, id);
 
-			if (existing.status !== InvoiceStatus.CREATED) {
+			if (existing.status !== "CREATED") {
 				amendFirst(existing.invoiceNo);
 			}
 
@@ -610,10 +707,7 @@ export const invoiceRouter = {
 				});
 			}
 
-			const previousVersion = await tx.invoiceVersion.findFirst({
-				where: { invoiceId: id },
-				orderBy: { versionNumber: "desc" }
-			});
+			const previousVersion = await latestVersion(tx, id);
 			const versionNumber = (previousVersion?.versionNumber ?? 0) + 1;
 			const previousDisplayInvoiceNo = previousVersion
 				? displayInvoiceNo(existing.invoiceNo, previousVersion.versionNumber)
@@ -626,44 +720,40 @@ export const invoiceRouter = {
 
 			const sentAt = new Date();
 
-			await tx.invoiceVersion.create({
-				data: {
-					invoiceId: id,
-					versionNumber,
-					sentAt,
-					total: content.total,
-					content
-				}
+			await tx.insert(invoiceVersion).values({
+				invoiceId: id,
+				versionNumber,
+				sentAt,
+				total: toDecimal(content.total),
+				content
 			});
 
-			return tx.invoice.update({
-				where: { id },
-				data: { status: InvoiceStatus.SENT, sentAt },
-				include: versionInclude
-			});
+			await tx
+				.update(invoiceTable)
+				.set({ status: "SENT", sentAt })
+				.where(eq(invoiceTable.id, id));
+
+			return invoiceWithVersions(tx, id);
 		})
 	),
 	amend: authed.invoice.amend.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.invoice.assert(input.id);
 
-		const existing = await ctx.prisma.invoice.findUniqueOrThrow({
-			where: { id: input.id }
-		});
+		const invoice = await ctx.db.transaction(async (tx) => {
+			const existing = await findInvoiceOrThrow(tx, input.id);
 
-		if (existing.status === InvoiceStatus.CREATED) {
-			throw new ORPCError("CONFLICT", {
-				message: "Invoice is already a draft"
-			});
-		}
+			if (existing.status === "CREATED") {
+				throw new ORPCError("CONFLICT", {
+					message: "Invoice is already a draft"
+				});
+			}
 
-		const invoice = await ctx.prisma.invoice.update({
-			where: { id: input.id },
-			data: {
-				status: InvoiceStatus.CREATED,
-				sentAt: null,
-				paidAt: null
-			},
-			include: versionInclude
+			await tx
+				.update(invoiceTable)
+				.set({ status: "CREATED", sentAt: null, paidAt: null })
+				.where(eq(invoiceTable.id, input.id));
+
+			return invoiceWithVersions(tx, input.id);
 		});
 
 		return parseInvoice(invoice);
@@ -676,15 +766,10 @@ export const invoiceRouter = {
 		async ({ context: ctx, input }) => {
 			await ctx.owned.invoice.assert(input.id);
 
-			const invoice = await ctx.prisma.$transaction(async (tx) => {
-				const existing = await tx.invoice.findUniqueOrThrow({
-					where: { id: input.id }
-				});
+			const invoice = await ctx.db.transaction(async (tx) => {
+				const existing = await findInvoiceOrThrow(tx, input.id);
 
-				const latest = await tx.invoiceVersion.findFirst({
-					where: { invoiceId: input.id },
-					orderBy: { versionNumber: "desc" }
-				});
+				const latest = await latestVersion(tx, input.id);
 
 				if (!latest) {
 					throw new ORPCError("NOT_FOUND", {
@@ -700,39 +785,39 @@ export const invoiceRouter = {
 					});
 				}
 
-				await tx.invoiceVersion.delete({ where: { id: latest.id } });
+				await tx.delete(invoiceVersion).where(eq(invoiceVersion.id, latest.id));
 
-				const remaining = await tx.invoiceVersion.findFirst({
-					where: { invoiceId: input.id },
-					orderBy: { versionNumber: "desc" }
-				});
+				const remaining = await latestVersion(tx, input.id);
 
 				// No versions left → revert to a draft, as if never sent. Otherwise
 				// re-adopt the new latest version's sent/paid state — unless the
 				// invoice is already being re-drafted (amended), in which case its
 				// own draft status stands.
 				const data =
-					remaining === null
+					remaining === undefined
 						? {
-								status: InvoiceStatus.CREATED,
+								status: "CREATED" as const,
 								sentAt: null,
 								paidAt: null
 							}
-						: existing.status === InvoiceStatus.CREATED
-							? {}
+						: existing.status === "CREATED"
+							? undefined
 							: {
 									status: remaining.paidAt
-										? InvoiceStatus.PAID
-										: InvoiceStatus.SENT,
+										? ("PAID" as const)
+										: ("SENT" as const),
 									sentAt: remaining.sentAt,
 									paidAt: remaining.paidAt
 								};
 
-				return tx.invoice.update({
-					where: { id: input.id },
-					data,
-					include: versionInclude
-				});
+				if (data) {
+					await tx
+						.update(invoiceTable)
+						.set(data)
+						.where(eq(invoiceTable.id, input.id));
+				}
+
+				return invoiceWithVersions(tx, input.id);
 			});
 
 			return parseInvoice(invoice);
@@ -740,16 +825,16 @@ export const invoiceRouter = {
 	),
 	markPaid: authed.invoice.markPaid.handler(({ context: ctx, input }) =>
 		setPaidState(ctx, input.ids, {
-			from: InvoiceStatus.SENT,
-			to: InvoiceStatus.PAID,
+			from: "SENT",
+			to: "PAID",
 			paidAt: new Date(),
 			conflictMessage: (invoiceNo) => `Invoice ${invoiceNo} is not sent`
 		})
 	),
 	unmarkPaid: authed.invoice.unmarkPaid.handler(({ context: ctx, input }) =>
 		setPaidState(ctx, input.ids, {
-			from: InvoiceStatus.PAID,
-			to: InvoiceStatus.SENT,
+			from: "PAID",
+			to: "SENT",
 			paidAt: null,
 			conflictMessage: (invoiceNo) => `Invoice ${invoiceNo} is not paid`
 		})
@@ -761,22 +846,22 @@ export const invoiceRouter = {
 			const { paymentAmount } = input;
 
 			const invoices = await ctx.owned.invoice.findMany({
-				where: {
-					status: "SENT"
-				},
-				select: {
+				where: eq(invoiceTable.status, "SENT"),
+				columns: {
 					id: true,
 					invoiceNo: true,
-					date: true,
+					date: true
+				},
+				with: {
 					client: {
-						select: {
+						columns: {
 							name: true
 						}
 					},
 					versions: {
-						select: { total: true },
-						orderBy: { versionNumber: "desc" },
-						take: 1
+						columns: { total: true },
+						orderBy: desc(invoiceVersion.versionNumber),
+						limit: 1
 					}
 				}
 			});
@@ -830,20 +915,20 @@ export const invoiceRouter = {
 	delete: authed.invoice.delete.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.invoice.assert(input.id);
 
-		const versionCount = await ctx.prisma.invoiceVersion.count({
-			where: { invoiceId: input.id }
-		});
+		const [{ versionCount }] = await ctx.db
+			.select({ versionCount: count() })
+			.from(invoiceVersion)
+			.where(eq(invoiceVersion.invoiceId, input.id));
 		if (versionCount > 0) {
 			throw new ORPCError("CONFLICT", {
 				message: "Invoice has been sent and can't be deleted"
 			});
 		}
 
-		const invoice = await ctx.prisma.invoice.delete({
-			where: {
-				id: input.id
-			}
-		});
+		const [invoice] = await ctx.db
+			.delete(invoiceTable)
+			.where(eq(invoiceTable.id, input.id))
+			.returning({ id: invoiceTable.id });
 
 		if (!invoice) {
 			throw new ORPCError("NOT_FOUND");

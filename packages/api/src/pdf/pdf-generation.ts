@@ -1,5 +1,13 @@
-import prisma from "../prisma";
-import type { Prisma, User } from "../../generated/prisma/client";
+import {
+	db,
+	invoice as invoiceTable,
+	invoiceVersion,
+	supportItemRates,
+	user as userTable,
+	type DbExecutor,
+	type User
+} from "@melvin/db";
+import { and, desc, eq } from "drizzle-orm";
 import jspdf from "jspdf";
 import autoTable, { CellDef } from "jspdf-autotable";
 import {
@@ -37,34 +45,38 @@ export interface InvoicePdfData {
 	rateContext: { userTransitRatePerKm: number };
 }
 
-/** The subset of a Prisma client/transaction client the loader needs. */
-type PdfPrismaClient = Pick<Prisma.TransactionClient, "invoice" | "user">;
-
 export const loadInvoiceForPdf = async (
 	invoiceId: string,
 	ownerId: string,
-	client: PdfPrismaClient = prisma
+	executor: DbExecutor = db
 ): Promise<InvoicePdfData | null> => {
-	const invoiceRecord = await client.invoice.findFirst({
-		where: { id: invoiceId, ownerId },
-		select: { clientId: true }
+	const ownedInvoice = and(
+		eq(invoiceTable.id, invoiceId),
+		eq(invoiceTable.ownerId, ownerId)
+	);
+
+	const invoiceRecord = await executor.query.invoice.findFirst({
+		where: ownedInvoice,
+		columns: { clientId: true }
 	});
 
 	if (!invoiceRecord?.clientId) return null;
 
-	const invoice = await client.invoice.findFirst({
-		where: { id: invoiceId, ownerId },
-		include: {
+	const invoice = await executor.query.invoice.findFirst({
+		where: ownedInvoice,
+		with: {
 			client: true,
 			activities: {
-				include: {
+				with: {
 					supportItem: {
-						include: {
-							supportItemRates: { where: { clientId: invoiceRecord.clientId } }
+						with: {
+							supportItemRates: {
+								where: eq(supportItemRates.clientId, invoiceRecord.clientId)
+							}
 						}
 					},
 					transportItems: true,
-					client: { select: { transitRatePerKm: true } }
+					client: { columns: { transitRatePerKm: true } }
 				}
 			}
 		}
@@ -72,7 +84,10 @@ export const loadInvoiceForPdf = async (
 
 	if (!invoice || !invoice.client || !invoice.activities) return null;
 
-	const user = await client.user.findUnique({ where: { id: invoice.ownerId } });
+	const user =
+		(await executor.query.user.findFirst({
+			where: eq(userTable.id, invoice.ownerId)
+		})) ?? null;
 
 	return {
 		invoice,
@@ -392,16 +407,22 @@ const generatePDF = async (
 	ownerId: string,
 	options: GeneratePdfOptions = {}
 ): Promise<{ pdfString: string; fileName: string | null }> => {
-	const invoice = await prisma.invoice.findFirst({
-		where: { id: invoiceId, ownerId },
-		select: { status: true }
+	const invoice = await db.query.invoice.findFirst({
+		where: and(
+			eq(invoiceTable.id, invoiceId),
+			eq(invoiceTable.ownerId, ownerId)
+		),
+		columns: { status: true }
 	});
 
 	if (!invoice) return { pdfString: "", fileName: null };
 
 	if (options.versionNumber !== undefined) {
-		const version = await prisma.invoiceVersion.findFirst({
-			where: { invoiceId, versionNumber: options.versionNumber }
+		const version = await db.query.invoiceVersion.findFirst({
+			where: and(
+				eq(invoiceVersion.invoiceId, invoiceId),
+				eq(invoiceVersion.versionNumber, options.versionNumber)
+			)
 		});
 		if (!version) return { pdfString: "", fileName: null };
 
@@ -411,9 +432,9 @@ const generatePDF = async (
 	}
 
 	if (invoice.status !== "CREATED") {
-		const latestVersion = await prisma.invoiceVersion.findFirst({
-			where: { invoiceId },
-			orderBy: { versionNumber: "desc" }
+		const latestVersion = await db.query.invoiceVersion.findFirst({
+			where: eq(invoiceVersion.invoiceId, invoiceId),
+			orderBy: desc(invoiceVersion.versionNumber)
 		});
 		if (!latestVersion) return { pdfString: "", fileName: null };
 

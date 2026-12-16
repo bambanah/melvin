@@ -27,10 +27,28 @@ import {
 	promotedActivities,
 	supportItemsForSessions
 } from "@melvin/domain/log/promotion";
-import type {
-	ActivityTransportType,
-	PrismaClient
-} from "../../generated/prisma/client";
+import {
+	client as clientTable,
+	supportItem,
+	toDecimal,
+	user as userTable,
+	workSession,
+	workSessionParticipant,
+	workSessionTransportItem,
+	type ActivityTransportType,
+	type DbExecutor
+} from "@melvin/db";
+import {
+	and,
+	asc,
+	eq,
+	exists,
+	gte,
+	inArray,
+	isNull,
+	lt,
+	ne
+} from "drizzle-orm";
 import { ownedDb } from "../owned";
 import {
 	createActivityBatch,
@@ -67,46 +85,73 @@ function enforce<T>(rule: () => T): T {
 // the captured transport and joins the Trip), and that choice has to be the
 // same on every read of the same Session.
 const participantsOrdered = {
-	select: { clientId: true, client: { select: { name: true } } },
-	orderBy: { clientId: "asc" as const }
-};
+	columns: { clientId: true },
+	with: { client: { columns: { name: true } } },
+	orderBy: asc(workSessionParticipant.clientId)
+} as const;
 
-const workSessionSelect = {
+const transportItemColumns = {
 	id: true,
-	startAt: true,
-	endAt: true,
-	timeZone: true,
-	precededByWorkSessionId: true,
-	handoverType: true,
-	interClientDistance: true,
-	interClientDuration: true,
-	updatedAt: true,
-	participants: participantsOrdered,
-	transportItems: {
-		select: { id: true, type: true, amount: true, note: true }
+	type: true,
+	amount: true,
+	note: true
+} as const;
+
+const workSessionQuery = {
+	columns: {
+		id: true,
+		startAt: true,
+		endAt: true,
+		timeZone: true,
+		precededByWorkSessionId: true,
+		handoverType: true,
+		interClientDistance: true,
+		interClientDuration: true,
+		updatedAt: true
+	},
+	with: {
+		participants: participantsOrdered,
+		transportItems: { columns: transportItemColumns }
 	}
-};
+} as const;
 
 type LogContext = {
-	prisma: PrismaClient;
+	db: DbExecutor;
 	owned: ReturnType<typeof ownedDb>;
 	session: { user: { id: string } };
 };
 
-const participantsCreate = (clientIds: string[]) => ({
-	create: clientIds.map((clientId) => ({ clientId }))
-});
-
 const dayWindow = (date: Date) => {
 	const { from, to } = dayWindowOf(date);
-	return { startAt: { gte: from, lt: to } };
+	return and(gte(workSession.startAt, from), lt(workSession.startAt, to));
 };
+
+/** Reads a Session by id in the shape every Log procedure returns. */
+async function loadSession(db: DbExecutor, id: string) {
+	const loaded = await db.query.workSession.findFirst({
+		...workSessionQuery,
+		where: eq(workSession.id, id)
+	});
+	if (!loaded) throw new ORPCError("NOT_FOUND");
+	return loaded;
+}
+
+async function insertParticipants(
+	db: DbExecutor,
+	workSessionId: string,
+	clientIds: string[]
+) {
+	if (clientIds.length === 0) return;
+	await db
+		.insert(workSessionParticipant)
+		.values(clientIds.map((clientId) => ({ workSessionId, clientId })));
+}
 
 /** The Session as it currently stands - what a dropped stale write returns. */
 async function readBack(ctx: LogContext, id: string) {
 	const current = await ctx.owned.workSession.findFirst({
-		where: { id },
-		select: workSessionSelect
+		...workSessionQuery,
+		where: eq(workSession.id, id)
 	});
 	if (!current) throw new ORPCError("NOT_FOUND");
 	return current;
@@ -126,25 +171,43 @@ async function createTransportItem(
 ) {
 	await ctx.owned.workSession.assert(item.workSessionId);
 
+	const returned = {
+		id: workSessionTransportItem.id,
+		type: workSessionTransportItem.type,
+		amount: workSessionTransportItem.amount,
+		note: workSessionTransportItem.note
+	};
+
 	if (item.id) {
-		const existing = await ctx.prisma.workSessionTransportItem.findFirst({
-			where: { id: item.id, workSession: { ownerId: ctx.session.user.id } },
-			select: { id: true, type: true, amount: true, note: true }
-		});
+		const [existing] = await ctx.db
+			.select(returned)
+			.from(workSessionTransportItem)
+			.innerJoin(
+				workSession,
+				eq(workSessionTransportItem.workSessionId, workSession.id)
+			)
+			.where(
+				and(
+					eq(workSessionTransportItem.id, item.id),
+					eq(workSession.ownerId, ctx.session.user.id)
+				)
+			)
+			.limit(1);
 		// A replayed capture that already synced is a no-op, never a duplicate.
 		if (existing) return existing;
 	}
 
-	return ctx.prisma.workSessionTransportItem.create({
-		data: {
+	const [created] = await ctx.db
+		.insert(workSessionTransportItem)
+		.values({
 			id: item.id,
 			workSessionId: item.workSessionId,
 			type: item.type,
-			amount: item.amount,
+			amount: toDecimal(item.amount),
 			note: item.note
-		},
-		select: { id: true, type: true, amount: true, note: true }
-	});
+		})
+		.returning(returned);
+	return created;
 }
 
 // A composition change is an In-Place Handover: the current Session closes at
@@ -158,23 +221,23 @@ async function splitAtPivot(
 ) {
 	if (input.newWorkSessionId) {
 		const replayed = await ctx.owned.workSession.findFirst({
-			where: { id: input.newWorkSessionId },
-			select: workSessionSelect
+			...workSessionQuery,
+			where: eq(workSession.id, input.newWorkSessionId)
 		});
 		if (replayed) return replayed;
 	}
 
 	const session = await ctx.owned.workSession.findFirst({
-		where: { id: input.workSessionId },
-		select: {
+		columns: {
 			id: true,
 			startAt: true,
 			endAt: true,
 			timeZone: true,
 			ownerId: true,
-			updatedAt: true,
-			participants: participantsOrdered
-		}
+			updatedAt: true
+		},
+		with: { participants: participantsOrdered },
+		where: eq(workSession.id, input.workSessionId)
 	});
 	if (!session) throw new ORPCError("NOT_FOUND");
 
@@ -192,25 +255,27 @@ async function splitAtPivot(
 		)
 	);
 
-	return ctx.prisma.$transaction(async (tx) => {
-		await tx.workSession.update({
-			where: { id: session.id },
-			data: { endAt: pivot, updatedAt: input.updatedAt }
-		});
+	return ctx.db.transaction(async (tx) => {
+		await tx
+			.update(workSession)
+			.set({ endAt: pivot, updatedAt: input.updatedAt })
+			.where(eq(workSession.id, session.id));
 
-		return tx.workSession.create({
-			data: {
+		const [created] = await tx
+			.insert(workSession)
+			.values({
 				id: input.newWorkSessionId,
 				ownerId: session.ownerId,
 				startAt: pivot,
 				timeZone: session.timeZone,
 				precededByWorkSessionId: session.id,
 				handoverType: "IN_PLACE",
-				updatedAt: input.updatedAt,
-				participants: participantsCreate(clientIds)
-			},
-			select: workSessionSelect
-		});
+				updatedAt: input.updatedAt
+			})
+			.returning({ id: workSession.id });
+		await insertParticipants(tx, created.id, clientIds);
+
+		return loadSession(tx, created.id);
 	});
 }
 
@@ -224,8 +289,8 @@ export const logRouter = {
 		// delayed duplicate upload never re-runs the handover below.
 		if (input.id) {
 			const existing = await ctx.owned.workSession.findFirst({
-				where: { id: input.id },
-				select: workSessionSelect
+				...workSessionQuery,
+				where: eq(workSession.id, input.id)
 			});
 			if (existing) return existing;
 		}
@@ -236,8 +301,8 @@ export const logRouter = {
 		// auto-closes the previous at the moment the new one begins, which
 		// has to fall on the open Session's own day.
 		const open = await ctx.owned.workSession.findFirst({
-			where: { endAt: null },
-			select: { id: true, startAt: true, timeZone: true }
+			columns: { id: true, startAt: true, timeZone: true },
+			where: isNull(workSession.endAt)
 		});
 
 		if (open) {
@@ -252,35 +317,37 @@ export const logRouter = {
 			}
 		}
 
-		return ctx.prisma.$transaction(async (tx) => {
+		return ctx.db.transaction(async (tx) => {
 			if (open) {
-				await tx.workSession.update({
-					where: { id: open.id },
+				await tx
+					.update(workSession)
 					// Stamped with the new Session's tap time so a later-queued
 					// stamped write to the auto-closed Session isn't dropped as
 					// stale by last-write-wins.
-					data: { endAt: startAt, updatedAt: input.updatedAt }
-				});
+					.set({ endAt: startAt, updatedAt: input.updatedAt })
+					.where(eq(workSession.id, open.id));
 			}
 
-			return tx.workSession.create({
-				data: {
+			const [created] = await tx
+				.insert(workSession)
+				.values({
 					id: input.id,
 					ownerId: ctx.session.user.id,
 					startAt,
 					timeZone,
-					updatedAt: input.updatedAt,
-					participants: participantsCreate(input.clientIds)
-				},
-				select: workSessionSelect
-			});
+					updatedAt: input.updatedAt
+				})
+				.returning({ id: workSession.id });
+			await insertParticipants(tx, created.id, input.clientIds);
+
+			return loadSession(tx, created.id);
 		});
 	}),
 
 	end: authed.log.end.handler(async ({ context: ctx, input }) => {
 		const session = await ctx.owned.workSession.findFirst({
-			where: { id: input.id },
-			select: { id: true, startAt: true, timeZone: true, updatedAt: true }
+			columns: { id: true, startAt: true, timeZone: true, updatedAt: true },
+			where: eq(workSession.id, input.id)
 		});
 		if (!session) throw new ORPCError("NOT_FOUND");
 
@@ -292,11 +359,14 @@ export const logRouter = {
 			assertEndsSameDayAfterStart(session.startAt, endAt, session.timeZone)
 		);
 
-		return ctx.prisma.workSession.update({
-			where: { id: session.id },
-			data: { endAt, updatedAt: input.updatedAt },
-			select: workSessionSelect
-		});
+		const [updated] = await ctx.db
+			.update(workSession)
+			.set({ endAt, updatedAt: input.updatedAt })
+			.where(eq(workSession.id, session.id))
+			.returning({ id: workSession.id });
+		if (!updated) throw new ORPCError("NOT_FOUND");
+
+		return loadSession(ctx.db, updated.id);
 	}),
 
 	edit: authed.log.edit.handler(async ({ context: ctx, input }) => {
@@ -307,9 +377,9 @@ export const logRouter = {
 		// Raw (unscoped) read by design: the upsert must distinguish "exists
 		// but unowned" (NOT_FOUND) from "absent, safe to create with this
 		// client-generated id" - ctx.owned can't express that.
-		const existing = await ctx.prisma.workSession.findUnique({
-			where: { id: input.id },
-			select: { id: true, ownerId: true, updatedAt: true, timeZone: true }
+		const existing = await ctx.db.query.workSession.findFirst({
+			columns: { id: true, ownerId: true, updatedAt: true, timeZone: true },
+			where: eq(workSession.id, input.id)
 		});
 		if (existing && existing.ownerId !== ctx.session.user.id) {
 			throw new ORPCError("NOT_FOUND");
@@ -338,8 +408,8 @@ export const logRouter = {
 		// Session Open (or backfills a new Open one) must not create a second.
 		if (!endAt) {
 			const open = await ctx.owned.workSession.findFirst({
-				where: { endAt: null, id: { not: input.id } },
-				select: { id: true }
+				columns: { id: true },
+				where: and(isNull(workSession.endAt), ne(workSession.id, input.id))
 			});
 			if (open) {
 				throw new ORPCError("CONFLICT", {
@@ -350,52 +420,54 @@ export const logRouter = {
 
 		const data = { startAt, endAt, timeZone, updatedAt: input.updatedAt };
 
-		return ctx.prisma.$transaction(async (tx) => {
+		const transportItems = input.transportItems?.map((item) => ({
+			...item,
+			amount: toDecimal(item.amount)
+		}));
+
+		return ctx.db.transaction(async (tx) => {
 			if (existing) {
-				await tx.workSessionParticipant.deleteMany({
-					where: { workSessionId: existing.id }
-				});
+				await tx
+					.delete(workSessionParticipant)
+					.where(eq(workSessionParticipant.workSessionId, existing.id));
 				// Full-replace when provided; omitting the field leaves the
 				// captured trips and costs alone.
-				if (input.transportItems) {
-					await tx.workSessionTransportItem.deleteMany({
-						where: { workSessionId: existing.id }
-					});
+				if (transportItems) {
+					await tx
+						.delete(workSessionTransportItem)
+						.where(eq(workSessionTransportItem.workSessionId, existing.id));
 				}
-				return tx.workSession.update({
-					where: { id: existing.id },
-					data: {
-						...data,
-						participants: participantsCreate(input.clientIds),
-						transportItems: input.transportItems
-							? { create: input.transportItems }
-							: undefined
-					},
-					select: workSessionSelect
+				await tx
+					.update(workSession)
+					.set(data)
+					.where(eq(workSession.id, existing.id));
+			} else {
+				await tx.insert(workSession).values({
+					...data,
+					id: input.id,
+					ownerId: ctx.session.user.id
 				});
 			}
 
-			return tx.workSession.create({
-				data: {
-					...data,
-					id: input.id,
-					ownerId: ctx.session.user.id,
-					participants: participantsCreate(input.clientIds),
-					transportItems: input.transportItems
-						? { create: input.transportItems }
-						: undefined
-				},
-				select: workSessionSelect
-			});
+			await insertParticipants(tx, input.id, input.clientIds);
+			if (transportItems?.length) {
+				await tx
+					.insert(workSessionTransportItem)
+					.values(
+						transportItems.map((item) => ({ ...item, workSessionId: input.id }))
+					);
+			}
+
+			return loadSession(tx, input.id);
 		});
 	}),
 
 	delete: authed.log.delete.handler(async ({ context: ctx, input }) => {
 		// Scoped deleteMany keeps this idempotent for offline replays and a
 		// no-op against other Providers' Sessions.
-		await ctx.prisma.workSession.deleteMany({
-			where: { id: input.id, ownerId: ctx.session.user.id }
-		});
+		await ctx.db
+			.delete(workSession)
+			.where(ctx.owned.workSession.where(eq(workSession.id, input.id)));
 		return true;
 	}),
 
@@ -415,12 +487,12 @@ export const logRouter = {
 	captureHandover: authed.log.captureHandover.handler(
 		async ({ context: ctx, input }) => {
 			const session = await ctx.owned.workSession.findFirst({
-				where: { id: input.workSessionId },
-				select: { id: true, startAt: true, timeZone: true, updatedAt: true }
+				columns: { id: true, startAt: true, timeZone: true, updatedAt: true },
+				where: eq(workSession.id, input.workSessionId)
 			});
 			const preceding = await ctx.owned.workSession.findFirst({
-				where: { id: input.precededByWorkSessionId },
-				select: { id: true, startAt: true, endAt: true, timeZone: true }
+				columns: { id: true, startAt: true, endAt: true, timeZone: true },
+				where: eq(workSession.id, input.precededByWorkSessionId)
 			});
 			if (!session || !preceding) {
 				throw new ORPCError("NOT_FOUND");
@@ -429,35 +501,40 @@ export const logRouter = {
 
 			const isTravel = input.handoverType === "TRAVEL";
 
-			const workSession = isStale(session, input.updatedAt)
+			const stale = isStale(session, input.updatedAt);
+			if (!stale) {
+				await ctx.db
+					.update(workSession)
+					.set({
+						precededByWorkSessionId: preceding.id,
+						handoverType: input.handoverType,
+						interClientDistance: isTravel
+							? toDecimal(input.interClientDistance)
+							: null,
+						interClientDuration: isTravel
+							? toDecimal(input.interClientDuration ?? null)
+							: null,
+						updatedAt: input.updatedAt
+					})
+					.where(eq(workSession.id, session.id));
+			}
+			const stored = stale
 				? await readBack(ctx, session.id)
-				: await ctx.prisma.workSession.update({
-						where: { id: session.id },
-						data: {
-							precededByWorkSessionId: preceding.id,
-							handoverType: input.handoverType,
-							interClientDistance: isTravel ? input.interClientDistance : null,
-							interClientDuration: isTravel
-								? (input.interClientDuration ?? null)
-								: null,
-							updatedAt: input.updatedAt
-						},
-						select: workSessionSelect
-					});
+				: await loadSession(ctx.db, session.id);
 
 			// The gap between the two stamped times is known here, so surface the
 			// pre-fill and the fits-the-gap warning to the capture UI. Warn, never
 			// block - the billable clamp is applied at Promotion. Computed from the
 			// row as stored, so a dropped stale replay reports what actually won.
 			const { exceedsGap } = billableTravelDuration(
-				workSession.interClientDuration === null
+				stored.interClientDuration === null
 					? null
-					: Number(workSession.interClientDuration),
+					: Number(stored.interClientDuration),
 				gapMinutes
 			);
 
 			return {
-				workSession,
+				workSession: stored,
 				gapMinutes,
 				defaultDuration: defaultTravelDuration(gapMinutes),
 				exceedsGap
@@ -487,9 +564,7 @@ export const logRouter = {
 	promoteDay: authed.log.promoteDay.handler(async ({ context: ctx, input }) => {
 		const sessions = (
 			await ctx.owned.workSession.findMany({
-				where: dayWindow(input.date),
-				orderBy: { startAt: "asc" },
-				select: {
+				columns: {
 					id: true,
 					startAt: true,
 					endAt: true,
@@ -497,29 +572,36 @@ export const logRouter = {
 					precededByWorkSessionId: true,
 					handoverType: true,
 					interClientDistance: true,
-					interClientDuration: true,
+					interClientDuration: true
+				},
+				with: {
 					participants: participantsOrdered,
 					transportItems: {
-						select: { type: true, amount: true, note: true }
+						columns: { type: true, amount: true, note: true }
 					}
-				}
+				},
+				where: dayWindow(input.date),
+				orderBy: asc(workSession.startAt)
 			})
 		).filter(isOnDay(input.date));
 
 		const closed = enforce(() => promotableDay(sessions));
 
-		const user = await ctx.prisma.user.findUniqueOrThrow({
-			where: { id: ctx.session.user.id },
-			select: { defaultSupportItemId: true, defaultGroupSupportItemId: true }
+		const user = await ctx.db.query.user.findFirst({
+			columns: { defaultSupportItemId: true, defaultGroupSupportItemId: true },
+			where: eq(userTable.id, ctx.session.user.id)
 		});
+		if (!user) throw new ORPCError("NOT_FOUND");
 
 		const supportItemIdBySession = enforce(() =>
 			supportItemsForSessions(sessions, user, input.supportItemOverrides)
 		);
 
 		const supportItems = await ctx.owned.supportItem.findMany({
-			where: { id: { in: [...new Set(supportItemIdBySession.values())] } },
-			select: { id: true, isGroup: true }
+			columns: { id: true, isGroup: true },
+			where: inArray(supportItem.id, [
+				...new Set(supportItemIdBySession.values())
+			])
 		});
 		enforce(() =>
 			assertSupportItemsFit(
@@ -534,7 +616,7 @@ export const logRouter = {
 			promotedActivities(closed, supportItemIdBySession, input.date)
 		);
 
-		return ctx.prisma.$transaction(async (tx) => {
+		return ctx.db.transaction(async (tx) => {
 			// Provider Travel bills once per Session, on the primary Activity:
 			// mirrors never join the Trip. Home legs derive from the Clients'
 			// stored distances through the same allocation engine as manually
@@ -568,9 +650,14 @@ export const logRouter = {
 				}
 			);
 
-			await tx.workSession.deleteMany({
-				where: { id: { in: sessions.map((session) => session.id) } }
-			});
+			if (sessions.length > 0) {
+				await tx.delete(workSession).where(
+					inArray(
+						workSession.id,
+						sessions.map((session) => session.id)
+					)
+				);
+			}
 
 			return { activityIds: activities.map((a) => a.id), tripId };
 		});
@@ -583,14 +670,23 @@ export const logRouter = {
 	// so captured work never silently disappears from the Log.
 	listByClient: authed.log.listByClient.handler(async ({ context: ctx }) => {
 		const clients = await ctx.owned.client.findMany({
-			where: { OR: [{ active: true }, { workSessions: { some: {} } }] },
-			select: { id: true, name: true },
-			orderBy: { name: "asc" }
+			columns: { id: true, name: true },
+			where: (fields, { or }) =>
+				or(
+					eq(fields.active, true),
+					exists(
+						ctx.db
+							.select({ clientId: workSessionParticipant.clientId })
+							.from(workSessionParticipant)
+							.where(eq(workSessionParticipant.clientId, fields.id))
+					)
+				),
+			orderBy: asc(clientTable.name)
 		});
 
 		const sessions = await ctx.owned.workSession.findMany({
-			select: workSessionSelect,
-			orderBy: { startAt: "asc" }
+			...workSessionQuery,
+			orderBy: asc(workSession.startAt)
 		});
 
 		return clients.map((client) => ({
@@ -603,9 +699,9 @@ export const logRouter = {
 
 	listByDay: authed.log.listByDay.handler(async ({ context: ctx, input }) => {
 		const sessions = await ctx.owned.workSession.findMany({
+			...workSessionQuery,
 			where: dayWindow(input.date),
-			select: workSessionSelect,
-			orderBy: { startAt: "asc" }
+			orderBy: asc(workSession.startAt)
 		});
 		return sessions.filter(isOnDay(input.date));
 	})

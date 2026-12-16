@@ -1,38 +1,33 @@
 import {
-	ActivityTransportType,
-	InvoiceStatus,
-	Prisma,
-	RateType,
+	toDecimal,
+	type Activity,
+	type activityTransportItem,
+	type Client,
+	type Invoice,
+	type SupportItem,
+	type SupportItemRates,
 	type User
-} from "../../generated/prisma/client";
+} from "@melvin/db";
 import type { InvoicePdfData } from "../pdf/pdf-generation";
 
 /**
  * Hand-authored invoice fixtures for the PDF golden-master tests.
  *
- * Each fixture is shaped exactly like the data `generatePDF` reads from
- * Prisma:
- *   1. `prisma.invoice.findUnique({ where }).client({ select: { id } })`
- *   2. `prisma.invoice.findFirst({ include: { client, activities: {
- *      include: { supportItem: { include: { supportItemRates } },
- *      transportItems } } } })`
- *   3. `prisma.user.findUnique({ where: { id: invoice.ownerId } })`
+ * Each fixture is shaped exactly like the invoice and user rows
+ * `loadInvoiceForPdf` reads: the invoice with its client and its activities,
+ * each with its support item (and that item's rates) and transport items.
  *
  * All values are fixed literals — no faker, no dates derived from "now" —
  * so the generated PDFs are byte-stable in content across runs.
  */
 
-export type FixtureInvoice = Prisma.InvoiceGetPayload<{
-	include: {
-		client: true;
-		activities: {
-			include: {
-				supportItem: { include: { supportItemRates: true } };
-				transportItems: true;
-			};
-		};
-	};
-}>;
+export type FixtureInvoice = Invoice & {
+	client: Client;
+	activities: (Activity & {
+		supportItem: SupportItem & { supportItemRates: SupportItemRates[] };
+		transportItems: (typeof activityTransportItem.$inferSelect)[];
+	})[];
+};
 
 type FixtureActivity = FixtureInvoice["activities"][number];
 type FixtureSupportItem = FixtureActivity["supportItem"];
@@ -48,10 +43,10 @@ export interface InvoiceFixture {
 
 const FIXED_TIMESTAMP = new Date("2023-01-01T00:00:00.000Z");
 
-/** A calendar date stored the way Prisma returns a `@db.Date` column. */
+/** A calendar date stored the way the database returns a `date` column. */
 const day = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
-/** A time-of-day stored the way Prisma returns a `@db.Time` column. */
+/** A time-of-day stored the way the database returns a `time` column. */
 const time = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00.000Z`);
 
 const makeUser = (
@@ -69,7 +64,7 @@ const makeUser = (
 	bankName: "Sample Bank",
 	bankNumber: BigInt("987654321"),
 	bsb: 123456,
-	transitRatePerKm: new Prisma.Decimal(0.85),
+	transitRatePerKm: toDecimal(0.85),
 	defaultSupportItemId: null,
 	defaultGroupSupportItemId: null,
 	...overrides
@@ -109,16 +104,16 @@ const makeSupportItem = (
 	createdAt: FIXED_TIMESTAMP,
 	updatedAt: FIXED_TIMESTAMP,
 	description: "Access Community Social and Rec Activ - Standard",
-	rateType: RateType.HOUR,
+	rateType: "HOUR",
 	isGroup: false,
 	weekdayCode: "04_104_0125_6_1",
 	weeknightCode: "04_103_0125_6_1",
 	saturdayCode: "04_105_0125_6_1",
 	sundayCode: "04_106_0125_6_1",
-	weekdayRate: new Prisma.Decimal(62.17),
-	weeknightRate: new Prisma.Decimal(68.5),
-	saturdayRate: new Prisma.Decimal(87.51),
-	sundayRate: new Prisma.Decimal(112.85),
+	weekdayRate: toDecimal(62.17),
+	weeknightRate: toDecimal(68.5),
+	saturdayRate: toDecimal(87.51),
+	sundayRate: toDecimal(112.85),
 	ownerId: `user_${fixtureName}`,
 	supportItemRates: [],
 	...overrides
@@ -146,10 +141,10 @@ const makeGroupSupportItem = (
 		weeknightCode: "04_103_0136_6_1",
 		saturdayCode: "04_104_0136_6_1",
 		sundayCode: "04_105_0136_6_1",
-		weekdayRate: new Prisma.Decimal(124.34),
-		weeknightRate: new Prisma.Decimal(137),
-		saturdayRate: new Prisma.Decimal(175.02),
-		sundayRate: new Prisma.Decimal(225.7),
+		weekdayRate: toDecimal(124.34),
+		weeknightRate: toDecimal(137),
+		saturdayRate: toDecimal(175.02),
+		sundayRate: toDecimal(225.7),
 		...overrides
 	});
 
@@ -177,8 +172,8 @@ const makeTransportItem = (
 ): FixtureTransportItem => ({
 	id: `transportitem_${fixtureName}_${index}`,
 	activityId: `activity_${fixtureName}_1`,
-	type: ActivityTransportType.DISTANCE,
-	amount: new Prisma.Decimal(0),
+	type: "DISTANCE",
+	amount: toDecimal(0),
 	note: null,
 	...overrides
 });
@@ -222,7 +217,7 @@ const makeInvoice = (
 	invoiceNo,
 	billTo: null,
 	date: day("2023-02-01"),
-	status: InvoiceStatus.CREATED,
+	status: "CREATED",
 	clientId: `client_${fixtureName}`,
 	ownerId: `user_${fixtureName}`,
 	client: makeClient(fixtureName),
@@ -283,8 +278,8 @@ const clientCustomRates = (() => {
 	const supportItem = makeSupportItem(name, {
 		supportItemRates: [
 			makeSupportItemRates(name, {
-				weekdayRate: new Prisma.Decimal(60),
-				saturdayRate: new Prisma.Decimal(80)
+				weekdayRate: toDecimal(60),
+				saturdayRate: toDecimal(80)
 			})
 		]
 	});
@@ -314,12 +309,12 @@ const kmRateType = makeFixture(
 			itemDistance: 34,
 			supportItem: makeSupportItem("km-rate-type", {
 				description: "Activity Based Transport",
-				rateType: RateType.KM,
+				rateType: "KM",
 				weekdayCode: "04_590_0125_6_1",
 				weeknightCode: null,
 				saturdayCode: null,
 				sundayCode: null,
-				weekdayRate: new Prisma.Decimal(0.97),
+				weekdayRate: toDecimal(0.97),
 				weeknightRate: null,
 				saturdayRate: null,
 				sundayRate: null
@@ -336,8 +331,8 @@ const transitSolo = makeFixture(
 	"transit-solo",
 	makeInvoice("transit-solo", "TRANSIT-1", [
 		makeActivity("transit-solo", 1, {
-			transitDuration: new Prisma.Decimal(30),
-			transitDistance: new Prisma.Decimal(15)
+			transitDuration: toDecimal(30),
+			transitDistance: toDecimal(15)
 		})
 	])
 );
@@ -353,8 +348,8 @@ const transitGroup = makeFixture(
 	"transit-group",
 	makeInvoice("transit-group", "TRANSIT-2", [
 		makeActivity("transit-group", 1, {
-			transitDuration: new Prisma.Decimal(30),
-			transitDistance: new Prisma.Decimal(15),
+			transitDuration: toDecimal(30),
+			transitDistance: toDecimal(15),
 			groupSize: 2,
 			supportItem: makeGroupSupportItem("transit-group")
 		})
@@ -375,22 +370,22 @@ const transportAllTypes = (() => {
 			makeActivity(name, 1, {
 				transportItems: [
 					makeTransportItem(name, 1, {
-						type: ActivityTransportType.DISTANCE,
-						amount: new Prisma.Decimal(22)
+						type: "DISTANCE",
+						amount: toDecimal(22)
 					}),
 					makeTransportItem(name, 2, {
-						type: ActivityTransportType.PARKING,
-						amount: new Prisma.Decimal(8.5),
+						type: "PARKING",
+						amount: toDecimal(8.5),
 						note: "Airport parking"
 					}),
 					makeTransportItem(name, 3, {
-						type: ActivityTransportType.TOLL,
-						amount: new Prisma.Decimal(5.7),
+						type: "TOLL",
+						amount: toDecimal(5.7),
 						note: "CityLink"
 					}),
 					makeTransportItem(name, 4, {
-						type: ActivityTransportType.OTHER,
-						amount: new Prisma.Decimal(12),
+						type: "OTHER",
+						amount: toDecimal(12),
 						note: null
 					})
 				]
@@ -408,8 +403,8 @@ const transportGroupDistance = makeFixture(
 			groupSize: 2,
 			transportItems: [
 				makeTransportItem("transport-group-distance", 1, {
-					type: ActivityTransportType.DISTANCE,
-					amount: new Prisma.Decimal(22)
+					type: "DISTANCE",
+					amount: toDecimal(22)
 				})
 			]
 		})
@@ -427,15 +422,15 @@ const transportGroupThreeParticipants = makeFixture(
 	makeInvoice("transport-group-three-participants", "GROUP3-1", [
 		makeActivity("transport-group-three-participants", 1, {
 			supportItem: makeGroupSupportItem("transport-group-three-participants", {
-				weekdayRate: new Prisma.Decimal(70.2)
+				weekdayRate: toDecimal(70.2)
 			}),
 			groupSize: 3,
-			transitDuration: new Prisma.Decimal(30),
-			transitDistance: new Prisma.Decimal(15),
+			transitDuration: toDecimal(30),
+			transitDistance: toDecimal(15),
 			transportItems: [
 				makeTransportItem("transport-group-three-participants", 1, {
-					type: ActivityTransportType.DISTANCE,
-					amount: new Prisma.Decimal(22)
+					type: "DISTANCE",
+					amount: toDecimal(22)
 				})
 			]
 		})
@@ -469,7 +464,7 @@ const kitchenSink = (() => {
 	const name = "kitchen-sink";
 	const supportItem = makeSupportItem(name, {
 		supportItemRates: [
-			makeSupportItemRates(name, { saturdayRate: new Prisma.Decimal(80) })
+			makeSupportItemRates(name, { saturdayRate: toDecimal(80) })
 		]
 	});
 
@@ -481,18 +476,18 @@ const kitchenSink = (() => {
 			[
 				makeActivity(name, 1, {
 					supportItem,
-					transitDuration: new Prisma.Decimal(30),
-					transitDistance: new Prisma.Decimal(15),
+					transitDuration: toDecimal(30),
+					transitDistance: toDecimal(15),
 					transportItems: [
 						makeTransportItem(name, 1, {
 							activityId: `activity_${name}_1`,
-							type: ActivityTransportType.DISTANCE,
-							amount: new Prisma.Decimal(10)
+							type: "DISTANCE",
+							amount: toDecimal(10)
 						}),
 						makeTransportItem(name, 2, {
 							activityId: `activity_${name}_1`,
-							type: ActivityTransportType.PARKING,
-							amount: new Prisma.Decimal(8.5),
+							type: "PARKING",
+							amount: toDecimal(8.5),
 							note: "Hospital car park"
 						})
 					]
@@ -559,10 +554,10 @@ const noPaymentFooter = makeFixture(
  */
 const makeCommunityAccessItem = (fixtureName: string): FixtureSupportItem =>
 	makeSupportItem(fixtureName, {
-		weekdayRate: new Prisma.Decimal(70.23),
-		weeknightRate: new Prisma.Decimal(77.38),
-		saturdayRate: new Prisma.Decimal(98.83),
-		sundayRate: new Prisma.Decimal(126.31)
+		weekdayRate: toDecimal(70.23),
+		weeknightRate: toDecimal(77.38),
+		saturdayRate: toDecimal(98.83),
+		sundayRate: toDecimal(126.31)
 	});
 
 /**
@@ -655,7 +650,7 @@ const planManagedWeek = (() => {
 		weeknightCode: null,
 		saturdayCode: null,
 		sundayCode: null,
-		weekdayRate: new Prisma.Decimal(70.2),
+		weekdayRate: toDecimal(70.2),
 		weeknightRate: null,
 		saturdayRate: null,
 		sundayRate: null
@@ -676,12 +671,12 @@ const planManagedWeek = (() => {
 					supportItemId: `supportitem_${name}_group`,
 					supportItem: groupActivities,
 					groupSize: 2,
-					transitDuration: new Prisma.Decimal(25),
-					transitDistance: new Prisma.Decimal(13),
+					transitDuration: toDecimal(25),
+					transitDistance: toDecimal(13),
 					transportItems: [
 						makeTransportItem(name, 1, {
 							activityId: `activity_${name}_1`,
-							amount: new Prisma.Decimal(30)
+							amount: toDecimal(30)
 						})
 					]
 				}),
@@ -698,12 +693,12 @@ const planManagedWeek = (() => {
 					startTime: time("09:00"),
 					endTime: time("14:30"),
 					supportItem: communityAccess,
-					transitDuration: new Prisma.Decimal(30),
-					transitDistance: new Prisma.Decimal(26),
+					transitDuration: toDecimal(30),
+					transitDistance: toDecimal(26),
 					transportItems: [
 						makeTransportItem(name, 2, {
 							activityId: `activity_${name}_3`,
-							amount: new Prisma.Decimal(46)
+							amount: toDecimal(46)
 						})
 					]
 				}),
@@ -713,12 +708,12 @@ const planManagedWeek = (() => {
 					startTime: time("06:15"),
 					endTime: time("10:20"),
 					supportItem: communityAccess,
-					transitDuration: new Prisma.Decimal(30),
-					transitDistance: new Prisma.Decimal(26),
+					transitDuration: toDecimal(30),
+					transitDistance: toDecimal(26),
 					transportItems: [
 						makeTransportItem(name, 3, {
 							activityId: `activity_${name}_4`,
-							amount: new Prisma.Decimal(32)
+							amount: toDecimal(32)
 						})
 					]
 				})
@@ -762,44 +757,6 @@ export const getFixture = (name: string): InvoiceFixture => {
 
 	return fixture;
 };
-
-/**
- * Builds the mock module shape for `vi.mock("../prisma", ...)`.
- *
- * `generatePDF(invoiceId, ownerId)` runs two queries:
- *   1. `findFirst({ where: { id, ownerId }, select: { clientId } })`
- *   2. `findFirst({ where: { id, ownerId }, include: { ... } })`
- * Both require id AND ownerId to match.
- */
-export const mockPrismaForFixtures = (fixtures: InvoiceFixture[]) => {
-	const byInvoiceId = new Map(fixtures.map((f) => [f.invoice.id, f]));
-	const byUserId = new Map(fixtures.map((f) => [f.user.id, f]));
-
-	return {
-		default: {
-			invoice: {
-				findFirst: async ({
-					where
-				}: {
-					where: { id: string; ownerId?: string };
-				}) => {
-					const fixture = byInvoiceId.get(where.id);
-					if (!fixture) return null;
-					if (where.ownerId && fixture.invoice.ownerId !== where.ownerId)
-						return null;
-					return fixture.invoice;
-				}
-			},
-			user: {
-				findUnique: async ({ where }: { where: { id: string } }) =>
-					byUserId.get(where.id)?.user ?? null
-			}
-		}
-	};
-};
-
-export const mockPrismaForFixture = (fixture: InvoiceFixture) =>
-	mockPrismaForFixtures([fixture]);
 
 /** Builds `renderInvoicePdf`'s input shape directly from a fixture. */
 export const toRenderInput = (fixture: InvoiceFixture): InvoicePdfData => ({

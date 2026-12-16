@@ -43,7 +43,9 @@ const eslintConfig = defineConfig([
 							group: [
 								"@/*",
 								"@melvin/*",
-								"@prisma/*",
+								"drizzle-orm",
+								"drizzle-orm/*",
+								"pg",
 								"@orpc/*",
 								"next",
 								"next/*",
@@ -74,7 +76,11 @@ const eslintConfig = defineConfig([
 								"@melvin/api/*",
 								"@melvin/web",
 								"@melvin/web/*",
-								"@prisma/*",
+								"@melvin/db",
+								"@melvin/db/*",
+								"drizzle-orm",
+								"drizzle-orm/*",
+								"pg",
 								"@orpc/server",
 								"@orpc/server/*",
 								"next",
@@ -93,7 +99,11 @@ const eslintConfig = defineConfig([
 		}
 	},
 	{
-		files: ["packages/api/src/**", "packages/api/prisma/**"],
+		files: [
+			"packages/api/src/**",
+			"packages/api/scripts/**",
+			"packages/db/src/**"
+		],
 		rules: {
 			"no-restricted-imports": [
 				"error",
@@ -111,7 +121,40 @@ const eslintConfig = defineConfig([
 								"react/*"
 							],
 							message:
-								"packages/api implements the contract without Next or the web app, so a standalone server can host it."
+								"packages/api and packages/db run without Next or the web app, so a standalone server can host them."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		files: ["apps/web/src/**"],
+		ignores: ["apps/web/src/**/*.integration.test.ts"],
+		rules: {
+			"no-restricted-imports": [
+				"error",
+				{
+					paths: [
+						{
+							name: "dayjs",
+							message: "Use date-fns (+ @date-fns/tz for UTC) instead of dayjs."
+						}
+					],
+					patterns: [
+						{
+							group: ["dayjs/*"],
+							message: "Use date-fns (+ @date-fns/tz for UTC) instead of dayjs."
+						},
+						{
+							group: [
+								"@melvin/db",
+								"@melvin/db/*",
+								"drizzle-orm",
+								"drizzle-orm/*"
+							],
+							message:
+								"The web app reaches the database only through @melvin/api."
 						}
 					]
 				}
@@ -124,7 +167,7 @@ const eslintConfig = defineConfig([
 		"**/build/**",
 		"apps/web/public/**",
 		"**/next-env.d.ts",
-		"**/generated/**",
+		"**/dist/**",
 		"**/playwright-report/**",
 		"**/test-results/**",
 		".claude/worktrees/**"

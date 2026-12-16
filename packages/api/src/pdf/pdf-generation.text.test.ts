@@ -1,22 +1,11 @@
 // @vitest-environment node
-import generatePDF, { renderInvoicePdf } from "./pdf-generation";
-import {
-	getFixture,
-	invoiceFixtures,
-	toRenderInput
-} from "../testing/invoice-fixtures";
+import { renderInvoicePdf } from "./pdf-generation";
+import { invoiceFixtures, toRenderInput } from "../testing/invoice-fixtures";
 import { extractPdfText } from "../testing/pdf-test-utils";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
 // pdfjs breaks under the project-default jsdom environment, hence the
 // node environment directive above
-
-vi.mock("../prisma", async () => {
-	const { invoiceFixtures, mockPrismaForFixtures } =
-		await import("../testing/invoice-fixtures");
-
-	return mockPrismaForFixtures(invoiceFixtures);
-});
 
 /**
  * Named invariants per fixture: support item codes and the grand total.
@@ -191,30 +180,4 @@ describe("invoice PDF text golden masters", () => {
 			await expect(text).toMatchFileSnapshot(`__pdf_text__/${name}.txt`);
 		}
 	);
-});
-
-describe("generatePDF loader", () => {
-	test("loads an invoice by id + ownerId and renders it", async () => {
-		const fixture = getFixture("basic-weekday");
-
-		const { pdfString, fileName } = await generatePDF(
-			fixture.invoice.id,
-			fixture.invoice.ownerId
-		);
-
-		expect(fileName).toEqual(`${fixture.invoice.invoiceNo}.pdf`);
-		expect(pdfString.length).toBeGreaterThan(0);
-	});
-
-	test("returns an empty result when ownerId doesn't match the invoice", async () => {
-		const fixture = getFixture("basic-weekday");
-
-		const { pdfString, fileName } = await generatePDF(
-			fixture.invoice.id,
-			"someone-elses-user-id"
-		);
-
-		expect(pdfString).toEqual("");
-		expect(fileName).toBeNull();
-	});
 });
