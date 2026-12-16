@@ -2,7 +2,7 @@ import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getServerAuthSession } from "./auth";
-import prisma from "./prisma";
+import { db } from "@melvin/db";
 import { router } from "./router";
 
 const rpcHandler = new RPCHandler(router, {
@@ -26,7 +26,7 @@ export async function handleRpcRequest(
 	const { matched } = await rpcHandler.handle(req, res, {
 		prefix,
 		context: {
-			prisma,
+			db,
 			session: session && {
 				user: { id: session.user.id, email: session.user.email }
 			}

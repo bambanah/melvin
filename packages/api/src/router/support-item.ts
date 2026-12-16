@@ -1,10 +1,19 @@
-import { amendFirst, paginate } from "../owned";
+import {
+	activity,
+	client,
+	invoice,
+	supportItem as supportItemTable,
+	supportItemRates,
+	toDecimal
+} from "@melvin/db";
 import { ORPCError } from "@orpc/server";
+import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
+import { amendFirst, paginate } from "../owned";
 import { authed } from "../orpc";
-import { Prisma } from "../../generated/prisma/client";
+import { containsInsensitive } from "../sql";
 import { DEFAULT_LIST_LIMIT } from "./router.constants";
 
-const defaultSupportItemSelect = {
+const defaultSupportItemColumns = {
 	id: true,
 	description: true,
 	rateType: true,
@@ -17,7 +26,22 @@ const defaultSupportItemSelect = {
 	saturdayRate: true,
 	sundayCode: true,
 	sundayRate: true
-} as const satisfies Prisma.SupportItemSelect;
+} as const;
+
+type Rates = {
+	weekdayRate?: number;
+	weeknightRate?: number;
+	saturdayRate?: number;
+	sundayRate?: number;
+};
+
+const toDecimalRates = <T extends Rates>(rates: T) => ({
+	...rates,
+	weekdayRate: toDecimal(rates.weekdayRate),
+	weeknightRate: toDecimal(rates.weeknightRate),
+	saturdayRate: toDecimal(rates.saturdayRate),
+	sundayRate: toDecimal(rates.sundayRate)
+});
 
 export const supportItemRouter = {
 	list: authed.supportItem.list.handler(async ({ context: ctx, input }) => {
@@ -25,25 +49,25 @@ export const supportItemRouter = {
 		const { cursor, description, isGroup } = input;
 
 		const { items: supportItems, nextCursor } = await paginate({
+			db: ctx.db,
+			table: supportItemTable,
+			orderBy: [{ column: supportItemTable.createdAt, direction: "desc" }],
 			limit,
 			cursor,
-			query: ({ take, cursor }) =>
+			query: (page) =>
 				ctx.owned.supportItem.findMany({
-					select: defaultSupportItemSelect,
-					take,
-					where: {
-						description: description
-							? {
-									contains: description,
-									mode: "insensitive"
-								}
+					columns: defaultSupportItemColumns,
+					where: and(
+						description
+							? containsInsensitive(supportItemTable.description, description)
 							: undefined,
-						isGroup
-					},
-					cursor,
-					orderBy: {
-						createdAt: "desc"
-					}
+						isGroup === undefined
+							? undefined
+							: eq(supportItemTable.isGroup, isGroup),
+						page.where
+					),
+					orderBy: page.orderBy,
+					limit: page.limit
 				})
 		});
 
@@ -54,18 +78,8 @@ export const supportItemRouter = {
 	}),
 	byId: authed.supportItem.byId.handler(async ({ context: ctx, input }) => {
 		const supportItem = await ctx.owned.supportItem.findFirst({
-			select: {
-				...defaultSupportItemSelect,
-				weeknightCode: true,
-				weeknightRate: true,
-				saturdayCode: true,
-				saturdayRate: true,
-				sundayCode: true,
-				sundayRate: true
-			},
-			where: {
-				id: input.id
-			}
+			columns: defaultSupportItemColumns,
+			where: eq(supportItemTable.id, input.id)
 		});
 
 		if (!supportItem) {
@@ -75,12 +89,17 @@ export const supportItemRouter = {
 		return supportItem;
 	}),
 	create: authed.supportItem.create.handler(async ({ context: ctx, input }) => {
-		const supportItem = await ctx.prisma.supportItem.create({
-			data: {
+		const [supportItem] = await ctx.db
+			.insert(supportItemTable)
+			.values({
 				...input.supportItem,
+				weekdayRate: toDecimal(input.supportItem.weekdayRate),
+				weeknightRate: toDecimal(input.supportItem.weeknightRate),
+				saturdayRate: toDecimal(input.supportItem.saturdayRate),
+				sundayRate: toDecimal(input.supportItem.sundayRate),
 				ownerId: ctx.session.user.id
-			}
-		});
+			})
+			.returning();
 
 		if (!supportItem) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -97,12 +116,13 @@ export const supportItemRouter = {
 				await ctx.owned.client.assert(input.supportItemRates.clientId);
 			}
 
-			const customRates = await ctx.prisma.supportItemRates.create({
-				data: {
-					...input.supportItemRates,
+			const [customRates] = await ctx.db
+				.insert(supportItemRates)
+				.values({
+					...toDecimalRates(input.supportItemRates),
 					ownerId: ctx.session.user.id
-				}
-			});
+				})
+				.returning();
 
 			if (!customRates) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -116,12 +136,10 @@ export const supportItemRouter = {
 	getCustomRatesForClient: authed.supportItem.getCustomRatesForClient.handler(
 		async ({ context: ctx, input }) => {
 			const customRates = await ctx.owned.supportItemRates.findMany({
-				where: {
-					clientId: input.id
-				},
-				include: {
+				where: eq(supportItemRates.clientId, input.id),
+				with: {
 					supportItem: {
-						select: {
+						columns: {
 							description: true
 						}
 					}
@@ -141,21 +159,24 @@ export const supportItemRouter = {
 		async ({ context: ctx, input }) => {
 			await ctx.owned.supportItem.assert(input.id);
 
-			return ctx.owned.supportItemRates.findMany({
-				where: {
-					supportItemId: input.id,
-					clientId: { not: null }
-				},
-				select: {
-					id: true,
-					weekdayRate: true,
-					weeknightRate: true,
-					saturdayRate: true,
-					sundayRate: true,
-					client: { select: { id: true, name: true } }
-				},
-				orderBy: { client: { name: "asc" } }
-			});
+			return ctx.db
+				.select({
+					id: supportItemRates.id,
+					weekdayRate: supportItemRates.weekdayRate,
+					weeknightRate: supportItemRates.weeknightRate,
+					saturdayRate: supportItemRates.saturdayRate,
+					sundayRate: supportItemRates.sundayRate,
+					client: { id: client.id, name: client.name }
+				})
+				.from(supportItemRates)
+				.innerJoin(client, eq(supportItemRates.clientId, client.id))
+				.where(
+					ctx.owned.supportItemRates.where(
+						eq(supportItemRates.supportItemId, input.id),
+						isNotNull(supportItemRates.clientId)
+					)
+				)
+				.orderBy(asc(client.name));
 		}
 	),
 	updateCustomRate: authed.supportItem.updateCustomRate.handler(
@@ -167,14 +188,11 @@ export const supportItemRouter = {
 				);
 			}
 
-			const customRate = await ctx.prisma.supportItemRates.update({
-				where: {
-					id: input.id
-				},
-				data: {
-					...input.supportItemRates
-				}
-			});
+			const [customRate] = await ctx.db
+				.update(supportItemRates)
+				.set(toDecimalRates(input.supportItemRates))
+				.where(eq(supportItemRates.id, input.id))
+				.returning();
 
 			if (!customRate) {
 				throw new ORPCError("NOT_FOUND", {
@@ -189,11 +207,10 @@ export const supportItemRouter = {
 		async ({ context: ctx, input }) => {
 			await ctx.owned.supportItemRates.assert(input.id);
 
-			const customRate = await ctx.prisma.supportItemRates.delete({
-				where: {
-					id: input.id
-				}
-			});
+			const [customRate] = await ctx.db
+				.delete(supportItemRates)
+				.where(eq(supportItemRates.id, input.id))
+				.returning();
 
 			if (!customRate) {
 				throw new ORPCError("NOT_FOUND", {
@@ -207,12 +224,17 @@ export const supportItemRouter = {
 	update: authed.supportItem.update.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.supportItem.assert(input.supportItem.id);
 
-		const supportItem = await ctx.prisma.supportItem.update({
-			where: {
-				id: input.supportItem.id
-			},
-			data: input.supportItem
-		});
+		const [supportItem] = await ctx.db
+			.update(supportItemTable)
+			.set({
+				...input.supportItem,
+				weekdayRate: toDecimal(input.supportItem.weekdayRate),
+				weeknightRate: toDecimal(input.supportItem.weeknightRate),
+				saturdayRate: toDecimal(input.supportItem.saturdayRate),
+				sundayRate: toDecimal(input.supportItem.sundayRate)
+			})
+			.where(eq(supportItemTable.id, input.supportItem.id))
+			.returning();
 
 		if (!supportItem) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -228,24 +250,24 @@ export const supportItemRouter = {
 		// The schema cascade-deletes Activity rows on SupportItem delete —
 		// without this guard that would silently eat a sent invoice's
 		// frozen-in-spirit activities.
-		const lockedActivity = await ctx.prisma.activity.findFirst({
-			where: {
-				supportItemId: input.id,
-				invoice: { status: { not: "CREATED" } }
-			},
-			select: { invoice: { select: { invoiceNo: true } } }
-		});
-		if (lockedActivity?.invoice) {
-			amendFirst(lockedActivity.invoice.invoiceNo);
+		const [lockedActivity] = await ctx.db
+			.select({ invoiceNo: invoice.invoiceNo })
+			.from(activity)
+			.innerJoin(invoice, eq(activity.invoiceId, invoice.id))
+			.where(
+				and(eq(activity.supportItemId, input.id), ne(invoice.status, "CREATED"))
+			)
+			.limit(1);
+		if (lockedActivity) {
+			amendFirst(lockedActivity.invoiceNo);
 		}
 
-		const supportItem = await ctx.prisma.supportItem.delete({
-			where: {
-				id: input.id
-			}
-		});
+		const [deleted] = await ctx.db
+			.delete(supportItemTable)
+			.where(eq(supportItemTable.id, input.id))
+			.returning({ id: supportItemTable.id });
 
-		if (!supportItem) {
+		if (!deleted) {
 			throw new ORPCError("NOT_FOUND");
 		}
 

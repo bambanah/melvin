@@ -1,4 +1,4 @@
-import prisma from "../prisma";
+import { db, supportItem as supportItemTable } from "@melvin/db";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -17,14 +17,15 @@ async function setupProvider(name: string) {
 	const client = await caller.client.create({
 		client: { name: `${name}'s client` }
 	});
-	const supportItem = await prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: user.id
-		}
-	});
+		})
+		.returning();
 
 	return { user, caller, client, supportItem };
 }

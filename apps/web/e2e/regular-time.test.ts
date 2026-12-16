@@ -1,5 +1,6 @@
 import { stripTimezone } from "@melvin/domain/date-utils";
-import prisma from "@melvin/api/prisma";
+import { activity as activityTable, db } from "@melvin/db";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import { format, subDays } from "date-fns";
 import {
@@ -18,16 +19,17 @@ test("Can set a Client's Regular Time and apply it to several days", async ({
 	const twoDaysAgo = stripTimezone(subDays(new Date(), 2));
 
 	// Yesterday already holds this Client's work, so it starts unticked.
-	const existing = await prisma.activity.create({
-		data: {
+	const [existing] = await db
+		.insert(activityTable)
+		.values({
 			clientId: client.id,
 			supportItemId: supportItem.id,
 			ownerId: client.ownerId,
 			date: yesterday,
 			startTime: new Date("1970-01-01T09:00:00.000Z"),
 			endTime: new Date("1970-01-01T10:00:00.000Z")
-		}
-	});
+		})
+		.returning();
 
 	await page.goto(`/dashboard/clients/${client.id}`);
 	await page.getByRole("button", { name: "Set regular time" }).click();
@@ -57,10 +59,16 @@ test("Can set a Client's Regular Time and apply it to several days", async ({
 	await page.getByRole("button", { name: "Create 2 Activities" }).click();
 	await waitForAlert(page, "2 activities created");
 
-	const created = await prisma.activity.findMany({
-		where: { clientId: client.id, id: { not: existing.id } },
-		orderBy: { date: "asc" }
-	});
+	const created = await db
+		.select()
+		.from(activityTable)
+		.where(
+			and(
+				eq(activityTable.clientId, client.id),
+				ne(activityTable.id, existing.id)
+			)
+		)
+		.orderBy(asc(activityTable.date));
 	expect(created.map((activity) => activity.date)).toEqual([twoDaysAgo, today]);
 	for (const activity of created) {
 		expect(activity.startTime).toEqual(new Date("1970-01-01T14:35:00.000Z"));

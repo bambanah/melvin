@@ -253,7 +253,7 @@ test("Should include activity based transport items in total", () => {
 		])
 	).toEqual(73.87); // 55.47 + 9.90 + 8.50
 
-	// Prisma.Decimal amounts are converted with Number()
+	// Decimal amounts are converted with Number()
 	expect(
 		getTotalCostOfActivities([
 			{

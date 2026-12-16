@@ -2,8 +2,17 @@ import {
 	calculateTripTransit,
 	type TripActivity
 } from "@melvin/domain/trip-utils";
-import prisma from "../prisma";
-import type { User } from "../../generated/prisma/client";
+import {
+	activity as activityTable,
+	client as clientTable,
+	db,
+	interClientLeg,
+	supportItem as supportItemTable,
+	toDecimal,
+	trip as tripTable,
+	type User
+} from "@melvin/db";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -18,25 +27,30 @@ const CLIENT_TRANSIT = [
 ];
 
 async function createTripFixture(owner: User) {
-	const supportItem = await prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Support",
 			weekdayCode: "01",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: owner.id
-		}
-	});
+		})
+		.returning();
 
 	const clients = await Promise.all(
-		CLIENT_TRANSIT.map(({ distanceToClient, travelTimeToClient }, index) =>
-			prisma.client.create({
-				data: {
-					name: `Client ${index + 1}`,
-					ownerId: owner.id,
-					distanceToClient,
-					travelTimeToClient
-				}
-			})
+		CLIENT_TRANSIT.map(
+			async ({ distanceToClient, travelTimeToClient }, index) => {
+				const [created] = await db
+					.insert(clientTable)
+					.values({
+						name: `Client ${index + 1}`,
+						ownerId: owner.id,
+						distanceToClient: toDecimal(distanceToClient),
+						travelTimeToClient: toDecimal(travelTimeToClient)
+					})
+					.returning();
+				return created;
+			}
 		)
 	);
 
@@ -47,43 +61,54 @@ async function createTripFixture(owner: User) {
 	];
 
 	const activities = await Promise.all(
-		clients.map((client, index) =>
-			prisma.activity.create({
-				data: {
+		clients.map(async (client, index) => {
+			const [created] = await db
+				.insert(activityTable)
+				.values({
 					date: new Date("2024-01-01"),
 					startTime: new Date(timeRanges[index][0]),
 					endTime: new Date(timeRanges[index][1]),
 					ownerId: owner.id,
 					clientId: client.id,
 					supportItemId: supportItem.id
-				}
-			})
-		)
+				})
+				.returning();
+			return created;
+		})
 	);
 
 	return { supportItem, clients, activities };
 }
 
-const tripActivitySelect = {
-	id: true,
-	startTime: true,
-	endTime: true,
-	transitDistance: true,
-	transitDuration: true,
-	client: {
-		select: {
-			distanceToClient: true,
-			travelTimeToClient: true,
-			transitRatePerKm: true
-		}
-	}
-} as const;
-
 async function fetchTripActivities(ids: string[]): Promise<TripActivity[]> {
-	return prisma.activity.findMany({
-		where: { id: { in: ids } },
-		select: tripActivitySelect
+	return db.query.activity.findMany({
+		where: inArray(activityTable.id, ids),
+		columns: {
+			id: true,
+			startTime: true,
+			endTime: true,
+			transitDistance: true,
+			transitDuration: true
+		},
+		with: {
+			client: {
+				columns: {
+					distanceToClient: true,
+					travelTimeToClient: true,
+					transitRatePerKm: true
+				}
+			}
+		}
 	});
+}
+
+async function activityById(id: string) {
+	const [found] = await db
+		.select()
+		.from(activityTable)
+		.where(eq(activityTable.id, id));
+	if (!found) throw new Error(`Activity ${id} not found`);
+	return found;
 }
 
 describe("trip.create", () => {
@@ -148,9 +173,7 @@ describe("trip.removeActivity", () => {
 		// calculateTripTransit would compute for a single-activity list — the
 		// uncapped-restore divergence. Asserting against the
 		// router's actual formula here, not against calculateTripTransit.
-		const removed = await prisma.activity.findUniqueOrThrow({
-			where: { id: a2.id }
-		});
+		const removed = await activityById(a2.id);
 		expect(removed.tripId).toBeNull();
 		expect(Number(removed.transitDistance)).toBe(
 			Number(client2.distanceToClient) * 2
@@ -159,9 +182,10 @@ describe("trip.removeActivity", () => {
 			Number(client2.travelTimeToClient) * 2
 		);
 
-		const remainingLegs = await prisma.interClientLeg.findMany({
-			where: { tripId: trip.id }
-		});
+		const remainingLegs = await db
+			.select()
+			.from(interClientLeg)
+			.where(eq(interClientLeg.tripId, trip.id));
 		const remaining = await fetchTripActivities([a1.id, a3.id]);
 		const expected = calculateTripTransit(remaining, remainingLegs);
 
@@ -203,9 +227,7 @@ describe("trip.delete", () => {
 			[a2, clients[1]],
 			[a3, clients[2]]
 		] as const) {
-			const restored = await prisma.activity.findUniqueOrThrow({
-				where: { id: activity.id }
-			});
+			const restored = await activityById(activity.id);
 			expect(restored.tripId).toBeNull();
 			expect(Number(restored.transitDistance)).toBe(
 				Number(client.distanceToClient) * 2
@@ -215,7 +237,9 @@ describe("trip.delete", () => {
 			);
 		}
 
-		expect(await prisma.trip.findUnique({ where: { id: trip.id } })).toBeNull();
+		expect(
+			await db.select().from(tripTable).where(eq(tripTable.id, trip.id))
+		).toEqual([]);
 	});
 });
 
@@ -253,10 +277,11 @@ describe("activity.bulkAdd", () => {
 
 		// Legs of a manually entered day derive from each Client's stored
 		// distance: 8 km / 15 min out to the second Client.
-		const trip = await prisma.trip.findUniqueOrThrow({
-			where: { id: tripId as string },
-			include: { interClientLegs: true }
+		const trip = await db.query.trip.findFirst({
+			where: eq(tripTable.id, tripId as string),
+			with: { interClientLegs: true }
 		});
+		if (!trip) throw new Error("Trip not found");
 		expect(trip.interClientLegs).toHaveLength(1);
 		expect(Number(trip.interClientLegs[0].distance)).toBe(8);
 
@@ -281,10 +306,18 @@ describe("activity.bulkAdd", () => {
 		// not the zeroes an unallocated Trip would leave behind.
 		const byClient = new Map(
 			(
-				await prisma.activity.findMany({
-					where: { id: { in: activities.map((a) => a.id) } },
-					select: { clientId: true, transitDistance: true }
-				})
+				await db
+					.select({
+						clientId: activityTable.clientId,
+						transitDistance: activityTable.transitDistance
+					})
+					.from(activityTable)
+					.where(
+						inArray(
+							activityTable.id,
+							activities.map((a) => a.id)
+						)
+					)
 			).map((a) => [a.clientId, Number(a.transitDistance)])
 		);
 		expect(byClient.get(first.id)).toBe(5);
@@ -319,14 +352,25 @@ describe("activity.bulkAdd", () => {
 		});
 
 		expect(tripId).toBeNull();
-		expect(await prisma.trip.count({ where: { ownerId: owner.id } })).toBe(0);
+		const [{ trips }] = await db
+			.select({ trips: count() })
+			.from(tripTable)
+			.where(eq(tripTable.ownerId, owner.id));
+		expect(trips).toBe(0);
 
-		const entered = await prisma.activity.findFirstOrThrow({
-			where: {
-				id: { in: activities.map((a) => a.id) },
-				clientId: clients[0].id
-			}
-		});
+		const [entered] = await db
+			.select()
+			.from(activityTable)
+			.where(
+				and(
+					inArray(
+						activityTable.id,
+						activities.map((a) => a.id)
+					),
+					eq(activityTable.clientId, clients[0].id)
+				)
+			);
+		if (!entered) throw new Error("Activity not found");
 		expect(Number(entered.transitDistance)).toBe(42);
 		expect(Number(entered.transitDuration)).toBe(17);
 	});

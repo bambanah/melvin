@@ -1,10 +1,10 @@
 import { contract } from "@melvin/contract/contract";
 import { implement, ORPCError, ValidationError } from "@orpc/server";
-import type { PrismaClient } from "../generated/prisma/client";
+import type { DbExecutor } from "@melvin/db";
 import { ownedDb } from "./owned";
 
 export interface ApiContext {
-	prisma: PrismaClient;
+	db: DbExecutor;
 	session: { user: { id: string; email: string } } | null;
 }
 
@@ -42,7 +42,7 @@ export const authed = os.use(({ context, next }) => {
 	return next({
 		context: {
 			session: context.session,
-			owned: ownedDb(context.prisma, context.session.user.id)
+			owned: ownedDb(context.db, context.session.user.id)
 		}
 	});
 });

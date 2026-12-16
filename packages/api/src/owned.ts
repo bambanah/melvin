@@ -1,18 +1,50 @@
+import {
+	activity,
+	client,
+	invoice,
+	schema,
+	supportItem,
+	supportItemRates,
+	workSession,
+	type DbExecutor
+} from "@melvin/db";
 import { ORPCError } from "@orpc/server";
-import { Prisma, type PrismaClient } from "../generated/prisma/client";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	ne,
+	or,
+	type DBQueryConfig,
+	type ExtractTablesWithRelations,
+	type KnownKeysOnly,
+	type SQL
+} from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import type { RelationalQueryBuilder } from "drizzle-orm/pg-core/query-builders/query";
 
-// Reviewer sweep: after routers are migrated onto this module, no raw
-// ctx.prisma.<tenant-model>.* calls should remain in the four migrated
-// routers except:
-//   - `create` (ownerId is set directly in `data`)
-//   - nested writes under an already-asserted parent (e.g.
-//     ActivityTransportItem rows under an asserted Activity)
-//   - the `update`/`delete` immediately following a `ctx.owned.<model>.assert(id)`
-//     pre-check — Prisma can't scope a unique `where` by ownerId, so the
-//     assert is the scoping and the mutation itself stays raw, by id only
-// Run:
-//   grep -n "ctx\.prisma\.\(client\|invoice\|activity\|supportItem\|supportItemRates\)\." \
-//     src/router/{invoice,activity,client,support-item}.ts
+type Schema = ExtractTablesWithRelations<typeof schema>;
+type OwnedKey =
+	| "client"
+	| "invoice"
+	| "activity"
+	| "supportItem"
+	| "supportItemRates"
+	| "workSession";
+type ManyConfig<K extends OwnedKey> = DBQueryConfig<
+	"many",
+	true,
+	Schema,
+	Schema[K]
+>;
+type FirstConfig<K extends OwnedKey> = Omit<ManyConfig<K>, "limit">;
+type Where<K extends OwnedKey> = ManyConfig<K>["where"];
 
 function notFound(message?: string): never {
 	throw new ORPCError("NOT_FOUND", { message });
@@ -25,69 +57,76 @@ export function amendFirst(invoiceNo: string): never {
 	});
 }
 
-function ownedClient(prisma: PrismaClient, ownerId: string) {
-	const model = prisma.client;
+function scopeWhere<K extends OwnedKey>(owner: SQL, where: Where<K>): Where<K> {
+	if (!where) return owner;
+	if (typeof where === "function") {
+		return (fields, operators) => and(owner, where(fields, operators));
+	}
+	return and(owner, where);
+}
+
+/**
+ * The relational `findMany`/`findFirst` for a tenant table, with the caller's
+ * `where` always ANDed with the owner's id, plus an `assert` that throws
+ * NOT_FOUND for an id the owner does not hold.
+ */
+function ownedTable<K extends OwnedKey>(
+	db: DbExecutor,
+	key: K,
+	table: PgTable & { id: PgColumn; ownerId: PgColumn },
+	ownerId: string
+) {
+	const query = db.query[key] as unknown as RelationalQueryBuilder<
+		Schema,
+		Schema[K]
+	>;
+	const owner = eq(table.ownerId, ownerId);
 
 	return {
-		findMany<T extends Prisma.ClientFindManyArgs>(args?: T) {
-			return model.findMany({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.ClientFindManyArgs>);
+		/** The owner condition ANDed with `conditions`, for core queries. */
+		where(...conditions: (SQL | undefined)[]) {
+			return and(owner, ...conditions) as SQL;
 		},
-		findFirst<T extends Prisma.ClientFindFirstArgs>(args?: T) {
-			return model.findFirst({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.ClientFindFirstArgs>);
+		findMany<C extends ManyConfig<K>>(
+			config?: KnownKeysOnly<C, ManyConfig<K>>
+		) {
+			return query.findMany<C>({
+				...config,
+				where: scopeWhere<K>(owner, config?.where)
+			} as unknown as KnownKeysOnly<C, ManyConfig<K>>);
+		},
+		findFirst<C extends FirstConfig<K>>(
+			config?: KnownKeysOnly<C, FirstConfig<K>>
+		) {
+			return query.findFirst<C>({
+				...config,
+				where: scopeWhere<K>(owner, config?.where)
+			} as unknown as KnownKeysOnly<C, FirstConfig<K>>);
 		},
 		async assert(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true }
-			});
+			const [record] = await db
+				.select({ id: table.id })
+				.from(table)
+				.where(and(eq(table.id, id), owner));
 			if (!record) notFound();
 			return record;
 		}
 	};
 }
 
-function ownedInvoice(prisma: PrismaClient, ownerId: string) {
-	const model = prisma.invoice;
-
+function ownedInvoice(db: DbExecutor, ownerId: string) {
 	return {
-		findMany<T extends Prisma.InvoiceFindManyArgs>(args?: T) {
-			return model.findMany({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.InvoiceFindManyArgs>);
-		},
-		findFirst<T extends Prisma.InvoiceFindFirstArgs>(args?: T) {
-			return model.findFirst({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.InvoiceFindFirstArgs>);
-		},
-		updateMany<T extends Prisma.InvoiceUpdateManyArgs>(args: T) {
-			return model.updateMany({
-				...args,
-				where: { ...args.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.InvoiceUpdateManyArgs>);
-		},
-		async assert(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true }
-			});
-			if (!record) notFound();
-			return record;
-		},
+		...ownedTable(db, "invoice", invoice, ownerId),
 		/** Throws NOT_FOUND if unowned, CONFLICT if sent/paid. */
 		async assertUnlocked(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true, invoiceNo: true, status: true }
-			});
+			const [record] = await db
+				.select({
+					id: invoice.id,
+					invoiceNo: invoice.invoiceNo,
+					status: invoice.status
+				})
+				.from(invoice)
+				.where(and(eq(invoice.id, id), eq(invoice.ownerId, ownerId)));
 			if (!record) notFound();
 			if (record.status !== "CREATED") amendFirst(record.invoiceNo);
 			return record;
@@ -95,157 +134,152 @@ function ownedInvoice(prisma: PrismaClient, ownerId: string) {
 	};
 }
 
-function ownedActivity(prisma: PrismaClient, ownerId: string) {
-	const model = prisma.activity;
-
+function ownedActivity(db: DbExecutor, ownerId: string) {
 	return {
-		findMany<T extends Prisma.ActivityFindManyArgs>(args?: T) {
-			return model.findMany({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.ActivityFindManyArgs>);
-		},
-		findFirst<T extends Prisma.ActivityFindFirstArgs>(args?: T) {
-			return model.findFirst({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.ActivityFindFirstArgs>);
-		},
-		async assert(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true }
-			});
-			if (!record) notFound();
-			return record;
-		},
+		...ownedTable(db, "activity", activity, ownerId),
 		async assertAll(ids: string[], message?: string) {
-			const records = await model.findMany({
-				where: { id: { in: ids }, ownerId },
-				select: { id: true }
-			});
+			const records =
+				ids.length === 0
+					? []
+					: await db
+							.select({ id: activity.id })
+							.from(activity)
+							.where(
+								and(inArray(activity.id, ids), eq(activity.ownerId, ownerId))
+							);
 			if (records.length !== ids.length) notFound(message);
 			return records;
 		},
 		/**
 		 * Throws CONFLICT if any of these activities sits on a sent/paid
-		 * invoice. A no-op for activities with no
-		 * invoice, or whose invoice is still a draft (ADR 0003 still applies
-		 * there).
+		 * invoice. A no-op for activities with no invoice, or whose invoice is
+		 * still a draft (ADR 0003 still applies there).
 		 */
 		async assertNoneOnLockedInvoice(ids: string[]) {
 			if (ids.length === 0) return;
 
-			const locked = await model.findFirst({
-				where: {
-					id: { in: ids },
-					ownerId,
-					invoice: { status: { not: "CREATED" } }
-				},
-				select: { invoice: { select: { invoiceNo: true } } }
-			});
+			const [locked] = await db
+				.select({ invoiceNo: invoice.invoiceNo })
+				.from(activity)
+				.innerJoin(invoice, eq(activity.invoiceId, invoice.id))
+				.where(
+					and(
+						inArray(activity.id, ids),
+						eq(activity.ownerId, ownerId),
+						ne(invoice.status, "CREATED")
+					)
+				)
+				.limit(1);
 
-			if (locked?.invoice) amendFirst(locked.invoice.invoiceNo);
+			if (locked) amendFirst(locked.invoiceNo);
 		}
 	};
 }
 
-function ownedSupportItem(prisma: PrismaClient, ownerId: string) {
-	const model = prisma.supportItem;
-
+export function ownedDb(db: DbExecutor, ownerId: string) {
 	return {
-		findMany<T extends Prisma.SupportItemFindManyArgs>(args?: T) {
-			return model.findMany({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.SupportItemFindManyArgs>);
-		},
-		findFirst<T extends Prisma.SupportItemFindFirstArgs>(args?: T) {
-			return model.findFirst({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.SupportItemFindFirstArgs>);
-		},
-		async assert(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true }
-			});
-			if (!record) notFound();
-			return record;
+		client: ownedTable(db, "client", client, ownerId),
+		invoice: ownedInvoice(db, ownerId),
+		activity: ownedActivity(db, ownerId),
+		supportItem: ownedTable(db, "supportItem", supportItem, ownerId),
+		supportItemRates: ownedTable(
+			db,
+			"supportItemRates",
+			supportItemRates,
+			ownerId
+		),
+		workSession: ownedTable(db, "workSession", workSession, ownerId)
+	};
+}
+
+export interface SortKey {
+	column: PgColumn;
+	direction: "asc" | "desc";
+}
+
+/**
+ * Rows at or after the cursor row in `keys` order, with `id` as the final
+ * tiebreak. Postgres sorts NULLs last ascending and first descending, and the
+ * comparison follows suit.
+ */
+function atOrAfter(
+	keys: SortKey[],
+	idColumn: PgColumn,
+	cursorRow: Record<string, unknown>
+): SQL {
+	const all: SortKey[] = [...keys, { column: idColumn, direction: "asc" }];
+	const value = (index: number) => cursorRow[`k${index}`];
+
+	const equal = (index: number) => {
+		const current = value(index);
+		const { column } = all[index];
+		return current === null ? isNull(column) : eq(column, current);
+	};
+
+	const after = (index: number): SQL | undefined => {
+		const current = value(index);
+		const { column, direction } = all[index];
+		if (direction === "asc") {
+			return current === null
+				? undefined
+				: or(gt(column, current), isNull(column));
 		}
+		return current === null ? isNotNull(column) : lt(column, current);
 	};
+
+	const branches = all.flatMap((_, index) => {
+		const step = after(index);
+		if (!step) return [];
+		return [and(...all.slice(0, index).map((__, prior) => equal(prior)), step)];
+	});
+	const exact = and(...all.map((_, index) => equal(index)));
+
+	return or(...branches, exact) as SQL;
 }
 
-function ownedSupportItemRates(prisma: PrismaClient, ownerId: string) {
-	const model = prisma.supportItemRates;
-
-	return {
-		findMany<T extends Prisma.SupportItemRatesFindManyArgs>(args?: T) {
-			return model.findMany({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.SupportItemRatesFindManyArgs>);
-		},
-		async assert(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true }
-			});
-			if (!record) notFound();
-			return record;
-		}
-	};
-}
-
-function ownedWorkSession(prisma: PrismaClient, ownerId: string) {
-	const model = prisma.workSession;
-
-	return {
-		findMany<T extends Prisma.WorkSessionFindManyArgs>(args?: T) {
-			return model.findMany({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.WorkSessionFindManyArgs>);
-		},
-		findFirst<T extends Prisma.WorkSessionFindFirstArgs>(args?: T) {
-			return model.findFirst({
-				...args,
-				where: { ...args?.where, ownerId }
-			} as Prisma.SelectSubset<T, Prisma.WorkSessionFindFirstArgs>);
-		},
-		async assert(id: string) {
-			const record = await model.findFirst({
-				where: { id, ownerId },
-				select: { id: true }
-			});
-			if (!record) notFound();
-			return record;
-		}
-	};
-}
-
-export function ownedDb(prisma: PrismaClient, ownerId: string) {
-	return {
-		client: ownedClient(prisma, ownerId),
-		invoice: ownedInvoice(prisma, ownerId),
-		activity: ownedActivity(prisma, ownerId),
-		supportItem: ownedSupportItem(prisma, ownerId),
-		supportItemRates: ownedSupportItemRates(prisma, ownerId),
-		workSession: ownedWorkSession(prisma, ownerId)
-	};
-}
-
+/**
+ * Cursor pagination over `table` in `orderBy` order. `query` receives the
+ * keyset condition to AND into its own `where`, the full ORDER BY, and the
+ * row limit; the cursor row itself starts the next page, as Prisma's `cursor`
+ * did. A cursor whose row no longer exists yields an empty page.
+ */
 export async function paginate<T extends { id: string }>(params: {
-	query: (page: { take: number; cursor?: { id: string } }) => Promise<T[]>;
+	db: DbExecutor;
+	table: PgTable & { id: PgColumn };
+	orderBy: SortKey[];
 	limit: number;
 	cursor?: string;
+	query: (page: {
+		where: SQL | undefined;
+		orderBy: SQL[];
+		limit: number;
+	}) => Promise<T[]>;
 }): Promise<{ items: T[]; nextCursor?: string }> {
-	const { query, limit, cursor } = params;
+	const { db, table, orderBy, limit, cursor, query } = params;
+
+	let where: SQL | undefined;
+	if (cursor) {
+		const selection: Record<string, PgColumn> = Object.fromEntries(
+			orderBy.map((key, index) => [`k${index}`, key.column])
+		);
+		selection[`k${orderBy.length}`] = table.id;
+		const [cursorRow] = await db
+			.select(selection)
+			.from(table)
+			.where(eq(table.id, cursor));
+		if (!cursorRow) return { items: [] };
+		where = atOrAfter(orderBy, table.id, cursorRow);
+	}
 
 	const items = await query({
-		take: limit + 1,
-		cursor: cursor ? { id: cursor } : undefined
+		where,
+		orderBy: [
+			...orderBy.map(({ column, direction }) =>
+				direction === "asc" ? asc(column) : desc(column)
+			),
+			asc(table.id)
+		],
+		limit: limit + 1
 	});
 
 	let nextCursor: string | undefined;

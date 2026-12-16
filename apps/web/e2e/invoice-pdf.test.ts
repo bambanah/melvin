@@ -1,6 +1,7 @@
 import { floorToCent } from "@melvin/domain/generic-utils";
 import { extractPdfText } from "@melvin/api/testing/pdf-test-utils";
-import prisma from "@melvin/api/prisma";
+import { db, invoice as invoiceTable } from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import { createRealisticInvoice, createRichInvoice } from "./test-utils";
 
@@ -85,9 +86,11 @@ test("Realistic plan-managed invoice: group and solo travel codes in the PDF", a
 
 test("PDF preview dialog renders a canvas", async ({ page }) => {
 	// Reuse the rich invoice if the main flow test already seeded it
-	const existing = await prisma.invoice.findFirst({
-		where: { invoiceNo: "PDF-1" }
-	});
+	const [existing] = await db
+		.select({ id: invoiceTable.id })
+		.from(invoiceTable)
+		.where(eq(invoiceTable.invoiceNo, "PDF-1"))
+		.limit(1);
 	const invoiceId = existing?.id ?? (await createRichInvoice()).invoice.id;
 
 	await page.goto(`/dashboard/invoices/${invoiceId}`);

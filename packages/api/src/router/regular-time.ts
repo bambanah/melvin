@@ -1,9 +1,16 @@
+import {
+	activity,
+	client as clientTable,
+	regularTime as regularTimeTable,
+	supportItem as supportItemTable
+} from "@melvin/db";
 import { parseUtcTime, utcDate } from "@melvin/domain/date-utils";
 import { standaloneTransitFields } from "@melvin/domain/trip-utils";
 import { createActivityBatch } from "../activity-creation";
 import { ORPCError } from "@orpc/server";
 import { authed } from "../orpc";
 import { format } from "date-fns";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 // The server can't see the Provider's timezone, so a date is only future once
 // no timezone (UTC+14 is the furthest ahead) has reached it yet.
@@ -16,17 +23,23 @@ function latestToday() {
 
 export const regularTimeRouter = {
 	list: authed.regularTime.list.handler(({ context: ctx }) =>
-		ctx.prisma.regularTime.findMany({
-			where: { client: { ownerId: ctx.session.user.id, active: true } },
-			select: {
-				clientId: true,
-				startTime: true,
-				endTime: true,
-				claimsTravel: true,
-				client: { select: { name: true } }
-			},
-			orderBy: { client: { name: "asc" } }
-		})
+		ctx.db
+			.select({
+				clientId: regularTimeTable.clientId,
+				startTime: regularTimeTable.startTime,
+				endTime: regularTimeTable.endTime,
+				claimsTravel: regularTimeTable.claimsTravel,
+				client: { name: clientTable.name }
+			})
+			.from(regularTimeTable)
+			.innerJoin(clientTable, eq(clientTable.id, regularTimeTable.clientId))
+			.where(
+				and(
+					eq(clientTable.ownerId, ctx.session.user.id),
+					eq(clientTable.active, true)
+				)
+			)
+			.orderBy(asc(clientTable.name))
 	),
 	set: authed.regularTime.set.handler(async ({ context: ctx, input }) => {
 		const { clientId, regularTime } = input;
@@ -35,8 +48,8 @@ export const regularTimeRouter = {
 		// A per-km item bills its own distance, which a time span has nowhere to
 		// hold; a group item needs a participant set.
 		const supportItem = await ctx.owned.supportItem.findFirst({
-			where: { id: regularTime.supportItemId },
-			select: { rateType: true, isGroup: true }
+			where: eq(supportItemTable.id, regularTime.supportItemId),
+			columns: { rateType: true, isGroup: true }
 		});
 		if (!supportItem) throw new ORPCError("NOT_FOUND");
 		if (supportItem.rateType !== "HOUR" || supportItem.isGroup) {
@@ -52,18 +65,20 @@ export const regularTimeRouter = {
 			claimsTravel: regularTime.claimsTravel
 		};
 
-		return ctx.prisma.regularTime.upsert({
-			where: { clientId },
-			create: { clientId, ...data },
-			update: data
-		});
+		const [saved] = await ctx.db
+			.insert(regularTimeTable)
+			.values({ clientId, ...data })
+			.onConflictDoUpdate({ target: regularTimeTable.clientId, set: data })
+			.returning();
+
+		return saved;
 	}),
 	clear: authed.regularTime.clear.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.client.assert(input.clientId);
 
-		await ctx.prisma.regularTime.deleteMany({
-			where: { clientId: input.clientId }
-		});
+		await ctx.db
+			.delete(regularTimeTable)
+			.where(eq(regularTimeTable.clientId, input.clientId));
 	}),
 	applyToDates: authed.regularTime.applyToDates.handler(
 		async ({ context: ctx, input }) => {
@@ -77,12 +92,12 @@ export const regularTimeRouter = {
 			}
 
 			const client = await ctx.owned.client.findFirst({
-				where: { id: input.clientId },
-				select: {
+				where: eq(clientTable.id, input.clientId),
+				columns: {
 					distanceToClient: true,
-					travelTimeToClient: true,
-					regularTime: true
-				}
+					travelTimeToClient: true
+				},
+				with: { regularTime: true }
 			});
 			if (!client?.regularTime) throw new ORPCError("NOT_FOUND");
 			const { regularTime } = client;
@@ -100,7 +115,7 @@ export const regularTimeRouter = {
 			}));
 
 			// The Regular Time fixes the travel, so nothing joins a Trip.
-			const { activities } = await ctx.prisma.$transaction((tx) =>
+			const { activities } = await ctx.db.transaction((tx) =>
 				createActivityBatch(tx, ctx.session.user.id, drafts, () => null)
 			);
 
@@ -110,11 +125,15 @@ export const regularTimeRouter = {
 	/** The `dates` already holding an Activity for the Client, as yyyy-MM-dd. */
 	datesWithActivity: authed.regularTime.datesWithActivity.handler(
 		async ({ context: ctx, input }) => {
-			const activities = await ctx.owned.activity.findMany({
-				where: { clientId: input.clientId, date: { in: input.dates } },
-				select: { date: true },
-				distinct: ["date"]
-			});
+			const activities = await ctx.db
+				.selectDistinct({ date: activity.date })
+				.from(activity)
+				.where(
+					ctx.owned.activity.where(
+						eq(activity.clientId, input.clientId),
+						inArray(activity.date, input.dates)
+					)
+				);
 
 			return activities
 				.map((activity) => format(utcDate(activity.date), "yyyy-MM-dd"))

@@ -1,5 +1,12 @@
-import prisma from "../prisma";
-import type { User } from "../../generated/prisma/client";
+import {
+	activity as activityTable,
+	client as clientTable,
+	db,
+	supportItem,
+	toDecimal,
+	type User
+} from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -30,21 +37,30 @@ const STORED_TRAVEL = { distanceToClient: 40, travelTimeToClient: 55 };
 const RETURN_TRIP = { transitDistance: 80, transitDuration: 60 };
 
 async function createSupportItem(owner: User, isGroup = false) {
-	return prisma.supportItem.create({
-		data: {
+	const [created] = await db
+		.insert(supportItem)
+		.values({
 			description: isGroup ? "Group Support" : "Support",
 			isGroup,
 			weekdayCode: isGroup ? "04_102_0136_6_1" : "01_011_0107_1_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: owner.id
-		}
-	});
+		})
+		.returning();
+	return created;
 }
 
 async function createClient(owner: User, name: string, travel = STORED_TRAVEL) {
-	return prisma.client.create({
-		data: { name, ownerId: owner.id, ...travel }
-	});
+	const [created] = await db
+		.insert(clientTable)
+		.values({
+			name,
+			ownerId: owner.id,
+			distanceToClient: toDecimal(travel.distanceToClient),
+			travelTimeToClient: toDecimal(travel.travelTimeToClient)
+		})
+		.returning();
+	return created;
 }
 
 const travelOf = (activity: {
@@ -108,9 +124,10 @@ describe("activity.bulkAdd", () => {
 		const owner = await createTestUser();
 		const caller = callerFor(owner);
 		const supportItem = await createSupportItem(owner);
-		const client = await prisma.client.create({
-			data: { name: "No travel", ownerId: owner.id }
-		});
+		const [client] = await db
+			.insert(clientTable)
+			.values({ name: "No travel", ownerId: owner.id })
+			.returning();
 
 		const { activities } = await caller.activity.bulkAdd({
 			activities: [
@@ -124,9 +141,10 @@ describe("activity.bulkAdd", () => {
 			]
 		});
 
-		const saved = await prisma.activity.findUniqueOrThrow({
-			where: { id: activities[0].id }
-		});
+		const [saved] = await db
+			.select()
+			.from(activityTable)
+			.where(eq(activityTable.id, activities[0].id));
 		expect(Number(saved.transitDistance)).toBe(0);
 		expect(Number(saved.transitDuration)).toBe(0);
 	});
@@ -159,9 +177,10 @@ describe("invoice.create", () => {
 			}
 		});
 
-		const activities = await prisma.activity.findMany({
-			where: { invoiceId: invoice.id }
-		});
+		const activities = await db
+			.select()
+			.from(activityTable)
+			.where(eq(activityTable.invoiceId, invoice.id));
 
 		expect(activities).toHaveLength(1);
 		expect(travelOf(activities[0])).toEqual(RETURN_TRIP);
@@ -198,9 +217,12 @@ describe("invoice.create", () => {
 		});
 
 		const byClient = new Map(
-			(await prisma.activity.findMany({ where: { ownerId: owner.id } })).map(
-				(activity) => [activity.clientId, travelOf(activity)]
-			)
+			(
+				await db
+					.select()
+					.from(activityTable)
+					.where(eq(activityTable.ownerId, owner.id))
+			).map((activity) => [activity.clientId, travelOf(activity)])
 		);
 
 		expect(byClient.get(primary.id)).toEqual(RETURN_TRIP);
@@ -214,9 +236,10 @@ describe("invoice.create", () => {
 		const owner = await createTestUser();
 		const caller = callerFor(owner);
 		const supportItem = await createSupportItem(owner);
-		const client = await prisma.client.create({
-			data: { name: "No travel", ownerId: owner.id }
-		});
+		const [client] = await db
+			.insert(clientTable)
+			.values({ name: "No travel", ownerId: owner.id })
+			.returning();
 
 		const invoice = await caller.invoice.create({
 			invoice: {
@@ -238,9 +261,10 @@ describe("invoice.create", () => {
 			}
 		});
 
-		const [activity] = await prisma.activity.findMany({
-			where: { invoiceId: invoice.id }
-		});
+		const [activity] = await db
+			.select()
+			.from(activityTable)
+			.where(eq(activityTable.invoiceId, invoice.id));
 
 		expect(activity.transitDistance).toBeNull();
 		expect(activity.transitDuration).toBeNull();

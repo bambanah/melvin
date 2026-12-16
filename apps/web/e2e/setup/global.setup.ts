@@ -1,5 +1,6 @@
 import "dotenv/config";
-import prisma from "@melvin/api/prisma";
+import { db, invoice, invoiceVersion, user } from "@melvin/db";
+import { eq, inArray } from "drizzle-orm";
 import { FullConfig, chromium } from "@playwright/test";
 import { createSignInableUser, signIn, testUser } from "../test-utils";
 
@@ -8,18 +9,22 @@ import { createSignInableUser, signIn, testUser } from "../test-utils";
  * user with any sent invoice can't cascade-delete, so wipe versions first.
  */
 async function deleteTestUserAndData(email: string) {
-	const invoices = await prisma.invoice.findMany({
-		where: { owner: { email } },
-		select: { id: true }
-	});
+	const invoices = await db
+		.select({ id: invoice.id })
+		.from(invoice)
+		.innerJoin(user, eq(invoice.ownerId, user.id))
+		.where(eq(user.email, email));
 
 	if (invoices.length > 0) {
-		await prisma.invoiceVersion.deleteMany({
-			where: { invoiceId: { in: invoices.map((invoice) => invoice.id) } }
-		});
+		await db.delete(invoiceVersion).where(
+			inArray(
+				invoiceVersion.invoiceId,
+				invoices.map((invoice) => invoice.id)
+			)
+		);
 	}
 
-	await prisma.user.deleteMany({ where: { email } });
+	await db.delete(user).where(eq(user.email, email));
 }
 
 async function globalSetup(config: FullConfig) {

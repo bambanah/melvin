@@ -124,7 +124,7 @@ const store = createLogStore({
 	server: apiLogServer,
 	isOnline: () => navigator.onLine,
 	// The column is a plain string, so this is a UUID rather than the cuid
-	// Prisma mints server-side - same guarantee, no extra dependency.
+	// the server mints - same guarantee, no extra dependency.
 	newId: () => crypto.randomUUID()
 });
 

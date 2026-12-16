@@ -1,4 +1,9 @@
-import prisma from "@melvin/api/prisma";
+import {
+	activity as activityTable,
+	db,
+	invoice as invoiceTable
+} from "@melvin/db";
+import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import { randomInvoice } from "@melvin/api/testing/random/random-invoice";
 import {
@@ -9,7 +14,7 @@ import {
 	waitForAlert
 } from "./test-utils";
 
-/** Seeds a draft invoice holding one timed activity, directly via Prisma. */
+/** Seeds a draft invoice holding one timed activity, directly in the database. */
 async function seedDraftInvoice() {
 	const client = await createRandomClient();
 	const supportItem = await createRandomSupportItem();
@@ -18,14 +23,21 @@ async function seedDraftInvoice() {
 		endTime: "10:00"
 	});
 
-	const invoice = await prisma.invoice.create({
-		data: {
-			invoiceNo: randomInvoice().invoiceNo,
-			date: new Date(),
-			clientId: client.id,
-			ownerId: testUser.id,
-			activities: { connect: { id: activity.id } }
-		}
+	const invoice = await db.transaction(async (tx) => {
+		const [created] = await tx
+			.insert(invoiceTable)
+			.values({
+				invoiceNo: randomInvoice().invoiceNo,
+				date: new Date(),
+				clientId: client.id,
+				ownerId: testUser.id
+			})
+			.returning();
+		await tx
+			.update(activityTable)
+			.set({ invoiceId: created.id })
+			.where(eq(activityTable.id, activity.id));
+		return created;
 	});
 
 	return { invoice, client, supportItem };

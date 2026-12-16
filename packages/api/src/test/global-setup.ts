@@ -1,9 +1,8 @@
 import "../../load-env";
-import { execSync } from "node:child_process";
-import path from "node:path";
+import { runMigrations } from "@melvin/db/migrate";
 import { Client } from "pg";
 
-const TEST_DB_NAME = "melvin_test";
+const TEST_DB_NAME = process.env.TEST_DATABASE_NAME ?? "melvin_test";
 
 function testDatabaseUrl(baseUrl: string): string {
 	const url = new URL(baseUrl);
@@ -35,20 +34,11 @@ export default async function setup() {
 		);
 	}
 
-	const { rows } = await admin.query(
-		"SELECT 1 FROM pg_database WHERE datname = $1",
-		[TEST_DB_NAME]
-	);
-	if (rows.length === 0) {
-		await admin.query(`CREATE DATABASE "${TEST_DB_NAME}"`);
-	}
+	await admin.query(`DROP DATABASE IF EXISTS "${TEST_DB_NAME}" WITH (FORCE)`);
+	await admin.query(`CREATE DATABASE "${TEST_DB_NAME}"`);
 	await admin.end();
 
-	execSync("pnpm exec prisma db push", {
-		cwd: path.join(import.meta.dirname, "../.."),
-		env: { ...process.env, DATABASE_URL: testUrl },
-		stdio: "inherit"
-	});
+	await runMigrations(testUrl);
 
 	process.env.DATABASE_URL = testUrl;
 }

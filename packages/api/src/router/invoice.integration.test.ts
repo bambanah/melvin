@@ -1,11 +1,44 @@
-import prisma from "../prisma";
+import {
+	db,
+	invoiceVersion,
+	supportItem as supportItemTable
+} from "@melvin/db";
 import { ORPCError } from "@orpc/server";
+import { and, eq } from "drizzle-orm";
 import { beforeEach, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "../test/harness";
 
 beforeEach(async () => {
 	await resetDb();
 });
+
+function versionsOf(invoiceId: string) {
+	return db
+		.select()
+		.from(invoiceVersion)
+		.where(eq(invoiceVersion.invoiceId, invoiceId));
+}
+
+async function versionOf(invoiceId: string, versionNumber: number) {
+	const [version] = await db
+		.select()
+		.from(invoiceVersion)
+		.where(
+			and(
+				eq(invoiceVersion.invoiceId, invoiceId),
+				eq(invoiceVersion.versionNumber, versionNumber)
+			)
+		);
+	if (!version) throw new Error(`No version ${versionNumber}`);
+	return version;
+}
+
+function setWeekdayRate(supportItemId: string, weekdayRate: string) {
+	return db
+		.update(supportItemTable)
+		.set({ weekdayRate })
+		.where(eq(supportItemTable.id, supportItemId));
+}
 
 async function setupInvoiceWithActivity(
 	user: Awaited<ReturnType<typeof createTestUser>>
@@ -15,14 +48,15 @@ async function setupInvoiceWithActivity(
 	const client = await caller.client.create({
 		client: { name: "Jane Citizen" }
 	});
-	const supportItem = await prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Support",
 			weekdayCode: "01_001_0125_6_1",
-			weekdayRate: 100,
+			weekdayRate: "100",
 			ownerId: user.id
-		}
-	});
+		})
+		.returning();
 	const activity = await caller.activity.add({
 		activity: {
 			clientId: client.id,
@@ -57,9 +91,7 @@ test("send freezes v1 with correct content and locks the invoice", async () => {
 	expect(invoices[0].versions![0].displayInvoiceNo).toBe("INV-1");
 	expect(invoices[0].versions![0].total).toBeGreaterThan(0);
 
-	const versions = await prisma.invoiceVersion.findMany({
-		where: { invoiceId: invoice.id }
-	});
+	const versions = await versionsOf(invoice.id);
 	expect(versions).toHaveLength(1);
 	expect(versions[0].versionNumber).toBe(1);
 
@@ -78,9 +110,7 @@ test("double-send is rejected", async () => {
 		ORPCError
 	);
 
-	const versions = await prisma.invoiceVersion.findMany({
-		where: { invoiceId: invoice.id }
-	});
+	const versions = await versionsOf(invoice.id);
 	expect(versions).toHaveLength(1);
 });
 
@@ -133,9 +163,7 @@ test("amend unlocks a PAID invoice back to CREATED, and re-sending adds v2 with 
 
 	// The paid version keeps its own paidAt even after the invoice-level
 	// field is cleared by amend.
-	const v1 = await prisma.invoiceVersion.findFirstOrThrow({
-		where: { invoiceId: invoice.id, versionNumber: 1 }
-	});
+	const v1 = await versionOf(invoice.id, 1);
 	expect(v1.paidAt).not.toBeNull();
 
 	const { invoices } = await caller.invoice.send({ ids: [invoice.id] });
@@ -143,11 +171,9 @@ test("amend unlocks a PAID invoice back to CREATED, and re-sending adds v2 with 
 	const v2 = invoices[0].versions!.find((v) => v.versionNumber === 2)!;
 	expect(v2.displayInvoiceNo).toBe("INV-1a");
 
-	const v2Content = (
-		await prisma.invoiceVersion.findFirstOrThrow({
-			where: { invoiceId: invoice.id, versionNumber: 2 }
-		})
-	).content as { header: { amendsDisplayInvoiceNo?: string } };
+	const v2Content = (await versionOf(invoice.id, 2)).content as {
+		header: { amendsDisplayInvoiceNo?: string };
+	};
 	expect(v2Content.header.amendsDisplayInvoiceNo).toBe("INV-1");
 });
 
@@ -180,9 +206,7 @@ test("unmarkPaid clears paidAt on the invoice and the latest version", async () 
 	expect(invoices[0].status).toBe("SENT");
 	expect(invoices[0].paidAt).toBeNull();
 
-	const v1 = await prisma.invoiceVersion.findFirstOrThrow({
-		where: { invoiceId: invoice.id, versionNumber: 1 }
-	});
+	const v1 = await versionOf(invoice.id, 1);
 	expect(v1.paidAt).toBeNull();
 });
 
@@ -206,10 +230,7 @@ test("getTotalOwing sums frozen version totals, unaffected by a post-send rate e
 	const owingBeforeEdit = await caller.invoice.getTotalOwing();
 	expect(owingBeforeEdit).toBeGreaterThan(0);
 
-	await prisma.supportItem.update({
-		where: { id: supportItem.id },
-		data: { weekdayRate: 999999 }
-	});
+	await setWeekdayRate(supportItem.id, "999999");
 
 	const owingAfterEdit = await caller.invoice.getTotalOwing();
 	expect(owingAfterEdit).toBe(owingBeforeEdit);
@@ -222,10 +243,7 @@ test("matchByPayment finds the frozen amount, unaffected by a post-send rate edi
 	const { invoices } = await caller.invoice.send({ ids: [invoice.id] });
 	const frozenTotal = invoices[0].versions![0].total;
 
-	await prisma.supportItem.update({
-		where: { id: supportItem.id },
-		data: { weekdayRate: 999999 }
-	});
+	await setWeekdayRate(supportItem.id, "999999");
 
 	const { invoiceIds, invoiceDetails } = await caller.invoice.matchByPayment({
 		paymentAmount: frozenTotal
@@ -250,9 +268,7 @@ test("deleteVersion drops the sole version and reverts the invoice to draft", as
 	expect(result.sentAt).toBeNull();
 	expect(result.versions).toHaveLength(0);
 
-	const versions = await prisma.invoiceVersion.findMany({
-		where: { invoiceId: invoice.id }
-	});
+	const versions = await versionsOf(invoice.id);
 	expect(versions).toHaveLength(0);
 });
 
@@ -306,9 +322,7 @@ test("deleteVersion rejects deleting a non-latest version", async () => {
 		caller.invoice.deleteVersion({ id: invoice.id, versionNumber: 1 })
 	).rejects.toThrow(ORPCError);
 
-	const versions = await prisma.invoiceVersion.findMany({
-		where: { invoiceId: invoice.id }
-	});
+	const versions = await versionsOf(invoice.id);
 	expect(versions).toHaveLength(2);
 });
 

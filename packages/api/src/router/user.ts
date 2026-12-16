@@ -1,9 +1,18 @@
-import { placeholderName } from "../placeholder-name";
+import {
+	activity,
+	client,
+	invoice,
+	invoiceVersion,
+	supportItem,
+	toDecimal,
+	user as userTable
+} from "@melvin/db";
 import { ORPCError } from "@orpc/server";
+import { eq, inArray } from "drizzle-orm";
+import { placeholderName } from "../placeholder-name";
 import { authed } from "../orpc";
-import { Prisma } from "../../generated/prisma/client";
 
-const defaultUserSelect = {
+const defaultUserColumns = {
 	id: true,
 	name: true,
 	email: true,
@@ -14,13 +23,16 @@ const defaultUserSelect = {
 	defaultSupportItemId: true,
 	defaultGroupSupportItemId: true,
 	transitRatePerKm: true
-} satisfies Prisma.UserSelect;
+} as const;
+
+const toBigInt = (value: number | undefined) =>
+	value === undefined ? undefined : BigInt(value);
 
 export const userRouter = {
 	fetch: authed.user.fetch.handler(async ({ context: ctx }) => {
-		const user = await ctx.prisma.user.findFirst({
-			where: { id: ctx.session.user.id },
-			select: { ...defaultUserSelect }
+		const user = await ctx.db.query.user.findFirst({
+			where: eq(userTable.id, ctx.session.user.id),
+			columns: defaultUserColumns
 		});
 
 		if (user) return user;
@@ -28,9 +40,9 @@ export const userRouter = {
 	}),
 	getBankDetails: authed.user.getBankDetails.handler(
 		async ({ context: ctx }) => {
-			const user = await ctx.prisma.user.findFirst({
-				where: { id: ctx.session.user.id },
-				select: {
+			const user = await ctx.db.query.user.findFirst({
+				where: eq(userTable.id, ctx.session.user.id),
+				columns: {
 					name: true,
 					abn: true,
 					bankNumber: true,
@@ -45,10 +57,16 @@ export const userRouter = {
 		}
 	),
 	update: authed.user.update.handler(async ({ context: ctx, input }) => {
-		const user = await ctx.prisma.user.update({
-			where: { id: ctx.session.user.id },
-			data: { ...input.user }
-		});
+		const [user] = await ctx.db
+			.update(userTable)
+			.set({
+				...input.user,
+				abn: toBigInt(input.user.abn),
+				bankNumber: toBigInt(input.user.bankNumber),
+				transitRatePerKm: toDecimal(input.user.transitRatePerKm)
+			})
+			.where(eq(userTable.id, ctx.session.user.id))
+			.returning();
 
 		if (!user) {
 			throw new ORPCError("NOT_FOUND");
@@ -72,39 +90,44 @@ export const userRouter = {
 		// into Invoice would hit the Restrict and roll the whole wipe back.
 		// The sequence runs in a transaction so a mid-way failure can't leave
 		// financial records half-destroyed.
-		await ctx.prisma.$transaction([
-			ctx.prisma.invoiceVersion.deleteMany({
-				where: { invoice: { ownerId: userId } }
-			}),
+		await ctx.db.transaction(async (tx) => {
+			await tx
+				.delete(invoiceVersion)
+				.where(
+					inArray(
+						invoiceVersion.invoiceId,
+						tx
+							.select({ id: invoice.id })
+							.from(invoice)
+							.where(eq(invoice.ownerId, userId))
+					)
+				);
 
 			// Deleting client will cascade delete invoices and activities
-			ctx.prisma.client.deleteMany({
-				where: { ownerId: userId }
-			}),
+			await tx.delete(client).where(eq(client.ownerId, userId));
 
 			// In case there are any orphaned invoices or activities, delete those too
-			ctx.prisma.invoice.deleteMany({
-				where: { ownerId: userId }
-			}),
+			await tx.delete(invoice).where(eq(invoice.ownerId, userId));
 
-			ctx.prisma.activity.deleteMany({
-				where: { ownerId: userId }
-			}),
+			await tx.delete(activity).where(eq(activity.ownerId, userId));
 
-			ctx.prisma.supportItem.deleteMany({
-				where: { ownerId: userId }
-			}),
+			await tx.delete(supportItem).where(eq(supportItem.ownerId, userId));
 
-			ctx.prisma.user.update({
-				where: { id: userId },
-				data: {
+			const [updated] = await tx
+				.update(userTable)
+				.set({
 					abn: null,
 					name: placeholderName(ctx.session.user.email),
 					bankName: null,
 					bankNumber: null,
 					bsb: null
-				}
-			})
-		]);
+				})
+				.where(eq(userTable.id, userId))
+				.returning({ id: userTable.id });
+
+			if (!updated) {
+				throw new ORPCError("NOT_FOUND");
+			}
+		});
 	})
 };

@@ -40,12 +40,11 @@ any OS (renders are platform-stable, see above). To be strict about
 generating them on Linux, use docker:
 
 ```bash
-docker run --rm -v "$PWD":/repo -w /repo -v melvin_nm:/repo/node_modules -v melvin_web_nm:/repo/apps/web/node_modules -v melvin_domain_nm:/repo/packages/domain/node_modules -v melvin_contract_nm:/repo/packages/contract/node_modules -v melvin_api_nm:/repo/packages/api/node_modules node:24-bookworm \
+docker run --rm -v "$PWD":/repo -w /repo -v melvin_nm:/repo/node_modules -v melvin_web_nm:/repo/apps/web/node_modules -v melvin_domain_nm:/repo/packages/domain/node_modules -v melvin_contract_nm:/repo/packages/contract/node_modules -v melvin_api_nm:/repo/packages/api/node_modules -v melvin_db_nm:/repo/packages/db/node_modules node:24-bookworm \
   bash -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @melvin/api test:pdf-snapshots:update"
 ```
 
-Run it from the repo root. The named volumes keep Linux `node_modules` out of the Windows host tree;
-`prisma generate` runs via postinstall and needs no database. On comparison
+Run it from the repo root. The named volumes keep Linux `node_modules` out of the Windows host tree. On comparison
 failure, the actual and diff images land in
 `packages/api/src/pdf/__pdf_snapshots__/__diff_output__/` (gitignored).
 
@@ -61,6 +60,6 @@ extraction whitespace and rasterization output.
 
 - The seeded `testUser` includes ABN/bank fields; without all five payment
   fields the PDF footer never renders.
-- `createRichInvoice()` seeds via direct Prisma writes because the
+- `createRichInvoice()` seeds via direct database writes because the
   invoice-create UI path cannot persist transport items
   (`invoice-schema.ts`'s `activitiesToCreate` omits them).

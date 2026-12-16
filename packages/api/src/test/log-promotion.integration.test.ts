@@ -1,4 +1,15 @@
-import prisma from "../prisma";
+import {
+	activity as activityTable,
+	client as clientTable,
+	db,
+	interClientLeg,
+	supportItem,
+	trip as tripTable,
+	user as userTable,
+	workSession
+} from "@melvin/db";
+import { asc, count, eq } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -8,43 +19,60 @@ beforeEach(async () => {
 
 const DAY = new Date("2024-01-01");
 
+async function countRows(table: PgTable) {
+	const [{ value }] = await db.select({ value: count() }).from(table);
+	return value;
+}
+
+async function insertSupportItem(values: typeof supportItem.$inferInsert) {
+	const [created] = await db.insert(supportItem).values(values).returning();
+	return created;
+}
+
+async function insertClient(values: typeof clientTable.$inferInsert) {
+	const [created] = await db.insert(clientTable).values(values).returning();
+	return created;
+}
+
+async function firstLeg() {
+	const [leg] = await db.select().from(interClientLeg).limit(1);
+	if (!leg) throw new Error("No InterClientLeg");
+	return leg;
+}
+
 // A Provider with default solo/group Support Items and two Clients with
 // stored home distances - the standing setup Promotion draws on.
 async function createProviderFixture() {
 	const owner = await createTestUser();
 
-	const soloItem = await prisma.supportItem.create({
-		data: {
-			description: "Self-Care Standard",
-			weekdayCode: "01_011_0107_1_1",
-			weekdayRate: 65.09,
-			ownerId: owner.id
-		}
+	const soloItem = await insertSupportItem({
+		description: "Self-Care Standard",
+		weekdayCode: "01_011_0107_1_1",
+		weekdayRate: "65.09",
+		ownerId: owner.id
 	});
-	const groupItem = await prisma.supportItem.create({
-		data: {
-			description: "Group Activities Standard",
-			isGroup: true,
-			weekdayCode: "04_102_0136_6_1",
-			weekdayRate: 70.2,
-			ownerId: owner.id
-		}
+	const groupItem = await insertSupportItem({
+		description: "Group Activities Standard",
+		isGroup: true,
+		weekdayCode: "04_102_0136_6_1",
+		weekdayRate: "70.2",
+		ownerId: owner.id
 	});
-	await prisma.user.update({
-		where: { id: owner.id },
-		data: {
+	await db
+		.update(userTable)
+		.set({
 			defaultSupportItemId: soloItem.id,
 			defaultGroupSupportItemId: groupItem.id
-		}
-	});
+		})
+		.where(eq(userTable.id, owner.id));
 
 	const clients = await Promise.all(
 		[
-			{ name: "Alice", distanceToClient: 10, travelTimeToClient: 12 },
-			{ name: "Bob", distanceToClient: 6, travelTimeToClient: 8 },
-			{ name: "Carol", distanceToClient: 4, travelTimeToClient: 5 }
-		].map((data) =>
-			prisma.client.create({ data: { ...data, ownerId: owner.id } })
+			{ name: "Alice", distanceToClient: "10", travelTimeToClient: "12" },
+			{ name: "Bob", distanceToClient: "6", travelTimeToClient: "8" },
+			{ name: "Carol", distanceToClient: "4", travelTimeToClient: "5" }
+		].map((data, index) =>
+			insertClient({ ...data, id: `client-${index + 1}`, ownerId: owner.id })
 		)
 	);
 
@@ -79,12 +107,12 @@ describe("log.promoteDay", () => {
 		await caller.log.promoteDay({ date: DAY });
 
 		// Sessions are ephemeral: promoted work leaves the Log entirely.
-		expect(await prisma.workSession.count()).toBe(0);
+		expect(await countRows(workSession)).toBe(0);
 
-		const activities = await prisma.activity.findMany({
-			where: { ownerId: owner.id },
-			orderBy: { startTime: "asc" },
-			include: { transportItems: true }
+		const activities = await db.query.activity.findMany({
+			where: eq(activityTable.ownerId, owner.id),
+			orderBy: asc(activityTable.startTime),
+			with: { transportItems: true }
 		});
 		expect(activities).toHaveLength(2);
 		for (const activity of activities) {
@@ -98,10 +126,11 @@ describe("log.promoteDay", () => {
 		expect(activities[0].endTime).toEqual(new Date("1970-01-01T11:00:00Z"));
 		expect(activities[1].clientId).toBe(bob.id);
 
-		const trip = await prisma.trip.findFirstOrThrow({
-			where: { ownerId: owner.id },
-			include: { interClientLegs: true, activities: true }
+		const trip = await db.query.trip.findFirst({
+			where: eq(tripTable.ownerId, owner.id),
+			with: { interClientLegs: true, activities: true }
 		});
+		if (!trip) throw new Error("No Trip");
 		expect(trip.date).toEqual(DAY);
 		expect(trip.activities.map((a) => a.id).sort()).toEqual(
 			activities.map((a) => a.id).sort()
@@ -159,9 +188,9 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: new Date("2026-10-04") });
 
-		const activities = await prisma.activity.findMany({
-			where: { ownerId: owner.id },
-			orderBy: { startTime: "asc" }
+		const activities = await db.query.activity.findMany({
+			where: eq(activityTable.ownerId, owner.id),
+			orderBy: asc(activityTable.startTime)
 		});
 		expect(
 			activities.map((activity) => ({
@@ -185,10 +214,11 @@ describe("log.promoteDay", () => {
 			}
 		]);
 
-		const trip = await prisma.trip.findFirstOrThrow({
-			where: { ownerId: owner.id },
-			include: { interClientLegs: true }
+		const trip = await db.query.trip.findFirst({
+			where: eq(tripTable.ownerId, owner.id),
+			with: { interClientLegs: true }
 		});
+		if (!trip) throw new Error("No Trip");
 		expect(trip.date).toEqual(new Date("2026-10-04"));
 		expect(Number(trip.interClientLegs[0].duration)).toBe(20);
 	});
@@ -214,7 +244,7 @@ describe("log.promoteDay", () => {
 		await expect(
 			caller.log.promoteDay({ date: new Date("2026-04-05") })
 		).rejects.toThrow(/clocks going back/);
-		expect(await prisma.activity.count()).toBe(0);
+		expect(await countRows(activityTable)).toBe(0);
 	});
 
 	test("a group Session becomes one mirrored Activity per participant sharing a groupSize, with transport and travel billed once", async () => {
@@ -232,9 +262,9 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: DAY });
 
-		const activities = await prisma.activity.findMany({
-			where: { ownerId: owner.id },
-			include: { transportItems: true }
+		const activities = await db.query.activity.findMany({
+			where: eq(activityTable.ownerId, owner.id),
+			with: { transportItems: true }
 		});
 		expect(activities).toHaveLength(2);
 		expect(new Set(activities.map((a) => a.clientId))).toEqual(
@@ -254,7 +284,7 @@ describe("log.promoteDay", () => {
 
 		// A single-Session day forms no Trip; the primary bills standalone home
 		// travel from the Client's stored distance, mirrors bill none.
-		expect(await prisma.trip.count()).toBe(0);
+		expect(await countRows(tripTable)).toBe(0);
 		expect(Number(withTransport[0].transitDistance)).toBe(20);
 		expect(Number(withTransport[0].transitDuration)).toBe(24);
 		const mirror = activities.find((a) => a.clientId === bob.id);
@@ -274,9 +304,7 @@ describe("log.promoteDay", () => {
 				{ id: "client-aaa", name: "Zoe" },
 				{ id: "client-zzz", name: "Adam" }
 			].map((data) =>
-				prisma.client.create({
-					data: { ...data, ownerId: owner.id, distanceToClient: 3 }
-				})
+				insertClient({ ...data, ownerId: owner.id, distanceToClient: "3" })
 			)
 		);
 
@@ -290,9 +318,9 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: DAY });
 
-		const activities = await prisma.activity.findMany({
-			where: { ownerId: owner.id },
-			include: { transportItems: true }
+		const activities = await db.query.activity.findMany({
+			where: eq(activityTable.ownerId, owner.id),
+			with: { transportItems: true }
 		});
 		const withTransport = activities.filter((a) => a.transportItems.length > 0);
 		expect(withTransport).toHaveLength(1);
@@ -324,10 +352,10 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: DAY });
 
-		const activities = await prisma.activity.findMany({
-			where: { ownerId: owner.id },
-			orderBy: [{ startTime: "asc" }],
-			include: { supportItem: true }
+		const activities = await db.query.activity.findMany({
+			where: eq(activityTable.ownerId, owner.id),
+			orderBy: asc(activityTable.startTime),
+			with: { supportItem: true }
 		});
 		expect(activities).toHaveLength(3);
 		expect(activities[0].supportItemId).toBe(soloItem.id);
@@ -337,8 +365,8 @@ describe("log.promoteDay", () => {
 		).toBe(true);
 
 		// An in-place composition change captures no driving.
-		expect(await prisma.interClientLeg.count()).toBe(0);
-		expect(await prisma.trip.count()).toBe(1);
+		expect(await countRows(interClientLeg)).toBe(0);
+		expect(await countRows(tripTable)).toBe(1);
 	});
 
 	test("an entered travel duration longer than the gap never bills more travel than physically fit", async () => {
@@ -368,7 +396,7 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: DAY });
 
-		const leg = await prisma.interClientLeg.findFirstOrThrow();
+		const leg = await firstLeg();
 		// Duration clamps to the 10-minute gap; distance always bills in full.
 		expect(Number(leg.duration)).toBe(10);
 		expect(Number(leg.distance)).toBe(25);
@@ -400,7 +428,7 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: DAY });
 
-		const leg = await prisma.interClientLeg.findFirstOrThrow();
+		const leg = await firstLeg();
 		expect(Number(leg.duration)).toBe(0);
 		expect(Number(leg.distance)).toBe(5);
 	});
@@ -408,13 +436,11 @@ describe("log.promoteDay", () => {
 	test("overriding the Support Item on a promoted Session bills the non-default support", async () => {
 		const { owner, clients } = await createProviderFixture();
 		const caller = callerFor(owner);
-		const otherItem = await prisma.supportItem.create({
-			data: {
-				description: "Community Access",
-				weekdayCode: "04_104_0125_6_1",
-				weekdayRate: 60,
-				ownerId: owner.id
-			}
+		const otherItem = await insertSupportItem({
+			description: "Community Access",
+			weekdayCode: "04_104_0125_6_1",
+			weekdayRate: "60",
+			ownerId: owner.id
 		});
 
 		const session = await caller.log.start({
@@ -429,7 +455,8 @@ describe("log.promoteDay", () => {
 			supportItemOverrides: { [session.id]: otherItem.id }
 		});
 
-		const activity = await prisma.activity.findFirstOrThrow();
+		const activity = await db.query.activity.findFirst();
+		if (!activity) throw new Error("No Activity");
 		expect(activity.supportItemId).toBe(otherItem.id);
 	});
 
@@ -455,16 +482,14 @@ describe("log.promoteDay", () => {
 
 		await caller.log.promoteDay({ date: DAY });
 
-		expect(await prisma.workSession.count()).toBe(1);
+		expect(await countRows(workSession)).toBe(1);
 		expect(await caller.log.listByDay({ date: otherDay })).toHaveLength(1);
 	});
 
 	test("promotion without a default Support Item is rejected and changes nothing", async () => {
 		const owner = await createTestUser();
 		const caller = callerFor(owner);
-		const client = await prisma.client.create({
-			data: { name: "Alice", ownerId: owner.id }
-		});
+		const client = await insertClient({ name: "Alice", ownerId: owner.id });
 
 		const session = await caller.log.start({
 			date: DAY,
@@ -476,8 +501,8 @@ describe("log.promoteDay", () => {
 		await expect(caller.log.promoteDay({ date: DAY })).rejects.toThrow(
 			/default support item/i
 		);
-		expect(await prisma.activity.count()).toBe(0);
-		expect(await prisma.workSession.count()).toBe(1);
+		expect(await countRows(activityTable)).toBe(0);
+		expect(await countRows(workSession)).toBe(1);
 	});
 
 	test("Promotion is blocked while any Session that day is still Open", async () => {
@@ -491,8 +516,8 @@ describe("log.promoteDay", () => {
 		});
 
 		await expect(caller.log.promoteDay({ date: DAY })).rejects.toThrow(/open/i);
-		expect(await prisma.activity.count()).toBe(0);
-		expect(await prisma.workSession.count()).toBe(1);
+		expect(await countRows(activityTable)).toBe(0);
+		expect(await countRows(workSession)).toBe(1);
 	});
 
 	test("promoting a day with no Sessions is rejected", async () => {

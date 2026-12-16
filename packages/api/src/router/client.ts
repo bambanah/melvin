@@ -1,23 +1,27 @@
+import {
+	client as clientTable,
+	invoice,
+	invoiceVersion,
+	toDecimal
+} from "@melvin/db";
 import { getNextInvoiceNo } from "@melvin/domain/invoice-utils";
-import { paginate } from "../owned";
 import { ORPCError } from "@orpc/server";
+import { and, desc, eq, exists } from "drizzle-orm";
+import { paginate } from "../owned";
 import { authed } from "../orpc";
 import { DEFAULT_LIST_LIMIT } from "./router.constants";
 
-const defaultClientSelect = {
+const defaultClientColumns = {
 	id: true,
 	name: true,
 	number: true,
 	billTo: true,
 	invoiceNumberPrefix: true,
-	active: true,
-	invoices: {
-		select: {
-			invoiceNo: true,
-			billTo: true
-		}
-	}
-};
+	active: true
+} as const;
+
+const parseDecimal = (value: string | undefined) =>
+	value ? toDecimal(parseFloat(value)) : undefined;
 
 export const clientRouter = {
 	list: authed.client.list.handler(async ({ context: ctx, input }) => {
@@ -25,31 +29,32 @@ export const clientRouter = {
 		const { cursor, includeInactive } = input;
 
 		const { items: clients, nextCursor } = await paginate({
+			db: ctx.db,
+			table: clientTable,
+			orderBy: [{ column: clientTable.createdAt, direction: "desc" }],
 			limit,
 			cursor,
-			query: ({ take, cursor }) =>
+			query: (page) =>
 				ctx.owned.client.findMany({
-					take,
-					select: {
-						...defaultClientSelect,
+					columns: defaultClientColumns,
+					with: {
 						invoices: {
-							take: 1,
-							select: {
+							columns: {
 								id: true,
 								invoiceNo: true,
 								billTo: true,
 								date: true
 							},
-							orderBy: {
-								createdAt: "desc"
-							}
+							orderBy: desc(invoice.createdAt),
+							limit: 1
 						}
 					},
-					where: includeInactive ? undefined : { active: true },
-					cursor,
-					orderBy: {
-						createdAt: "desc"
-					}
+					where: and(
+						includeInactive ? undefined : eq(clientTable.active, true),
+						page.where
+					),
+					orderBy: page.orderBy,
+					limit: page.limit
 				})
 		});
 
@@ -60,25 +65,21 @@ export const clientRouter = {
 	}),
 	byId: authed.client.byId.handler(async ({ context: ctx, input }) => {
 		const client = await ctx.owned.client.findFirst({
-			select: {
-				...defaultClientSelect,
-				invoiceNumberPrefix: true,
+			columns: {
+				...defaultClientColumns,
 				distanceToClient: true,
 				travelTimeToClient: true,
 				transitRatePerKm: true,
-				invoiceEmail: true,
+				invoiceEmail: true
+			},
+			with: {
+				invoices: { columns: { invoiceNo: true, billTo: true } },
 				regularTime: {
-					select: {
-						startTime: true,
-						endTime: true,
-						claimsTravel: true,
-						supportItem: { select: { id: true, description: true } }
-					}
+					columns: { startTime: true, endTime: true, claimsTravel: true },
+					with: { supportItem: { columns: { id: true, description: true } } }
 				}
 			},
-			where: {
-				id: input.id
-			}
+			where: eq(clientTable.id, input.id)
 		});
 
 		if (client) return client;
@@ -87,12 +88,8 @@ export const clientRouter = {
 	getBillTo: authed.client.getBillTo.handler(
 		async ({ context: ctx, input }) => {
 			const client = await ctx.owned.client.findFirst({
-				select: {
-					billTo: true
-				},
-				where: {
-					id: input.id
-				}
+				columns: { billTo: true },
+				where: eq(clientTable.id, input.id)
 			});
 
 			if (!client) {
@@ -105,21 +102,15 @@ export const clientRouter = {
 	getNextInvoiceNo: authed.client.getNextInvoiceNo.handler(
 		async ({ context: ctx, input }) => {
 			const client = await ctx.owned.client.findFirst({
-				select: {
+				columns: { invoiceNumberPrefix: true },
+				with: {
 					invoices: {
-						take: 20,
-						select: {
-							invoiceNo: true
-						},
-						orderBy: {
-							createdAt: "desc"
-						}
-					},
-					invoiceNumberPrefix: true
+						columns: { invoiceNo: true },
+						orderBy: desc(invoice.createdAt),
+						limit: 20
+					}
 				},
-				where: {
-					id: input.id
-				}
+				where: eq(clientTable.id, input.id)
 			});
 
 			if (!client) {
@@ -136,64 +127,42 @@ export const clientRouter = {
 	),
 	latestInvoice: authed.client.latestInvoice.handler(
 		async ({ context: ctx, input }) => {
-			const { clientId } = input;
-
-			const invoice = await ctx.owned.invoice.findFirst({
-				where: { clientId },
-				select: {
-					id: true
-				},
-				orderBy: {
-					createdAt: "desc"
-				}
+			const latest = await ctx.owned.invoice.findFirst({
+				columns: { id: true },
+				where: eq(invoice.clientId, input.clientId),
+				orderBy: desc(invoice.createdAt)
 			});
 
-			return { id: invoice?.id };
+			return { id: latest?.id };
 		}
 	),
 	create: authed.client.create.handler(async ({ context: ctx, input }) => {
-		const client = await ctx.prisma.client.create({
-			data: {
+		const [client] = await ctx.db
+			.insert(clientTable)
+			.values({
 				...input.client,
-				distanceToClient: input.client.distanceToClient
-					? parseFloat(input.client.distanceToClient)
-					: undefined,
-				travelTimeToClient: input.client.travelTimeToClient
-					? parseFloat(input.client.travelTimeToClient)
-					: undefined,
-				transitRatePerKm: input.client.transitRatePerKm
-					? parseFloat(input.client.transitRatePerKm)
-					: undefined,
+				distanceToClient: parseDecimal(input.client.distanceToClient),
+				travelTimeToClient: parseDecimal(input.client.travelTimeToClient),
+				transitRatePerKm: parseDecimal(input.client.transitRatePerKm),
 				ownerId: ctx.session.user.id
-			}
-		});
-
-		if (!client) {
-			throw new ORPCError("NOT_FOUND");
-		}
+			})
+			.returning();
 
 		return client;
 	}),
 	update: authed.client.update.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.client.assert(input.id);
 
-		const client = await ctx.prisma.client.update({
-			where: {
-				id: input.id
-			},
-			data: {
+		const [client] = await ctx.db
+			.update(clientTable)
+			.set({
 				...input.client,
-				distanceToClient: input.client.distanceToClient
-					? parseFloat(input.client.distanceToClient)
-					: undefined,
-				travelTimeToClient: input.client.travelTimeToClient
-					? parseFloat(input.client.travelTimeToClient)
-					: undefined,
-				transitRatePerKm: input.client.transitRatePerKm
-					? parseFloat(input.client.transitRatePerKm)
-					: undefined
-			}
-		});
+				distanceToClient: parseDecimal(input.client.distanceToClient),
+				travelTimeToClient: parseDecimal(input.client.travelTimeToClient),
+				transitRatePerKm: parseDecimal(input.client.transitRatePerKm)
+			})
+			.where(eq(clientTable.id, input.id))
+			.returning();
 
 		if (!client) {
 			throw new ORPCError("NOT_FOUND");
@@ -204,10 +173,21 @@ export const clientRouter = {
 	delete: authed.client.delete.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.client.assert(input.id);
 
-		const versionedInvoice = await ctx.prisma.invoice.findFirst({
-			where: { clientId: input.id, versions: { some: {} } },
-			select: { id: true }
-		});
+		const [versionedInvoice] = await ctx.db
+			.select({ id: invoice.id })
+			.from(invoice)
+			.where(
+				and(
+					eq(invoice.clientId, input.id),
+					exists(
+						ctx.db
+							.select({ id: invoiceVersion.id })
+							.from(invoiceVersion)
+							.where(eq(invoiceVersion.invoiceId, invoice.id))
+					)
+				)
+			)
+			.limit(1);
 		if (versionedInvoice) {
 			throw new ORPCError("CONFLICT", {
 				message:
@@ -215,13 +195,12 @@ export const clientRouter = {
 			});
 		}
 
-		const client = await ctx.prisma.client.delete({
-			where: {
-				id: input.id
-			}
-		});
+		const [deleted] = await ctx.db
+			.delete(clientTable)
+			.where(eq(clientTable.id, input.id))
+			.returning({ id: clientTable.id });
 
-		if (!client) {
+		if (!deleted) {
 			throw new ORPCError("NOT_FOUND");
 		}
 

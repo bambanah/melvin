@@ -1,8 +1,27 @@
 import { getTotalCostOfActivities } from "@melvin/domain/activity-utils";
 import { DEFAULT_TRANSIT_RATE } from "@melvin/domain/billing-lines";
 import { formatOverlapError } from "@melvin/domain/overlap";
+import {
+	activity as activityTable,
+	activityTransportItem,
+	invoice,
+	supportItem,
+	toDecimal,
+	user,
+	type DbExecutor
+} from "@melvin/db";
+import {
+	and,
+	asc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	or
+} from "drizzle-orm";
 import { checkActivityOverlap } from "../overlap";
-import type { Prisma } from "../../generated/prisma/client";
 import { createActivityBatch, type ActivityDraft } from "../activity-creation";
 import { paginate } from "../owned";
 import { ORPCError } from "@orpc/server";
@@ -15,7 +34,7 @@ import {
 	DEFAULT_UNBILLED_PAGE_SIZE
 } from "./router.constants";
 
-const defaultActivitySelect = {
+const defaultActivityColumns = {
 	id: true,
 	startTime: true,
 	endTime: true,
@@ -23,61 +42,74 @@ const defaultActivitySelect = {
 	transitDuration: true,
 	itemDistance: true,
 	date: true,
+	tripId: true
+} as const;
+
+const defaultActivityWith = {
 	supportItem: true,
 	client: true,
 	invoice: {
-		select: {
+		columns: {
 			invoiceNo: true,
 			id: true
 		}
 	},
-	tripId: true,
 	trip: {
-		select: {
+		columns: {
 			id: true,
 			date: true
 		}
 	},
 	transportItems: {
-		select: {
+		columns: {
 			id: true,
 			type: true,
 			amount: true,
 			note: true
 		}
 	}
-};
+} as const;
+
+const invoiceWithStatus = {
+	columns: {
+		invoiceNo: true,
+		id: true,
+		status: true
+	}
+} as const;
 
 // byId feeds the activity detail / billing-breakdown page, which needs the
 // invoice's status and the trip's sibling legs to render the live breakdown
-// and trip summary. Kept separate from defaultActivitySelect so list/forInvoice
+// and trip summary. Kept separate from the default select so list/forInvoice
 // payloads stay lean — deliberately do not widen the shared select.
-const byIdActivitySelect = {
-	...defaultActivitySelect,
+const byIdActivityColumns = {
+	...defaultActivityColumns,
 	// Without this the page's groupSizeOf falls back to the default group size
 	// and renders the wrong apportionment for groups of 3+.
-	groupSize: true,
-	invoice: {
-		select: {
-			invoiceNo: true,
-			id: true,
-			status: true
-		}
-	},
+	groupSize: true
+} as const;
+
+const byIdActivityWith = {
+	...defaultActivityWith,
+	invoice: invoiceWithStatus,
 	trip: {
-		select: {
+		columns: {
 			id: true,
-			date: true,
+			date: true
+		},
+		with: {
 			activities: {
-				select: {
+				columns: {
 					id: true,
 					startTime: true,
 					endTime: true,
 					itemDistance: true,
 					transitDistance: true,
-					transitDuration: true,
+					transitDuration: true
+				},
+				with: {
 					client: {
-						select: {
+						columns: {
 							id: true,
 							name: true,
 							distanceToClient: true,
@@ -86,14 +118,14 @@ const byIdActivitySelect = {
 						}
 					},
 					supportItem: {
-						select: {
+						columns: {
 							description: true
 						}
 					}
 				}
 			},
 			interClientLegs: {
-				select: {
+				columns: {
 					fromActivityId: true,
 					toActivityId: true,
 					distance: true,
@@ -102,36 +134,45 @@ const byIdActivitySelect = {
 			}
 		}
 	}
-};
+} as const;
 
 // "Unbilled" = work that still needs to be invoiced: either never attached to
 // an invoice, or attached to a draft still in status CREATED (never-sent drafts
 // and re-opened amendments). Sent (SENT) and paid (PAID) work is billed and
 // excluded. Deliberately broader than `activity.pending` (unattached only) and
 // deliberately NOT changing it — pick-up still means unattached.
-const unbilledActivityWhere = {
-	OR: [{ invoiceId: null }, { invoice: { status: "CREATED" } }]
-} satisfies Prisma.ActivityWhereInput;
+function unbilledActivityWhere(db: DbExecutor) {
+	return or(
+		isNull(activityTable.invoiceId),
+		inArray(
+			activityTable.invoiceId,
+			db
+				.select({ id: invoice.id })
+				.from(invoice)
+				.where(eq(invoice.status, "CREATED"))
+		)
+	);
+}
 
 // List/summary need groupSize for correct group apportionment and the invoice
 // status to badge draft-attached rows, on top of the shared lean select.
-const unbilledActivitySelect = {
-	...defaultActivitySelect,
+const unbilledActivityColumns = {
+	...defaultActivityColumns,
 	groupSize: true,
-	invoiceId: true,
-	invoice: {
-		select: {
-			invoiceNo: true,
-			id: true,
-			status: true
-		}
-	}
-};
+	invoiceId: true
+} as const;
+
+const unbilledActivityWith = {
+	...defaultActivityWith,
+	invoice: invoiceWithStatus
+} as const;
 
 function getInvoiceIdWhereCondition(invoiceIdAssigned?: boolean) {
 	if (invoiceIdAssigned === undefined) return;
 
-	return invoiceIdAssigned ? { not: null } : { equals: null };
+	return invoiceIdAssigned
+		? isNotNull(activityTable.invoiceId)
+		: isNull(activityTable.invoiceId);
 }
 
 export const activityRouter = {
@@ -140,30 +181,29 @@ export const activityRouter = {
 		const { assigned, invoiceId, clientId, cursor } = input;
 
 		const { items: activities, nextCursor } = await paginate({
+			db: ctx.db,
+			table: activityTable,
+			orderBy: [
+				{ column: activityTable.date, direction: "desc" },
+				{ column: activityTable.startTime, direction: "desc" }
+			],
 			limit,
 			cursor,
-			query: ({ take, cursor }) =>
+			query: (page) =>
 				ctx.owned.activity.findMany({
-					select: {
-						...defaultActivitySelect,
-						invoice: {
-							select: { id: true, invoiceNo: true }
-						}
-					},
-					take,
-					cursor,
-					where: {
-						invoiceId: invoiceId ?? getInvoiceIdWhereCondition(assigned),
-						clientId
-					},
-					orderBy: [
-						{
-							date: "desc"
-						},
-						{
-							startTime: "desc"
-						}
-					]
+					columns: defaultActivityColumns,
+					with: defaultActivityWith,
+					where: and(
+						invoiceId !== undefined
+							? eq(activityTable.invoiceId, invoiceId)
+							: getInvoiceIdWhereCondition(assigned),
+						clientId !== undefined
+							? eq(activityTable.clientId, clientId)
+							: undefined,
+						page.where
+					),
+					orderBy: page.orderBy,
+					limit: page.limit
 				})
 		});
 
@@ -178,15 +218,21 @@ export const activityRouter = {
 			const limit = input.limit ?? DEFAULT_UNBILLED_PAGE_SIZE;
 
 			const { items: activities, nextCursor } = await paginate({
+				db: ctx.db,
+				table: activityTable,
+				orderBy: [
+					{ column: activityTable.date, direction: "asc" },
+					{ column: activityTable.startTime, direction: "asc" }
+				],
 				limit,
 				cursor: input.cursor,
-				query: ({ take, cursor }) =>
+				query: (page) =>
 					ctx.owned.activity.findMany({
-						select: unbilledActivitySelect,
-						take,
-						cursor,
-						where: unbilledActivityWhere,
-						orderBy: [{ date: "asc" }, { startTime: "asc" }]
+						columns: unbilledActivityColumns,
+						with: unbilledActivityWith,
+						where: and(unbilledActivityWhere(ctx.db), page.where),
+						orderBy: page.orderBy,
+						limit: page.limit
 					})
 			});
 
@@ -200,18 +246,19 @@ export const activityRouter = {
 	unbilledSummary: authed.activity.unbilledSummary.handler(
 		async ({ context: ctx }) => {
 			const activities = await ctx.owned.activity.findMany({
-				select: { ...defaultActivitySelect, groupSize: true },
-				where: unbilledActivityWhere
+				columns: { ...defaultActivityColumns, groupSize: true },
+				with: defaultActivityWith,
+				where: unbilledActivityWhere(ctx.db)
 			});
 
-			const user = await ctx.prisma.user.findUnique({
-				where: { id: ctx.session.user.id },
-				select: { transitRatePerKm: true }
+			const owner = await ctx.db.query.user.findFirst({
+				where: eq(user.id, ctx.session.user.id),
+				columns: { transitRatePerKm: true }
 			});
 
 			const rateContext = {
 				userTransitRatePerKm: Number(
-					user?.transitRatePerKm ?? DEFAULT_TRANSIT_RATE
+					owner?.transitRatePerKm ?? DEFAULT_TRANSIT_RATE
 				)
 			};
 
@@ -224,10 +271,9 @@ export const activityRouter = {
 	),
 	pending: authed.activity.pending.handler(async ({ context: ctx }) => {
 		const activities = await ctx.owned.activity.findMany({
-			select: defaultActivitySelect,
-			where: {
-				invoiceId: null
-			}
+			columns: defaultActivityColumns,
+			with: defaultActivityWith,
+			where: isNull(activityTable.invoiceId)
 		});
 
 		const groupedActivities = activities.reduce<
@@ -251,17 +297,16 @@ export const activityRouter = {
 	byDateRange: authed.activity.byDateRange.handler(
 		async ({ context: ctx, input }) => {
 			const activities = await ctx.owned.activity.findMany({
-				select: {
-					...defaultActivitySelect,
+				columns: {
+					...defaultActivityColumns,
 					invoiceId: true
 				},
-				where: {
-					date: {
-						gte: input.startDate,
-						lt: input.endDate
-					}
-				},
-				orderBy: [{ date: "asc" }, { startTime: "asc" }]
+				with: defaultActivityWith,
+				where: and(
+					gte(activityTable.date, input.startDate),
+					lt(activityTable.date, input.endDate)
+				),
+				orderBy: [asc(activityTable.date), asc(activityTable.startTime)]
 			});
 
 			return activities;
@@ -269,10 +314,9 @@ export const activityRouter = {
 	),
 	byId: authed.activity.byId.handler(async ({ context: ctx, input }) => {
 		const activity = await ctx.owned.activity.findFirst({
-			select: byIdActivitySelect,
-			where: {
-				id: input.id
-			}
+			columns: byIdActivityColumns,
+			with: byIdActivityWith,
+			where: eq(activityTable.id, input.id)
 		});
 
 		if (!activity) {
@@ -284,10 +328,9 @@ export const activityRouter = {
 	forInvoice: authed.activity.forInvoice.handler(
 		async ({ context: ctx, input }) => {
 			const activities = await ctx.owned.activity.findMany({
-				select: defaultActivitySelect,
-				where: {
-					invoiceId: input.invoiceId
-				}
+				columns: defaultActivityColumns,
+				with: defaultActivityWith,
+				where: eq(activityTable.invoiceId, input.invoiceId)
 			});
 
 			return { activities };
@@ -304,7 +347,7 @@ export const activityRouter = {
 			? parseUtcTime(activityData.endTime)
 			: undefined;
 
-		const conflicting = await checkActivityOverlap(ctx.prisma, {
+		const conflicting = await checkActivityOverlap(ctx.db, {
 			date: activityData.date,
 			startTime,
 			endTime,
@@ -320,33 +363,36 @@ export const activityRouter = {
 		await ctx.owned.client.assert(activityData.clientId);
 		await ctx.owned.supportItem.assert(activityData.supportItemId);
 
-		const activity = await ctx.prisma.activity.create({
-			data: {
-				...activityData,
-				startTime,
-				endTime,
-				transitDistance: activityData.transitDistance || undefined,
-				transitDuration: activityData.transitDuration || undefined,
-				ownerId: ctx.session.user.id,
-				transportItems:
-					transportItems && transportItems.length > 0
-						? {
-								create: transportItems.map((item) => ({
+		const activity = await ctx.db.transaction(async (tx) => {
+			const [created] = await tx
+				.insert(activityTable)
+				.values({
+					...activityData,
+					startTime,
+					endTime,
+					transitDistance: activityData.transitDistance || undefined,
+					transitDuration: activityData.transitDuration || undefined,
+					ownerId: ctx.session.user.id
+				})
+				.returning();
+
+			const createdItems =
+				transportItems && transportItems.length > 0
+					? await tx
+							.insert(activityTransportItem)
+							.values(
+								transportItems.map((item) => ({
+									activityId: created.id,
 									type: item.type,
-									amount: item.amount,
+									amount: toDecimal(item.amount),
 									note: item.note
 								}))
-							}
-						: undefined
-			},
-			include: {
-				transportItems: true
-			}
-		});
+							)
+							.returning()
+					: [];
 
-		if (!activity) {
-			throw new ORPCError("NOT_FOUND");
-		}
+			return { ...created, transportItems: createdItems };
+		});
 
 		return activity;
 	}),
@@ -360,7 +406,7 @@ export const activityRouter = {
 			? parseUtcTime(activityData.endTime)
 			: undefined;
 
-		const conflicting = await checkActivityOverlap(ctx.prisma, {
+		const conflicting = await checkActivityOverlap(ctx.db, {
 			date: activityData.date,
 			startTime,
 			endTime,
@@ -379,44 +425,50 @@ export const activityRouter = {
 		await ctx.owned.client.assert(activityData.clientId);
 		await ctx.owned.supportItem.assert(activityData.supportItemId);
 
-		// Delete existing transport items and recreate
-		if (transportItems !== undefined) {
-			await ctx.prisma.activityTransportItem.deleteMany({
-				where: { activityId: input.id }
-			});
-		}
-
-		const activity = await ctx.prisma.activity.update({
-			where: {
-				id: input.id
-			},
-			data: {
-				...activityData,
-				startTime,
-				endTime,
-				// Blanked out means the Activity has no Provider Travel, so clear it
-				// rather than leaving the previous value in place.
-				transitDistance: activityData.transitDistance || null,
-				transitDuration: activityData.transitDuration || null,
-				transportItems:
-					transportItems && transportItems.length > 0
-						? {
-								create: transportItems.map((item) => ({
-									type: item.type,
-									amount: item.amount,
-									note: item.note
-								}))
-							}
-						: undefined
-			},
-			include: {
-				transportItems: true
+		const activity = await ctx.db.transaction(async (tx) => {
+			// Delete existing transport items and recreate
+			if (transportItems !== undefined) {
+				await tx
+					.delete(activityTransportItem)
+					.where(eq(activityTransportItem.activityId, input.id));
 			}
-		});
 
-		if (!activity) {
-			throw new ORPCError("NOT_FOUND");
-		}
+			const [updated] = await tx
+				.update(activityTable)
+				.set({
+					...activityData,
+					startTime,
+					endTime,
+					// Blanked out means the Activity has no Provider Travel, so clear it
+					// rather than leaving the previous value in place.
+					transitDistance: activityData.transitDistance || null,
+					transitDuration: activityData.transitDuration || null
+				})
+				.where(eq(activityTable.id, input.id))
+				.returning();
+
+			if (!updated) {
+				throw new ORPCError("NOT_FOUND");
+			}
+
+			if (transportItems && transportItems.length > 0) {
+				await tx.insert(activityTransportItem).values(
+					transportItems.map((item) => ({
+						activityId: updated.id,
+						type: item.type,
+						amount: toDecimal(item.amount),
+						note: item.note
+					}))
+				);
+			}
+
+			const items = await tx
+				.select()
+				.from(activityTransportItem)
+				.where(eq(activityTransportItem.activityId, updated.id));
+
+			return { ...updated, transportItems: items };
+		});
 
 		return { activity };
 	}),
@@ -424,11 +476,10 @@ export const activityRouter = {
 		await ctx.owned.activity.assert(input.id);
 		await ctx.owned.activity.assertNoneOnLockedInvoice([input.id]);
 
-		const activity = await ctx.prisma.activity.delete({
-			where: {
-				id: input.id
-			}
-		});
+		const [activity] = await ctx.db
+			.delete(activityTable)
+			.where(eq(activityTable.id, input.id))
+			.returning({ id: activityTable.id });
 
 		if (!activity) {
 			throw new ORPCError("NOT_FOUND");
@@ -464,7 +515,10 @@ export const activityRouter = {
 
 		if (groupSizeSupportItemIds.length > 0) {
 			const groupSupportItems = await ctx.owned.supportItem.findMany({
-				where: { id: { in: groupSizeSupportItemIds }, isGroup: true }
+				where: and(
+					inArray(supportItem.id, groupSizeSupportItemIds),
+					eq(supportItem.isGroup, true)
+				)
 			});
 
 			if (groupSupportItems.length !== groupSizeSupportItemIds.length) {
@@ -497,7 +551,7 @@ export const activityRouter = {
 			return a.startTime.getTime() - b.startTime.getTime();
 		});
 
-		const { activities, tripId } = await ctx.prisma.$transaction((tx) =>
+		const { activities, tripId } = await ctx.db.transaction((tx) =>
 			createActivityBatch(tx, ctx.session.user.id, sorted, (created) => {
 				// A lone Activity forms no Trip but still drives home → Client →
 				// home, so it bills the standalone return trip - the same travel it

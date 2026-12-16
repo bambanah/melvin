@@ -1,5 +1,12 @@
-import prisma from "../prisma";
-import type { User } from "../../generated/prisma/client";
+import {
+	activity as activityTable,
+	client as clientTable,
+	db,
+	invoice as invoiceTable,
+	supportItem as supportItemTable,
+	type User
+} from "@melvin/db";
+import { and, count, eq, isNull, type SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { callerFor, createTestUser, resetDb } from "./harness";
 
@@ -8,25 +15,50 @@ beforeEach(async () => {
 });
 
 async function createGroupSupportItem(owner: User) {
-	return prisma.supportItem.create({
-		data: {
+	const [supportItem] = await db
+		.insert(supportItemTable)
+		.values({
 			description: "Group Activities - Standard",
 			isGroup: true,
 			weekdayCode: "04_102_0136_6_1",
-			weekdayRate: 70.2,
+			weekdayRate: "70.2",
 			ownerId: owner.id
-		}
-	});
+		})
+		.returning();
+	return supportItem;
 }
 
 async function createClients(owner: User, count: number) {
 	return Promise.all(
-		Array.from({ length: count }, (_, index) =>
-			prisma.client.create({
-				data: { name: `Client ${index + 1}`, ownerId: owner.id }
-			})
-		)
+		Array.from({ length: count }, async (_, index) => {
+			const [client] = await db
+				.insert(clientTable)
+				.values({ name: `Client ${index + 1}`, ownerId: owner.id })
+				.returning();
+			return client;
+		})
 	);
+}
+
+function activityRows(where: SQL | undefined) {
+	return db
+		.select({
+			clientId: activityTable.clientId,
+			groupSize: activityTable.groupSize
+		})
+		.from(activityTable)
+		.where(where);
+}
+
+async function countRows(
+	table: typeof activityTable | typeof invoiceTable,
+	where: SQL
+) {
+	const [{ total }] = await db
+		.select({ total: count() })
+		.from(table)
+		.where(where);
+	return total;
 }
 
 function activityToCreate({
@@ -69,14 +101,12 @@ describe("invoice.create with group activities", () => {
 			}
 		});
 
-		const activities = await prisma.activity.findMany({
-			where: { invoiceId: invoice.id },
-			select: { clientId: true, groupSize: true }
-		});
-		const pending = await prisma.activity.findMany({
-			where: { ownerId: owner.id, invoiceId: null },
-			select: { clientId: true, groupSize: true }
-		});
+		const activities = await activityRows(
+			eq(activityTable.invoiceId, invoice.id)
+		);
+		const pending = await activityRows(
+			and(eq(activityTable.ownerId, owner.id), isNull(activityTable.invoiceId))
+		);
 
 		expect(activities).toHaveLength(1);
 		expect(activities[0]).toEqual({ clientId: primary.id, groupSize: 3 });
@@ -106,10 +136,7 @@ describe("invoice.create with group activities", () => {
 			}
 		});
 
-		const activities = await prisma.activity.findMany({
-			where: { ownerId: owner.id },
-			select: { groupSize: true }
-		});
+		const activities = await activityRows(eq(activityTable.ownerId, owner.id));
 		expect(activities).toHaveLength(10);
 		expect(activities.every((a) => a.groupSize === 10)).toBe(true);
 	});
@@ -227,12 +254,12 @@ describe("invoice.create with group activities", () => {
 			})
 		).rejects.toThrow(/not found/i);
 
-		expect(await prisma.invoice.count({ where: { ownerId: owner.id } })).toBe(
-			0
-		);
-		expect(await prisma.activity.count({ where: { ownerId: owner.id } })).toBe(
-			0
-		);
+		expect(
+			await countRows(invoiceTable, eq(invoiceTable.ownerId, owner.id))
+		).toBe(0);
+		expect(
+			await countRows(activityTable, eq(activityTable.ownerId, owner.id))
+		).toBe(0);
 	});
 });
 
@@ -265,14 +292,12 @@ describe("invoice.modify with group activities", () => {
 			}
 		});
 
-		const onInvoice = await prisma.activity.findMany({
-			where: { invoiceId: invoice.id },
-			select: { clientId: true, groupSize: true }
-		});
-		const pending = await prisma.activity.findMany({
-			where: { ownerId: owner.id, invoiceId: null },
-			select: { clientId: true, groupSize: true }
-		});
+		const onInvoice = await activityRows(
+			eq(activityTable.invoiceId, invoice.id)
+		);
+		const pending = await activityRows(
+			and(eq(activityTable.ownerId, owner.id), isNull(activityTable.invoiceId))
+		);
 
 		expect(onInvoice).toEqual([{ clientId: primary.id, groupSize: 3 }]);
 		expect(pending).toHaveLength(2);
@@ -307,15 +332,16 @@ describe("invoice.modify with group activities", () => {
 			}
 		});
 
-		const totalBefore = await prisma.activity.count({
-			where: { ownerId: owner.id }
-		});
+		const totalBefore = await countRows(
+			activityTable,
+			eq(activityTable.ownerId, owner.id)
+		);
 		expect(totalBefore).toBe(3); // 1 primary + 2 mirrors
 
-		const primaryActivity = await prisma.activity.findFirstOrThrow({
-			where: { invoiceId: invoice.id },
-			select: { id: true }
-		});
+		const [primaryActivity] = await db
+			.select({ id: activityTable.id })
+			.from(activityTable)
+			.where(eq(activityTable.invoiceId, invoice.id));
 
 		// Mirrors this shape's actual construction in invoice-form.tsx:
 		// `activityIds: existingInvoice.activities.map((a) => a.id)`, with
@@ -330,9 +356,10 @@ describe("invoice.modify with group activities", () => {
 			}
 		});
 
-		const totalAfter = await prisma.activity.count({
-			where: { ownerId: owner.id }
-		});
+		const totalAfter = await countRows(
+			activityTable,
+			eq(activityTable.ownerId, owner.id)
+		);
 		expect(totalAfter).toBe(totalBefore);
 	});
 
