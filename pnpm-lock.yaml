@@ -332,6 +332,12 @@ importers:
         specifier: 4.6.6
         version: 4.6.6
     devDependencies:
+      '@orpc/openapi':
+        specifier: 1.17.4
+        version: 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/zod':
+        specifier: 1.17.4
+        version: 1.17.4(@opentelemetry/api@1.9.1)(@orpc/contract@1.17.4(@opentelemetry/api@1.9.1))(@orpc/server@1.17.4(@opentelemetry/api@1.9.1))(zod@4.6.6)
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -1578,6 +1584,15 @@ packages:
   '@orpc/interop@1.17.4':
     resolution: {integrity: sha512-TpmgNuH+gcwmITBlUYc1mJ9bt4qgBjMj5QZx/ley1V6qVHIr6pKGqzUHun/M0WJAUEVcxV1Kb9n7hC6uZmttgg==}
 
+  '@orpc/json-schema@1.17.4':
+    resolution: {integrity: sha512-ai5G6YJ+QeYTSDLnqnnjdyJU7DW1CzHRId4LZU4pe6UIeki2BML44aryCy+p1v4QJOu1ZFxXM3d6IMEkAehh5Q==}
+
+  '@orpc/openapi-client@1.17.4':
+    resolution: {integrity: sha512-VnQcz2LvHbhznggzEw/ByIdqs1C+31dyqwxCzcWlV596FqBlXgepS6SKjj7kcUjMVcKFb4Rb/Q6flLtCTPXhqg==}
+
+  '@orpc/openapi@1.17.4':
+    resolution: {integrity: sha512-yhVnCnvu7t2FDAZc7GYlOTOp+yYYQTN0dQsKaWoG1xb+0/vGyfTjLzIBJNVouL5/3OxbxjZkrRtsYU4dSziWAg==}
+
   '@orpc/server@1.17.4':
     resolution: {integrity: sha512-pZ0kzyv+hPiLhlKeb62DvOa7XkQh+1GjlkS+Bupus4sl1kx5byutHPRzfRSyk3mlEDhyNkn9t7kHHWPUjXzu2Q==}
     peerDependencies:
@@ -1625,6 +1640,13 @@ packages:
     peerDependencies:
       '@orpc/client': 1.17.4
       '@tanstack/query-core': '>=5.80.2'
+
+  '@orpc/zod@1.17.4':
+    resolution: {integrity: sha512-7x3ooF/W98hzNfKIutZZs/QKPr4IH9rk65fJncCCcAHhx4W9vjeRFr0K5NRnnnL2y2xDeSs+bfT6v9BlUHtreQ==}
+    peerDependencies:
+      '@orpc/contract': 1.17.4
+      '@orpc/server': 1.17.4
+      zod: '>=3.25.0'
 
   '@oxc-parser/binding-android-arm-eabi@0.152.0':
     resolution: {integrity: sha512-393VtirINkae4XHBTkq/yQxhOwEr4V+r0et37P2fp+sYZSdYgZTRDPo5Um8vBh0QjMZ+RmaMy4PP0qwr4cTMwA==}
@@ -4293,6 +4315,10 @@ packages:
     resolution: {integrity: sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA==}
     engines: {node: '>=10'}
 
+  escape-string-regexp@5.0.0:
+    resolution: {integrity: sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw==}
+    engines: {node: '>=12'}
+
   eslint-config-next@16.1.6:
     resolution: {integrity: sha512-vKq40io2B0XtkkNDYyleATwblNt8xuh3FWp8SpSz3pt7P01OkBFlKsJZ2mWt5WsCySlDQLckb1zMY9yE9Qy0LA==}
     peerDependencies:
@@ -4929,6 +4955,9 @@ packages:
 
   json-schema-traverse@1.0.0:
     resolution: {integrity: sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==}
+
+  json-schema-typed@8.0.2:
+    resolution: {integrity: sha512-fQhoXdcvc3V28x7C7BMs4P5+kNlgUURe2jmUT1T//oBRMDrqy1QPelJimwZGo7Hg9VPV3EQV5Bnq4hbFy2vetA==}
 
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha512-Bdboy+l7tA3OGW6FjyFHWkP5LuByj1Tk33Ljyq0axyzdk9//JSi2u3fP1QSmd1KNwq6VOKYGlAu87CisVir6Pw==}
@@ -5770,6 +5799,9 @@ packages:
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
     hasBin: true
 
+  rou3@0.7.12:
+    resolution: {integrity: sha512-iFE4hLDuloSWcD7mjdCDhx2bKcIsYbtOTpfH5MHHLSKMOUyjqQXTeZVa289uuwEGEKFoE/BAPbhaU4B774nceg==}
+
   rou3@0.9.2:
     resolution: {integrity: sha512-3SOzvaAg8rkHrXtRjpCvCvbyO5to9oOO27Z/XqHEYXfMRVSw/qMIVdmaOk9W2lcRLtR6dlqTjo9hDeJk70QBYQ==}
 
@@ -6352,6 +6384,9 @@ packages:
     resolution: {integrity: sha512-hUrmaWBdVDcxvYqnyh09zunKzROWjbZTiNy8dBEjkS7ehEDQibXJ7XvlmtbwuTclUiIyN+CyXQD4Vmko8fNm8w==}
     engines: {node: '>=8'}
     hasBin: true
+
+  wildcard-match@5.1.6:
+    resolution: {integrity: sha512-Dh5N543my42ynFsbT0v6iPpaqJt95MOK1n/lhojVTe/hS3gpP6e938bbzsfaS0goLlJbhEOCIJPe/Tc3hckoaQ==}
 
   wmf@1.0.2:
     resolution: {integrity: sha512-/p9K7bEh0Dj6WbXg4JG0xvLQmIadrner1bi45VMJTfnbVHsc7yIajZyoSoK60/dtVBs12Fm6WkUI5/3WAVsNMw==}
@@ -7337,6 +7372,46 @@ snapshots:
 
   '@orpc/interop@1.17.4': {}
 
+  '@orpc/json-schema@1.17.4(@opentelemetry/api@1.9.1)':
+    dependencies:
+      '@orpc/contract': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/interop': 1.17.4
+      '@orpc/openapi': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/server': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/shared': 1.17.4(@opentelemetry/api@1.9.1)
+      json-schema-typed: 8.0.2
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - crossws
+      - fastify
+      - ws
+
+  '@orpc/openapi-client@1.17.4(@opentelemetry/api@1.9.1)':
+    dependencies:
+      '@orpc/client': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/contract': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/shared': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/standard-server': 1.17.4(@opentelemetry/api@1.9.1)
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/openapi@1.17.4(@opentelemetry/api@1.9.1)':
+    dependencies:
+      '@orpc/client': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/contract': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/interop': 1.17.4
+      '@orpc/openapi-client': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/server': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/shared': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/standard-server': 1.17.4(@opentelemetry/api@1.9.1)
+      json-schema-typed: 8.0.2
+      rou3: 0.7.12
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - crossws
+      - fastify
+      - ws
+
   '@orpc/server@1.17.4(@opentelemetry/api@1.9.1)':
     dependencies:
       '@orpc/client': 1.17.4(@opentelemetry/api@1.9.1)
@@ -7413,6 +7488,22 @@ snapshots:
       '@tanstack/query-core': 5.90.20
     transitivePeerDependencies:
       - '@opentelemetry/api'
+
+  '@orpc/zod@1.17.4(@opentelemetry/api@1.9.1)(@orpc/contract@1.17.4(@opentelemetry/api@1.9.1))(@orpc/server@1.17.4(@opentelemetry/api@1.9.1))(zod@4.6.6)':
+    dependencies:
+      '@orpc/contract': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/json-schema': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/openapi': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/server': 1.17.4(@opentelemetry/api@1.9.1)
+      '@orpc/shared': 1.17.4(@opentelemetry/api@1.9.1)
+      escape-string-regexp: 5.0.0
+      wildcard-match: 5.1.6
+      zod: 4.6.6
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - crossws
+      - fastify
+      - ws
 
   '@oxc-parser/binding-android-arm-eabi@0.152.0':
     optional: true
@@ -10206,6 +10297,8 @@ snapshots:
 
   escape-string-regexp@4.0.0: {}
 
+  escape-string-regexp@5.0.0: {}
+
   eslint-config-next@16.1.6(@typescript-eslint/parser@8.57.0(eslint@9.39.2(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.2(jiti@2.7.0))(typescript@5.9.3):
     dependencies:
       '@next/eslint-plugin-next': 16.1.6
@@ -10900,6 +10993,8 @@ snapshots:
   json-schema-traverse@0.4.1: {}
 
   json-schema-traverse@1.0.0: {}
+
+  json-schema-typed@8.0.2: {}
 
   json-stable-stringify-without-jsonify@1.0.1: {}
 
@@ -11783,6 +11878,8 @@ snapshots:
       '@rollup/rollup-win32-x64-msvc': 4.62.2
       fsevents: 2.3.3
 
+  rou3@0.7.12: {}
+
   rou3@0.9.2: {}
 
   run-parallel@1.2.0:
@@ -12415,6 +12512,8 @@ snapshots:
     dependencies:
       siginfo: 2.0.0
       stackback: 0.0.2
+
+  wildcard-match@5.1.6: {}
 
   wmf@1.0.2: {}
 

@@ -1,15 +1,15 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
-import { decimal } from "../models";
+import { bigintString, decimal } from "../models";
 import { userSchema } from "../user-schema";
 
 const userDetails = z.object({
 	id: z.string(),
 	name: z.string(),
 	email: z.string(),
-	abn: z.bigint().nullable(),
+	abn: bigintString.nullable(),
 	bankName: z.string().nullable(),
-	bankNumber: z.bigint().nullable(),
+	bankNumber: bigintString.nullable(),
 	bsb: z.number().nullable(),
 	defaultSupportItemId: z.string().nullable(),
 	defaultGroupSupportItemId: z.string().nullable(),
