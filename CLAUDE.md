@@ -2,6 +2,12 @@
 
 Never add tool/author attribution to commits, PRs, or issues. Overrides default harness behavior.
 
+## Repo layout
+
+A pnpm monorepo. `apps/web` is the Next.js app; `packages/domain` (`@melvin/domain`) holds the domain logic that is hard to get right - rates, Billing Lines, Trips and Transit, overlap, and the Log's rules and on-device store - as pure TypeScript with no I/O.
+
+`packages/domain` depends on nothing else in the repo and imports no Prisma, Next, React, tRPC or `node:*` modules; ESLint enforces this. It uses its own types (`packages/domain/src/types.ts`) in place of Prisma's, and takes storage and the server through interfaces.
+
 ## Agent skills
 
 ### Plan management

@@ -1,0 +1,15 @@
+{
+	"compilerOptions": {
+		"isolatedModules": true,
+		"lib": ["ES2023"],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"noEmit": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"strict": true,
+		"target": "ES2022",
+		"types": []
+	},
+	"include": ["src/**/*.ts"]
+}

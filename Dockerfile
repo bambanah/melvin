@@ -16,8 +16,10 @@ WORKDIR /app
 #
 FROM base AS deps
 
-# Install dependencies based on the preferred package manager
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma/schema.prisma ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json ./apps/web/
+COPY apps/web/prisma/schema.prisma ./apps/web/prisma/
+COPY packages/domain/package.json ./packages/domain/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store corepack enable pnpm && pnpm i --frozen-lockfile
 
 # ============================================
@@ -26,7 +28,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store corepack enable pnpm
 
 FROM base AS builder
 
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app ./
 
 COPY . .
 
@@ -45,21 +47,21 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME="0.0.0.0"
 
-COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/apps/web/public ./apps/web/public
 
 # Set the correct permission for prerender cache
-RUN mkdir .next
-RUN chown node:node .next
+RUN mkdir -p apps/web/.next
+RUN chown node:node apps/web/.next
 
 # Automatically leverage output traces to reduce image size
 # https://nextjs.org/docs/advanced-features/output-file-tracing
-COPY --from=builder --chown=node:node /app/.next/standalone ./
-COPY --from=builder --chown=node:node /app/.next/static ./.next/static
-COPY --from=builder --chown=node:node /app/prisma ./prisma
+COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=node:node /app/apps/web/prisma ./apps/web/prisma
 
 USER node
 
 EXPOSE 3000
 
 # Start next.js standalone server
-CMD ["node", "server.js"]
+CMD ["node", "apps/web/server.js"]
