@@ -1,6 +1,7 @@
+import { dayKeyIn, instantOf } from "@/lib/log/log-time";
 import prisma from "@/server/prisma";
 import { expect, test, type Cookie, type Page } from "@playwright/test";
-import { format, subDays } from "date-fns";
+import { subDays } from "date-fns";
 import {
 	createDefaultSupportItem,
 	createRandomClient,
@@ -220,7 +221,7 @@ test("Capture works offline and syncs when signal returns", async ({
 		where: { ownerId: logUser.id },
 		include: { participants: true }
 	});
-	expect(session.endTime).toBeNull();
+	expect(session.endAt).toBeNull();
 	expect(session.participants.map((p) => p.clientId)).toEqual([client.id]);
 });
 
@@ -252,13 +253,14 @@ test("A Session left open past its day is ended automatically at 23:59", async (
 
 	// Yesterday's capture that was never ended - e.g. the phone stayed in the
 	// glovebox overnight. Overnights are unsupported, so the store closes it
-	// at end-of-day the moment it wakes up.
-	const yesterday = format(subDays(new Date(), 1), "yyyy-MM-dd");
+	// at end-of-day, where it was captured, the moment it wakes up.
+	const timeZone = "Australia/Sydney";
+	const yesterday = dayKeyIn(subDays(new Date(), 1), timeZone);
 	await prisma.workSession.create({
 		data: {
 			ownerId: logUser.id,
-			date: new Date(yesterday),
-			startTime: new Date("1970-01-01T18:00:00Z"),
+			startAt: instantOf(yesterday, "18:00", timeZone),
+			timeZone,
 			participants: { create: [{ clientId: client.id }] }
 		}
 	});
@@ -278,11 +280,11 @@ test("A Session left open past its day is ended automatically at 23:59", async (
 				const session = await prisma.workSession.findFirst({
 					where: { ownerId: logUser.id }
 				});
-				return session?.endTime?.toISOString() ?? null;
+				return session?.endAt?.toISOString() ?? null;
 			},
 			{ timeout: 15_000 }
 		)
-		.toBe("1970-01-01T23:59:00.000Z");
+		.toBe(instantOf(yesterday, "23:59", timeZone).toISOString());
 
 	// 23:59 is a guess at the real finish time, so the Provider is nudged to
 	// review it rather than silently billing to midnight.

@@ -11,7 +11,12 @@ import { WarningNote } from "@/components/log/warning-note";
 import Layout from "@/components/shared/layout";
 import { Button } from "@/components/ui/button";
 import { clearSyncError, dismissAutoEnded } from "@/lib/log/log-store";
-import { formatDayKey, minutesBetween, todayKey } from "@/lib/log/log-time";
+import {
+	deviceTimeZone,
+	formatDayKey,
+	minutesBetween,
+	todayKeyIn
+} from "@/lib/log/log-time";
 import type { LogSession } from "@/lib/log/log-types";
 import { useLog, type ClientSection } from "@/hooks/use-log";
 import { CloudOff, RefreshCw } from "lucide-react";
@@ -20,7 +25,7 @@ import { useEffect } from "react";
 import { toast } from "react-toastify";
 
 const sessionMinutes = (session: LogSession) =>
-	session.endTime ? minutesBetween(session.startTime, session.endTime) : 0;
+	session.endAt ? minutesBetween(session.startAt, session.endAt) : 0;
 
 const formatHours = (minutes: number) =>
 	(minutes / 60).toFixed(1).replace(/\.0$/, "");
@@ -195,7 +200,7 @@ function ClientCard({
 
 function WaitingToPromote({ flows }: { flows: LogFlows }) {
 	const { log } = flows;
-	const today = todayKey();
+	const today = todayKeyIn(deviceTimeZone());
 	const todayClosed = (log.sessionsByDay.get(today) ?? []).filter(
 		(session) => session.endTime !== null
 	);

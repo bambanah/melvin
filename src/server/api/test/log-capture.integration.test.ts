@@ -1,3 +1,4 @@
+import { instantOf } from "@/lib/log/log-time";
 import prisma from "@/server/prisma";
 import type { User } from "@/generated/client";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -8,6 +9,13 @@ beforeEach(async () => {
 });
 
 const DAY = new Date("2024-01-01");
+
+// Wall-clock captures predate Sessions carrying a timezone, so they read in
+// Australia/Brisbane.
+const onDay = (hhmm: string) =>
+	instantOf("2024-01-01", hhmm, "Australia/Brisbane");
+
+const SYDNEY = "Australia/Sydney";
 
 async function createClients(owner: User, count: number) {
 	return Promise.all(
@@ -33,8 +41,8 @@ describe("log.start", () => {
 
 		const [persisted] = await caller.log.listByDay({ date: DAY });
 		expect(persisted.id).toBe(session.id);
-		expect(persisted.startTime).toEqual(new Date("1970-01-01T09:00:00Z"));
-		expect(persisted.endTime).toBeNull();
+		expect(persisted.startAt).toEqual(onDay("09:00"));
+		expect(persisted.endAt).toBeNull();
 		expect(persisted.participants.map((p) => p.clientId)).toEqual([client.id]);
 	});
 
@@ -57,8 +65,8 @@ describe("log.start", () => {
 		const sessions = await caller.log.listByDay({ date: DAY });
 		expect(sessions).toHaveLength(2);
 		expect(sessions[0].id).toBe(morning.id);
-		expect(sessions[0].endTime).toEqual(new Date("1970-01-01T10:30:00Z"));
-		expect(sessions[1].endTime).toBeNull();
+		expect(sessions[0].endAt).toEqual(onDay("10:30"));
+		expect(sessions[1].endAt).toBeNull();
 	});
 
 	test("replaying a start with the same client-generated id does not duplicate the Session", async () => {
@@ -133,7 +141,7 @@ describe("log.start", () => {
 		await caller.log.end({ id: session.id, endTime: "11:15" });
 
 		const [persisted] = await caller.log.listByDay({ date: DAY });
-		expect(persisted.endTime).toEqual(new Date("1970-01-01T11:15:00Z"));
+		expect(persisted.endAt).toEqual(onDay("11:15"));
 	});
 
 	test("last write wins on end too - a delayed end replay never clobbers a newer edit", async () => {
@@ -164,7 +172,7 @@ describe("log.start", () => {
 		});
 
 		const [persisted] = await caller.log.listByDay({ date: DAY });
-		expect(persisted.endTime).toEqual(new Date("1970-01-01T11:30:00Z"));
+		expect(persisted.endAt).toEqual(onDay("11:30"));
 	});
 
 	test("end rejects a finish time at or before the start - Sessions can't cross midnight", async () => {
@@ -221,8 +229,8 @@ describe("log.edit", () => {
 		});
 
 		const [persisted] = await caller.log.listByDay({ date: DAY });
-		expect(persisted.startTime).toEqual(new Date("1970-01-01T09:30:00Z"));
-		expect(persisted.endTime).toEqual(new Date("1970-01-01T10:45:00Z"));
+		expect(persisted.startAt).toEqual(onDay("09:30"));
+		expect(persisted.endAt).toEqual(onDay("10:45"));
 		expect(persisted.participants.map((p) => p.clientId)).toEqual([second.id]);
 	});
 
@@ -297,7 +305,7 @@ describe("log.edit", () => {
 		});
 		expect(sessions).toHaveLength(1);
 		expect(sessions[0].id).toBe("backfilled-cuid");
-		expect(sessions[0].endTime).toEqual(new Date("1970-01-01T14:00:00Z"));
+		expect(sessions[0].endAt).toEqual(new Date("2023-12-20T04:00:00Z"));
 	});
 
 	test("last write wins - a replayed edit older than the stored record is ignored", async () => {
@@ -331,7 +339,7 @@ describe("log.edit", () => {
 		});
 
 		const [persisted] = await caller.log.listByDay({ date: DAY });
-		expect(persisted.startTime).toEqual(new Date("1970-01-01T09:15:00Z"));
+		expect(persisted.startAt).toEqual(onDay("09:15"));
 	});
 
 	test("rejects an end time at or before the start time", async () => {
@@ -391,8 +399,8 @@ describe("log.edit", () => {
 		});
 
 		const [persisted] = await caller.log.listByDay({ date: DAY });
-		expect(persisted.startTime).toEqual(new Date("1970-01-01T09:15:00Z"));
-		expect(persisted.endTime).toBeNull();
+		expect(persisted.startAt).toEqual(onDay("09:15"));
+		expect(persisted.endAt).toBeNull();
 	});
 });
 
@@ -418,12 +426,12 @@ describe("log.addParticipant / log.removeParticipant", () => {
 
 		const [closed, opened] = sessions;
 		expect(closed.id).toBe(solo.id);
-		expect(closed.endTime).toEqual(new Date("1970-01-01T10:00:00Z"));
+		expect(closed.endAt).toEqual(onDay("10:00"));
 		expect(closed.participants.map((p) => p.clientId)).toEqual([alice.id]);
 
 		expect(opened.id).toBe(group.id);
-		expect(opened.startTime).toEqual(new Date("1970-01-01T10:00:00Z"));
-		expect(opened.endTime).toBeNull();
+		expect(opened.startAt).toEqual(onDay("10:00"));
+		expect(opened.endAt).toBeNull();
 		expect(new Set(opened.participants.map((p) => p.clientId))).toEqual(
 			new Set([alice.id, bob.id])
 		);
@@ -450,7 +458,7 @@ describe("log.addParticipant / log.removeParticipant", () => {
 
 		const sessions = await caller.log.listByDay({ date: DAY });
 		expect(sessions).toHaveLength(2);
-		expect(sessions[0].endTime).toEqual(new Date("1970-01-01T10:30:00Z"));
+		expect(sessions[0].endAt).toEqual(onDay("10:30"));
 		expect(sessions[1].participants.map((p) => p.clientId)).toEqual([alice.id]);
 		expect(sessions[1].handoverType).toBe("IN_PLACE");
 	});
@@ -548,7 +556,7 @@ describe("log.addParticipant / log.removeParticipant", () => {
 		expect(replayed.id).toBe(solo.id);
 		const sessions = await caller.log.listByDay({ date: DAY });
 		expect(sessions).toHaveLength(1);
-		expect(sessions[0].endTime).toBeNull();
+		expect(sessions[0].endAt).toBeNull();
 	});
 
 	test("replaying an addParticipant with the same new-Session id does not split twice", async () => {
@@ -810,6 +818,103 @@ describe("log.captureHandover", () => {
 	});
 });
 
+describe("Sessions captured as instants with the device's timezone", () => {
+	test("a day's captures keep their instants and timezone, and list on their own local day", async () => {
+		const owner = await createTestUser();
+		const caller = callerFor(owner);
+		const [alice, bob] = await createClients(owner, 2);
+
+		// 08:00-10:00 in Sydney summer time is still 14 Jan in UTC.
+		const morning = await caller.log.start({
+			startAt: new Date("2025-01-14T21:00:00Z"),
+			timeZone: SYDNEY,
+			clientIds: [alice.id]
+		});
+		const group = await caller.log.addParticipant({
+			workSessionId: morning.id,
+			clientId: bob.id,
+			pivotAt: new Date("2025-01-14T22:00:00Z")
+		});
+		await caller.log.end({
+			id: group.id,
+			endAt: new Date("2025-01-14T23:00:00Z")
+		});
+
+		expect(
+			await caller.log.listByDay({ date: new Date("2025-01-14") })
+		).toHaveLength(0);
+		const sessions = await caller.log.listByDay({
+			date: new Date("2025-01-15")
+		});
+		expect(
+			sessions.map(({ startAt, endAt, timeZone }) => ({
+				startAt,
+				endAt,
+				timeZone
+			}))
+		).toEqual([
+			{
+				startAt: new Date("2025-01-14T21:00:00Z"),
+				endAt: new Date("2025-01-14T22:00:00Z"),
+				timeZone: SYDNEY
+			},
+			{
+				startAt: new Date("2025-01-14T22:00:00Z"),
+				endAt: new Date("2025-01-14T23:00:00Z"),
+				timeZone: SYDNEY
+			}
+		]);
+	});
+
+	test("an end past midnight where the Provider was working is rejected", async () => {
+		const owner = await createTestUser();
+		const caller = callerFor(owner);
+		const [client] = await createClients(owner, 1);
+
+		// 22:00 on 15 Jan in Sydney; 00:30 is already the 16th there.
+		const session = await caller.log.start({
+			startAt: new Date("2025-01-15T11:00:00Z"),
+			timeZone: SYDNEY,
+			clientIds: [client.id]
+		});
+
+		await expect(
+			caller.log.end({
+				id: session.id,
+				endAt: new Date("2025-01-15T13:30:00Z")
+			})
+		).rejects.toThrow(/cross midnight/);
+	});
+
+	test("a wall-clock edit replayed from before the change reads in the Session's own timezone", async () => {
+		const owner = await createTestUser();
+		const caller = callerFor(owner);
+		const [client] = await createClients(owner, 1);
+
+		const session = await caller.log.start({
+			startAt: new Date("2025-01-14T21:00:00Z"),
+			timeZone: SYDNEY,
+			clientIds: [client.id]
+		});
+		await caller.log.edit({
+			id: session.id,
+			date: new Date("2025-01-15"),
+			startTime: "08:30",
+			endTime: "10:00",
+			clientIds: [client.id]
+		});
+
+		const [edited] = await caller.log.listByDay({
+			date: new Date("2025-01-15")
+		});
+		expect(edited).toMatchObject({
+			startAt: new Date("2025-01-14T21:30:00Z"),
+			endAt: new Date("2025-01-14T23:00:00Z"),
+			timeZone: SYDNEY
+		});
+	});
+});
+
 describe("log.listByClient", () => {
 	test("returns a section per active Client, kept even when it has no Sessions, with group Sessions under every participant", async () => {
 		const owner = await createTestUser();
@@ -938,7 +1043,7 @@ describe("tap-time stamping across queued replays", () => {
 		});
 
 		const sessions = await caller.log.listByDay({ date: DAY });
-		expect(sessions[1].endTime).toEqual(new Date("1970-01-01T11:00:00Z"));
+		expect(sessions[1].endAt).toEqual(onDay("11:00"));
 	});
 
 	test("stamped writes still apply after an auto-close and a participant split", async () => {
@@ -987,7 +1092,7 @@ describe("tap-time stamping across queued replays", () => {
 		});
 
 		const sessions = await caller.log.listByDay({ date: DAY });
-		expect(sessions[0].startTime).toEqual(new Date("1970-01-01T09:15:00Z"));
-		expect(sessions[2].endTime).toEqual(new Date("1970-01-01T11:00:00Z"));
+		expect(sessions[0].startAt).toEqual(onDay("09:15"));
+		expect(sessions[2].endAt).toEqual(onDay("11:00"));
 	});
 });

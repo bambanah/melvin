@@ -21,19 +21,23 @@ import { TRPCClientError, createTRPCClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import { loadPersistedLog, savePersistedLog } from "./log-db";
 import {
-	dayKeyOf,
-	hhmmToMinutes,
+	dayKeyIn,
+	deviceTimeZone,
+	endsSameDayAfterStart,
+	instantOf,
 	nowStamp,
-	timeOf,
-	todayKey
+	todayKeyIn
 } from "./log-time";
 import {
 	EMPTY_LOG_STATE,
+	upgradeSession,
+	withLocalTimes,
 	type HandoverType,
 	type LogOp,
 	type LogSession,
 	type LogState,
-	type LogTransportItemType
+	type LogTransportItemType,
+	type QueuedLogOp
 } from "./log-types";
 
 let state: LogState = EMPTY_LOG_STATE;
@@ -86,10 +90,9 @@ const participantIds = (clientIds: string[]) =>
 	[...new Set(clientIds)].sort((a, b) => a.localeCompare(b));
 
 const sortSessions = (sessions: LogSession[]) =>
-	[...sessions].sort(
-		(a, b) =>
-			a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
-	);
+	[...sessions].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+
+const isAfter = (a: string, b: string) => Date.parse(a) > Date.parse(b);
 
 const openSessionOf = (sessions: LogSession[]) =>
 	sessions.find((session) => session.endTime === null) ?? null;
@@ -119,30 +122,32 @@ export interface StartResult {
 
 export function startSession(input: {
 	clientIds: string[];
-	startTime: string;
+	startAt: Date;
 }): StartResult {
-	const date = todayKey();
+	const timeZone = deviceTimeZone();
+	const startAt = input.startAt.toISOString();
 	const clientIds = participantIds(input.clientIds);
 	if (clientIds.length === 0) throw new Error("Pick at least one Client");
 
+	// Closing the Open Session at this start has to land on its own day.
 	const open = openSessionOf(state.sessions);
-	if (open && open.date !== date) {
+	if (open && dayKeyIn(startAt, open.timeZone) !== open.date) {
 		throw new Error(
 			"You still have an Open Session from another day - end it with the right time first"
 		);
 	}
-	if (open && hhmmToMinutes(open.startTime) > hhmmToMinutes(input.startTime)) {
+	if (open && isAfter(open.startAt, startAt)) {
 		throw new Error(
 			"An Open Session can't be closed at this start time - end it with the right time first"
 		);
 	}
 
 	const stamp = nowStamp();
-	const session: LogSession = {
+	const session = withLocalTimes({
 		id: newId(),
-		date,
-		startTime: input.startTime,
-		endTime: null,
+		startAt,
+		endAt: null,
+		timeZone,
 		clientIds,
 		precededById: null,
 		handoverType: null,
@@ -150,16 +155,16 @@ export function startSession(input: {
 		interClientDuration: null,
 		transportItems: [],
 		updatedAt: stamp
-	};
+	});
 
 	const previous =
 		open ??
 		sortSessions(
 			state.sessions.filter(
 				(s) =>
-					s.date === date &&
-					s.endTime !== null &&
-					hhmmToMinutes(s.endTime) <= hhmmToMinutes(input.startTime)
+					s.date === session.date &&
+					s.endAt !== null &&
+					!isAfter(s.endAt, startAt)
 			)
 		).at(-1) ??
 		null;
@@ -170,7 +175,7 @@ export function startSession(input: {
 	const sessions = [
 		...state.sessions.map((s) =>
 			s.id === open?.id
-				? { ...s, endTime: input.startTime, updatedAt: stamp }
+				? withLocalTimes({ ...s, endAt: startAt, updatedAt: stamp })
 				: s
 		),
 		session
@@ -178,13 +183,7 @@ export function startSession(input: {
 
 	enqueue(sessions, {
 		kind: "start",
-		input: {
-			id: session.id,
-			date,
-			startTime: input.startTime,
-			clientIds,
-			updatedAt: stamp
-		}
+		input: { id: session.id, startAt, timeZone, clientIds, updatedAt: stamp }
 	});
 
 	return { session, previous };
@@ -194,19 +193,21 @@ const END_OF_DAY = "23:59";
 
 /**
  * Sessions can't cross midnight and overnights aren't supported: a Session
- * still Open after its day ended closes automatically at end-of-day, so the
- * day becomes promotable and the next morning starts clean. The end time is
- * editable afterwards like any other capture. Runs wherever the store wakes
- * up (hydration, reconnect, the heartbeat, a pull that delivers a stale Open
- * Session from another device) - with or without signal.
+ * still Open after its day ended - in its own timezone - closes
+ * automatically at end-of-day there, so the day becomes promotable and the
+ * next morning starts clean. The end time is editable afterwards like any
+ * other capture. Runs wherever the store wakes up (hydration, reconnect, the
+ * heartbeat, a pull that delivers a stale Open Session from another device) -
+ * with or without signal.
  */
 function closeOverdueSessions() {
 	const open = openSessionOf(state.sessions);
-	if (!open || open.date >= todayKey()) return;
+	if (!open || open.date >= todayKeyIn(open.timeZone)) return;
+	const endAt = instantOf(open.date, END_OF_DAY, open.timeZone);
 	// A Session started in the day's final minute can't fit an end after its
 	// start - the console offers an edit escape hatch for that one.
-	if (open.startTime >= END_OF_DAY) return;
-	endSession(open.id, END_OF_DAY);
+	if (!isAfter(endAt.toISOString(), open.startAt)) return;
+	endSession(open.id, endAt);
 	// 23:59 is the day-boundary rule, not when the Provider actually stopped -
 	// nudge until the end time is confirmed or fixed.
 	commit({ autoEnded: [...new Set([...state.autoEnded, open.id])] });
@@ -217,21 +218,26 @@ export function dismissAutoEnded(id: string) {
 	commit({ autoEnded: state.autoEnded.filter((ended) => ended !== id) });
 }
 
-export function endSession(id: string, endTime: string) {
+export function endSession(id: string, at: Date) {
 	const session = mustFind(id);
-	if (hhmmToMinutes(endTime) <= hhmmToMinutes(session.startTime)) {
+	const endAt = at.toISOString();
+	if (!endsSameDayAfterStart(session.startAt, endAt, session.timeZone)) {
 		throw new Error(END_AFTER_START_MESSAGE);
 	}
 
 	const stamp = nowStamp();
 	enqueue(
 		state.sessions.map((s) =>
-			s.id === id ? { ...s, endTime, updatedAt: stamp } : s
+			s.id === id ? withLocalTimes({ ...s, endAt, updatedAt: stamp }) : s
 		),
-		{ kind: "end", input: { id, endTime, updatedAt: stamp } }
+		{ kind: "end", input: { id, endAt, updatedAt: stamp } }
 	);
 }
 
+/**
+ * Correct or backfill a Session with typed wall-clock times, read in the
+ * Session's own timezone (the device's, for a backfill).
+ */
 export function editSession(input: {
 	id: string | null;
 	date: string;
@@ -242,17 +248,28 @@ export function editSession(input: {
 }) {
 	const clientIds = participantIds(input.clientIds);
 	if (clientIds.length === 0) throw new Error("Pick at least one Client");
-	if (
-		input.endTime !== null &&
-		hhmmToMinutes(input.endTime) <= hhmmToMinutes(input.startTime)
-	) {
+
+	const existing = input.id
+		? state.sessions.find((s) => s.id === input.id)
+		: undefined;
+	const timeZone = existing?.timeZone ?? deviceTimeZone();
+	const startAt = instantOf(
+		input.date,
+		input.startTime,
+		timeZone
+	).toISOString();
+	const endAt =
+		input.endTime === null
+			? null
+			: instantOf(input.date, input.endTime, timeZone).toISOString();
+	if (endAt !== null && !endsSameDayAfterStart(startAt, endAt, timeZone)) {
 		throw new Error(END_AFTER_START_MESSAGE);
 	}
 
 	// At most one Open Session: an edit that leaves this Session Open (or
 	// backfills a new Open one) must not create a second - the same guard the
 	// router applies on replay.
-	if (input.endTime === null) {
+	if (endAt === null) {
 		const open = openSessionOf(state.sessions);
 		if (open && open.id !== input.id) {
 			throw new Error(OPEN_SESSION_EDIT_MESSAGE);
@@ -260,14 +277,11 @@ export function editSession(input: {
 	}
 
 	const stamp = nowStamp();
-	const existing = input.id
-		? state.sessions.find((s) => s.id === input.id)
-		: undefined;
-	const session: LogSession = {
+	const session = withLocalTimes({
 		id: existing?.id ?? newId(),
-		date: input.date,
-		startTime: input.startTime,
-		endTime: input.endTime,
+		startAt,
+		endAt,
+		timeZone,
 		clientIds,
 		precededById: existing?.precededById ?? null,
 		handoverType: existing?.handoverType ?? null,
@@ -275,15 +289,15 @@ export function editSession(input: {
 		interClientDuration: existing?.interClientDuration ?? null,
 		transportItems: input.transportItems ?? existing?.transportItems ?? [],
 		updatedAt: stamp
-	};
+	});
 
 	enqueue([...state.sessions.filter((s) => s.id !== session.id), session], {
 		kind: "edit",
 		input: {
 			id: session.id,
-			date: input.date,
-			startTime: input.startTime,
-			endTime: input.endTime,
+			startAt,
+			endAt,
+			timeZone,
 			clientIds,
 			transportItems: input.transportItems?.map((item) => ({
 				id: item.id,
@@ -298,7 +312,6 @@ export function editSession(input: {
 	// Saving an edit is exactly the review the auto-end nudge asks for.
 	if (state.autoEnded.includes(session.id)) dismissAutoEnded(session.id);
 }
-
 export function deleteSession(id: string) {
 	enqueue(
 		state.sessions
@@ -364,7 +377,7 @@ function pushTransportItem(
 export function changeParticipants(input: {
 	workSessionId: string;
 	clientId: string;
-	at: string;
+	at: Date;
 	change: "add" | "remove";
 }): LogSession {
 	const session = mustFind(input.workSessionId);
@@ -373,7 +386,8 @@ export function changeParticipants(input: {
 			"Participants can only change on an Open Session - edit the captured Sessions instead"
 		);
 	}
-	if (hhmmToMinutes(input.at) <= hhmmToMinutes(session.startTime)) {
+	const pivotAt = input.at.toISOString();
+	if (!endsSameDayAfterStart(session.startAt, pivotAt, session.timeZone)) {
 		throw new Error("The change must happen after the Session started");
 	}
 
@@ -396,11 +410,11 @@ export function changeParticipants(input: {
 	}
 
 	const stamp = nowStamp();
-	const opened: LogSession = {
+	const opened = withLocalTimes({
 		id: newId(),
-		date: session.date,
-		startTime: input.at,
-		endTime: null,
+		startAt: pivotAt,
+		endAt: null,
+		timeZone: session.timeZone,
 		clientIds,
 		precededById: session.id,
 		handoverType: "IN_PLACE",
@@ -408,12 +422,14 @@ export function changeParticipants(input: {
 		interClientDuration: null,
 		transportItems: [],
 		updatedAt: stamp
-	};
+	});
 
 	enqueue(
 		[
 			...state.sessions.map((s) =>
-				s.id === session.id ? { ...s, endTime: input.at, updatedAt: stamp } : s
+				s.id === session.id
+					? withLocalTimes({ ...s, endAt: pivotAt, updatedAt: stamp })
+					: s
 			),
 			opened
 		],
@@ -422,7 +438,7 @@ export function changeParticipants(input: {
 			input: {
 				workSessionId: session.id,
 				clientId: input.clientId,
-				at: input.at,
+				pivotAt,
 				newWorkSessionId: opened.id,
 				updatedAt: stamp
 			}
@@ -491,44 +507,66 @@ const createApi = () =>
 let apiInstance: Api | null = null;
 const api = () => (apiInstance ??= createApi());
 
-function send(op: LogOp) {
+const instant = (iso: string) => new Date(iso);
+
+// Ops queued before Sessions carried instants replay in their wall-clock
+// shape, which the router still accepts.
+function send(op: QueuedLogOp) {
 	const log = api().log;
 	switch (op.kind) {
 		case "start": {
-			const { date, updatedAt, ...rest } = op.input;
-			return log.start.mutate({
-				...rest,
-				date: new Date(date),
-				updatedAt: new Date(updatedAt)
-			});
+			const { updatedAt, ...rest } = op.input;
+			return log.start.mutate(
+				"startAt" in rest
+					? {
+							...rest,
+							startAt: instant(rest.startAt),
+							updatedAt: instant(updatedAt)
+						}
+					: { ...rest, date: instant(rest.date), updatedAt: instant(updatedAt) }
+			);
 		}
 		case "end": {
 			const { updatedAt, ...rest } = op.input;
-			return log.end.mutate({ ...rest, updatedAt: new Date(updatedAt) });
+			return log.end.mutate(
+				"endAt" in rest
+					? {
+							...rest,
+							endAt: instant(rest.endAt),
+							updatedAt: instant(updatedAt)
+						}
+					: { ...rest, updatedAt: instant(updatedAt) }
+			);
 		}
 		case "edit": {
-			const { date, updatedAt, ...rest } = op.input;
-			return log.edit.mutate({
-				...rest,
-				date: new Date(date),
-				updatedAt: new Date(updatedAt)
-			});
+			const { updatedAt, ...rest } = op.input;
+			return log.edit.mutate(
+				"startAt" in rest
+					? {
+							...rest,
+							startAt: instant(rest.startAt),
+							endAt: rest.endAt === null ? null : instant(rest.endAt),
+							updatedAt: instant(updatedAt)
+						}
+					: { ...rest, date: instant(rest.date), updatedAt: instant(updatedAt) }
+			);
 		}
 		case "delete":
 			return log.delete.mutate(op.input);
-		case "addParticipant": {
-			const { updatedAt, ...rest } = op.input;
-			return log.addParticipant.mutate({
-				...rest,
-				updatedAt: new Date(updatedAt)
-			});
-		}
+		case "addParticipant":
 		case "removeParticipant": {
 			const { updatedAt, ...rest } = op.input;
-			return log.removeParticipant.mutate({
-				...rest,
-				updatedAt: new Date(updatedAt)
-			});
+			const input =
+				"pivotAt" in rest
+					? {
+							...rest,
+							pivotAt: instant(rest.pivotAt),
+							updatedAt: instant(updatedAt)
+						}
+					: { ...rest, updatedAt: instant(updatedAt) };
+			return op.kind === "addParticipant"
+				? log.addParticipant.mutate(input)
+				: log.removeParticipant.mutate(input);
 		}
 		case "recordTrip":
 			return log.recordTrip.mutate(op.input);
@@ -538,7 +576,7 @@ function send(op: LogOp) {
 			const { updatedAt, ...rest } = op.input;
 			return log.captureHandover.mutate({
 				...rest,
-				updatedAt: new Date(updatedAt)
+				updatedAt: instant(updatedAt)
 			});
 		}
 	}
@@ -619,30 +657,33 @@ function fromServer(rows: LogRouterOutput["listByClient"]): {
 	const byId = new Map<string, LogSession>();
 	for (const row of rows) {
 		for (const session of row.sessions) {
-			byId.set(session.id, {
-				id: session.id,
-				date: dayKeyOf(session.date),
-				startTime: timeOf(session.startTime),
-				endTime: session.endTime ? timeOf(session.endTime) : null,
-				clientIds: session.participants.map((p) => p.clientId),
-				precededById: session.precededByWorkSessionId,
-				handoverType: session.handoverType,
-				interClientDistance:
-					session.interClientDistance === null
-						? null
-						: Number(session.interClientDistance),
-				interClientDuration:
-					session.interClientDuration === null
-						? null
-						: Number(session.interClientDuration),
-				transportItems: session.transportItems.map((item) => ({
-					id: item.id,
-					type: item.type,
-					amount: Number(item.amount),
-					note: item.note
-				})),
-				updatedAt: session.updatedAt.toISOString()
-			});
+			byId.set(
+				session.id,
+				withLocalTimes({
+					id: session.id,
+					startAt: session.startAt.toISOString(),
+					endAt: session.endAt ? session.endAt.toISOString() : null,
+					timeZone: session.timeZone,
+					clientIds: session.participants.map((p) => p.clientId),
+					precededById: session.precededByWorkSessionId,
+					handoverType: session.handoverType,
+					interClientDistance:
+						session.interClientDistance === null
+							? null
+							: Number(session.interClientDistance),
+					interClientDuration:
+						session.interClientDuration === null
+							? null
+							: Number(session.interClientDuration),
+					transportItems: session.transportItems.map((item) => ({
+						id: item.id,
+						type: item.type,
+						amount: Number(item.amount),
+						note: item.note
+					})),
+					updatedAt: session.updatedAt.toISOString()
+				})
+			);
 		}
 	}
 	return {
@@ -665,8 +706,14 @@ function start() {
 		// Captures made in the instant before hydration completed win over the
 		// persisted snapshot; the pull below re-converges everything anyway.
 		if (persisted && state.queue.length === 0 && state.sessions.length === 0) {
-			// `autoEnded` postdates the first persisted records - default it in.
-			setState({ autoEnded: [], ...persisted, hydrated: true });
+			// `autoEnded` postdates the first persisted records - default it in -
+			// and Sessions persisted before they carried instants upgrade here.
+			setState({
+				autoEnded: [],
+				...persisted,
+				sessions: sortSessions(persisted.sessions.map(upgradeSession)),
+				hydrated: true
+			});
 		} else {
 			setState({ hydrated: true });
 		}

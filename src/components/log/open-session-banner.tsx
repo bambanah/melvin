@@ -4,7 +4,7 @@
 // hunting for the Log tab. Hidden on the Log tab itself, where the capture
 // console is the banner.
 import { Button } from "@/components/ui/button";
-import { formatMinutes, minutesSince, todayKey } from "@/lib/log/log-time";
+import { formatMinutes, minutesSince, todayKeyIn } from "@/lib/log/log-time";
 import { useLog, useNowTick } from "@/hooks/use-log";
 import { Car, CircleDollarSign } from "lucide-react";
 import Link from "next/link";
@@ -20,10 +20,10 @@ export function OpenSessionBanner() {
 	const session = log.openSession;
 	if (!session || router.pathname === "/dashboard/log") return null;
 
-	const stale = session.date !== todayKey();
+	const stale = session.date !== todayKeyIn(session.timeZone);
 	const elapsed = stale
 		? `since ${session.date}`
-		: formatMinutes(minutesSince(session.startTime));
+		: formatMinutes(minutesSince(session.startAt));
 
 	return (
 		<>

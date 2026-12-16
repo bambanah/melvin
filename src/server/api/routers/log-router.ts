@@ -1,4 +1,12 @@
 import { parseUtcTime } from "@/lib/date-utils";
+import {
+	LEGACY_TIME_ZONE,
+	dayKeyIn,
+	dayKeyOf,
+	endsSameDayAfterStart,
+	instantOf,
+	timeIn
+} from "@/lib/log/log-time";
 import type { ActivityTransportType, PrismaClient } from "@/generated/client";
 import { ownedDb } from "@/server/api/owned";
 import { billableTravelDuration, defaultTravelDuration } from "@/lib/log-utils";
@@ -11,11 +19,13 @@ import {
 	END_AFTER_START_MESSAGE,
 	OPEN_SESSION_EDIT_MESSAGE,
 	captureHandoverSchema,
-	timeOfDaySchema,
+	participantChangeSchema,
 	workSessionEditSchema,
-	workSessionStartSchema
+	workSessionEndSchema,
+	workSessionStartSchema,
+	type ParticipantChangeSchema
 } from "@/schema/log-schema";
-import { differenceInMinutes } from "date-fns";
+import { addDays, addHours, differenceInMinutes } from "date-fns";
 import { authedProcedure, router } from "@/server/api/trpc";
 import { TRPCError, inferRouterOutputs } from "@trpc/server";
 import { z } from "zod";
@@ -32,9 +42,9 @@ const participantsOrdered = {
 
 const workSessionSelect = {
 	id: true,
-	date: true,
-	startTime: true,
-	endTime: true,
+	startAt: true,
+	endAt: true,
+	timeZone: true,
 	precededByWorkSessionId: true,
 	handoverType: true,
 	interClientDistance: true,
@@ -55,6 +65,68 @@ type LogContext = {
 const participantsCreate = (clientIds: string[]) => ({
 	create: clientIds.map((clientId) => ({ clientId }))
 });
+
+/**
+ * A start in either input shape, as an instant and the timezone it was
+ * captured in. The wall-clock shape predates Sessions carrying a timezone and
+ * reads in `fallbackTimeZone`.
+ */
+function resolveStart(
+	input: {
+		startAt?: Date;
+		timeZone?: string;
+		date?: Date;
+		startTime?: string;
+	},
+	fallbackTimeZone = LEGACY_TIME_ZONE
+) {
+	const timeZone = input.timeZone ?? fallbackTimeZone;
+	const startAt =
+		input.startAt ??
+		instantOf(
+			dayKeyOf(input.date as Date),
+			input.startTime as string,
+			timeZone
+		);
+	return { startAt, timeZone };
+}
+
+/** A wall-clock "HH:mm" on the Session's own day, in its own timezone. */
+const onSessionDay = (
+	session: { startAt: Date; timeZone: string },
+	hhmm: string
+) =>
+	instantOf(
+		dayKeyIn(session.startAt, session.timeZone),
+		hhmm,
+		session.timeZone
+	);
+
+function assertEndsSameDayAfterStart(
+	startAt: Date,
+	endAt: Date,
+	timeZone: string
+) {
+	if (!endsSameDayAfterStart(startAt, endAt, timeZone)) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: END_AFTER_START_MESSAGE
+		});
+	}
+}
+
+/**
+ * A day's Sessions are the ones whose day in their own timezone matches.
+ * Timezones sit within 14 hours of UTC, so `dayWindow` pads the UTC day by
+ * that much for the query and `isOnDay` makes the exact match per Session.
+ */
+const dayWindow = (date: Date) => ({
+	startAt: { gte: addHours(date, -14), lt: addHours(addDays(date, 1), 14) }
+});
+
+const isOnDay =
+	(date: Date) => (session: { startAt: Date; timeZone: string }) =>
+		dayKeyIn(session.startAt, session.timeZone) === dayKeyOf(date);
 
 /**
  * Last-write-wins on `updatedAt`: a capture that was tapped before the version
@@ -116,24 +188,13 @@ async function createTransportItem(
 	});
 }
 
-const participantChangeSchema = z.object({
-	workSessionId: z.string(),
-	clientId: z.string(),
-	at: timeOfDaySchema,
-	// Client-generated id for the Session opened at the pivot, so an offline
-	// replay of the same composition change never splits twice.
-	newWorkSessionId: z.string().optional(),
-	// Tap-time stamp for both touched rows - see captureHandoverSchema.
-	updatedAt: z.date().optional()
-});
-
 // A composition change is an In-Place Handover: the current Session closes at
 // the pivot instant and a new one opens at the same instant carrying the
 // existing Client(s) plus/minus one - producing the correct per-composition
 // split. No driving is recorded: nobody moved.
 async function splitAtPivot(
 	ctx: LogContext,
-	input: z.infer<typeof participantChangeSchema>,
+	input: ParticipantChangeSchema,
 	changeComposition: (clientIds: string[]) => string[]
 ) {
 	if (input.newWorkSessionId) {
@@ -148,9 +209,9 @@ async function splitAtPivot(
 		where: { id: input.workSessionId },
 		select: {
 			id: true,
-			date: true,
-			startTime: true,
-			endTime: true,
+			startAt: true,
+			endAt: true,
+			timeZone: true,
 			ownerId: true,
 			updatedAt: true,
 			participants: participantsOrdered
@@ -160,7 +221,7 @@ async function splitAtPivot(
 
 	if (isStale(session, input.updatedAt)) return readBack(ctx, session.id);
 
-	if (session.endTime) {
+	if (session.endAt) {
 		throw new TRPCError({
 			code: "CONFLICT",
 			message:
@@ -168,8 +229,8 @@ async function splitAtPivot(
 		});
 	}
 
-	const pivot = parseUtcTime(input.at);
-	if (pivot <= session.startTime) {
+	const pivot = input.pivotAt ?? onSessionDay(session, input.at as string);
+	if (!endsSameDayAfterStart(session.startAt, pivot, session.timeZone)) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
 			message: "The change must happen after the Session started"
@@ -183,15 +244,15 @@ async function splitAtPivot(
 	return ctx.prisma.$transaction(async (tx) => {
 		await tx.workSession.update({
 			where: { id: session.id },
-			data: { endTime: pivot, updatedAt: input.updatedAt }
+			data: { endAt: pivot, updatedAt: input.updatedAt }
 		});
 
 		return tx.workSession.create({
 			data: {
 				id: input.newWorkSessionId,
 				ownerId: session.ownerId,
-				date: session.date,
-				startTime: pivot,
+				startAt: pivot,
+				timeZone: session.timeZone,
 				precededByWorkSessionId: session.id,
 				handoverType: "IN_PLACE",
 				updatedAt: input.updatedAt,
@@ -220,18 +281,21 @@ export const logRouter = router({
 				if (existing) return existing;
 			}
 
-			const startTime = parseUtcTime(input.startTime);
+			const { startAt, timeZone } = resolveStart(input);
 
 			// At most one Open Session per Provider: starting the next Client
-			// auto-closes the previous at the moment the new one begins.
+			// auto-closes the previous at the moment the new one begins, which
+			// has to fall on the open Session's own day.
 			const open = await ctx.owned.workSession.findFirst({
-				where: { endTime: null },
-				select: { id: true, date: true, startTime: true }
+				where: { endAt: null },
+				select: { id: true, startAt: true, timeZone: true }
 			});
 
 			if (open) {
-				const sameDay = open.date.getTime() === input.date.getTime();
-				if (!sameDay || open.startTime > startTime) {
+				const sameDay =
+					dayKeyIn(open.startAt, open.timeZone) ===
+					dayKeyIn(startAt, open.timeZone);
+				if (!sameDay || open.startAt > startAt) {
 					throw new TRPCError({
 						code: "CONFLICT",
 						message:
@@ -247,7 +311,7 @@ export const logRouter = router({
 						// Stamped with the new Session's tap time so a later-queued
 						// stamped write to the auto-closed Session isn't dropped as
 						// stale by last-write-wins.
-						data: { endTime: startTime, updatedAt: input.updatedAt }
+						data: { endAt: startAt, updatedAt: input.updatedAt }
 					});
 				}
 
@@ -255,8 +319,8 @@ export const logRouter = router({
 					data: {
 						id: input.id,
 						ownerId: ctx.session.user.id,
-						date: input.date,
-						startTime,
+						startAt,
+						timeZone,
 						updatedAt: input.updatedAt,
 						participants: participantsCreate(input.clientIds)
 					},
@@ -266,33 +330,23 @@ export const logRouter = router({
 		}),
 
 	end: authedProcedure
-		.input(
-			z.object({
-				id: z.string(),
-				endTime: timeOfDaySchema,
-				updatedAt: z.date().optional()
-			})
-		)
+		.input(workSessionEndSchema)
 		.mutation(async ({ ctx, input }) => {
 			const session = await ctx.owned.workSession.findFirst({
 				where: { id: input.id },
-				select: { id: true, startTime: true, updatedAt: true }
+				select: { id: true, startAt: true, timeZone: true, updatedAt: true }
 			});
 			if (!session) throw new TRPCError({ code: "NOT_FOUND" });
 
 			if (isStale(session, input.updatedAt)) return readBack(ctx, input.id);
 
-			const endTime = parseUtcTime(input.endTime);
-			if (endTime <= session.startTime) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: END_AFTER_START_MESSAGE
-				});
-			}
+			const endAt =
+				input.endAt ?? onSessionDay(session, input.endTime as string);
+			assertEndsSameDayAfterStart(session.startAt, endAt, session.timeZone);
 
 			return ctx.prisma.workSession.update({
 				where: { id: session.id },
-				data: { endTime, updatedAt: input.updatedAt },
+				data: { endAt, updatedAt: input.updatedAt },
 				select: workSessionSelect
 			});
 		}),
@@ -309,7 +363,7 @@ export const logRouter = router({
 			// client-generated id" - ctx.owned can't express that.
 			const existing = await ctx.prisma.workSession.findUnique({
 				where: { id: input.id },
-				select: { id: true, ownerId: true, updatedAt: true }
+				select: { id: true, ownerId: true, updatedAt: true, timeZone: true }
 			});
 			if (existing && existing.ownerId !== ctx.session.user.id) {
 				throw new TRPCError({ code: "NOT_FOUND" });
@@ -319,11 +373,24 @@ export const logRouter = router({
 				return readBack(ctx, input.id);
 			}
 
+			// A wall-clock edit keeps the Session's own timezone.
+			const { startAt, timeZone } = resolveStart(
+				input,
+				existing?.timeZone ?? LEGACY_TIME_ZONE
+			);
+			const endAt =
+				input.startAt !== undefined
+					? (input.endAt ?? null)
+					: input.endTime
+						? instantOf(dayKeyIn(startAt, timeZone), input.endTime, timeZone)
+						: null;
+			if (endAt) assertEndsSameDayAfterStart(startAt, endAt, timeZone);
+
 			// At most one Open Session per Provider: an edit that leaves this
 			// Session Open (or backfills a new Open one) must not create a second.
-			if (!input.endTime) {
+			if (!endAt) {
 				const open = await ctx.owned.workSession.findFirst({
-					where: { endTime: null, id: { not: input.id } },
+					where: { endAt: null, id: { not: input.id } },
 					select: { id: true }
 				});
 				if (open) {
@@ -334,12 +401,7 @@ export const logRouter = router({
 				}
 			}
 
-			const data = {
-				date: input.date,
-				startTime: parseUtcTime(input.startTime),
-				endTime: input.endTime ? parseUtcTime(input.endTime) : null,
-				updatedAt: input.updatedAt
-			};
+			const data = { startAt, endAt, timeZone, updatedAt: input.updatedAt };
 
 			return ctx.prisma.$transaction(async (tx) => {
 				if (existing) {
@@ -433,24 +495,25 @@ export const logRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const session = await ctx.owned.workSession.findFirst({
 				where: { id: input.workSessionId },
-				select: { id: true, date: true, startTime: true, updatedAt: true }
+				select: { id: true, startAt: true, timeZone: true, updatedAt: true }
 			});
 			const preceding = await ctx.owned.workSession.findFirst({
 				where: { id: input.precededByWorkSessionId },
-				select: { id: true, date: true, endTime: true }
+				select: { id: true, startAt: true, endAt: true, timeZone: true }
 			});
 			if (!session || !preceding) {
 				throw new TRPCError({ code: "NOT_FOUND" });
 			}
-			if (!preceding.endTime) {
+			if (!preceding.endAt) {
 				throw new TRPCError({
 					code: "CONFLICT",
 					message: "The previous Session is still Open - end it first"
 				});
 			}
 			if (
-				preceding.date.getTime() !== session.date.getTime() ||
-				preceding.endTime > session.startTime
+				dayKeyIn(preceding.startAt, preceding.timeZone) !==
+					dayKeyIn(session.startAt, session.timeZone) ||
+				preceding.endAt > session.startAt
 			) {
 				throw new TRPCError({
 					code: "BAD_REQUEST",
@@ -481,10 +544,7 @@ export const logRouter = router({
 			// pre-fill and the fits-the-gap warning to the capture UI. Warn, never
 			// block - the billable clamp is applied at Promotion. Computed from the
 			// row as stored, so a dropped stale replay reports what actually won.
-			const gapMinutes = differenceInMinutes(
-				session.startTime,
-				preceding.endTime
-			);
+			const gapMinutes = differenceInMinutes(session.startAt, preceding.endAt);
 			const { exceedsGap } = billableTravelDuration(
 				workSession.interClientDuration === null
 					? null
@@ -548,23 +608,26 @@ export const logRouter = router({
 			})
 		)
 		.mutation(async ({ ctx, input }) => {
-			const sessions = await ctx.owned.workSession.findMany({
-				where: { date: input.date },
-				orderBy: { startTime: "asc" },
-				select: {
-					id: true,
-					startTime: true,
-					endTime: true,
-					precededByWorkSessionId: true,
-					handoverType: true,
-					interClientDistance: true,
-					interClientDuration: true,
-					participants: participantsOrdered,
-					transportItems: {
-						select: { type: true, amount: true, note: true }
+			const sessions = (
+				await ctx.owned.workSession.findMany({
+					where: dayWindow(input.date),
+					orderBy: { startAt: "asc" },
+					select: {
+						id: true,
+						startAt: true,
+						endAt: true,
+						timeZone: true,
+						precededByWorkSessionId: true,
+						handoverType: true,
+						interClientDistance: true,
+						interClientDuration: true,
+						participants: participantsOrdered,
+						transportItems: {
+							select: { type: true, amount: true, note: true }
+						}
 					}
-				}
-			});
+				})
+			).filter(isOnDay(input.date));
 
 			if (sessions.length === 0) {
 				throw new TRPCError({
@@ -572,7 +635,7 @@ export const logRouter = router({
 					message: "No Sessions to promote on this day"
 				});
 			}
-			if (sessions.some((session) => !session.endTime)) {
+			if (sessions.some((session) => !session.endAt)) {
 				throw new TRPCError({
 					code: "CONFLICT",
 					message:
@@ -650,8 +713,8 @@ export const logRouter = router({
 					continue;
 				}
 				const gapMinutes = differenceInMinutes(
-					session.startTime,
-					previous.endTime as Date
+					session.startAt,
+					previous.endAt as Date
 				);
 				const { duration } = billableTravelDuration(
 					session.interClientDuration === null
@@ -685,9 +748,14 @@ export const logRouter = router({
 					drafts.push({
 						clientId: participant.clientId,
 						supportItemId,
+						// Activities keep a plain date and wall-clock times - the ones
+						// the Provider saw where the work happened - so rate boundaries
+						// never need a timezone.
 						date: input.date,
-						startTime: session.startTime,
-						endTime: session.endTime ?? undefined,
+						startTime: parseUtcTime(timeIn(session.startAt, session.timeZone)),
+						endTime: session.endAt
+							? parseUtcTime(timeIn(session.endAt, session.timeZone))
+							: undefined,
 						groupSize,
 						// The Session's trips and costs bill once, on the primary
 						// participant's Activity - mirrors share the support time, not
@@ -753,7 +821,7 @@ export const logRouter = router({
 
 		const sessions = await ctx.owned.workSession.findMany({
 			select: workSessionSelect,
-			orderBy: [{ date: "asc" }, { startTime: "asc" }]
+			orderBy: { startAt: "asc" }
 		});
 
 		return clients.map((client) => ({
@@ -767,11 +835,12 @@ export const logRouter = router({
 	listByDay: authedProcedure
 		.input(z.object({ date: z.date() }))
 		.query(async ({ ctx, input }) => {
-			return ctx.owned.workSession.findMany({
-				where: { date: input.date },
+			const sessions = await ctx.owned.workSession.findMany({
+				where: dayWindow(input.date),
 				select: workSessionSelect,
-				orderBy: { startTime: "asc" }
+				orderBy: { startAt: "asc" }
 			});
+			return sessions.filter(isOnDay(input.date));
 		})
 });
 

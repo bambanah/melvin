@@ -2,16 +2,22 @@
 // holding sessions, clients, and the mutation queue. The payload is a day or
 // two of captures, so whole-record writes stay cheap and atomic - no need for
 // per-row stores or an IndexedDB wrapper dependency.
-import type { LogClient, LogOp, LogSession } from "./log-types";
+import type {
+	LegacyLogSession,
+	LogClient,
+	LogSession,
+	QueuedLogOp
+} from "./log-types";
 
 const DB_NAME = "melvin-log";
 const STORE = "log";
 const KEY = "state";
 
 export interface PersistedLog {
-	sessions: LogSession[];
+	/** Legacy Sessions are upgraded when the store hydrates. */
+	sessions: (LogSession | LegacyLogSession)[];
 	clients: LogClient[];
-	queue: LogOp[];
+	queue: QueuedLogOp[];
 	/** Absent in records persisted before the auto-end nudge existed. */
 	autoEnded?: string[];
 }

@@ -3,12 +3,31 @@
 // the router have to reject at tap time rather than at sync time. The store
 // keeps module-level state, so each test imports a fresh copy.
 import type { PersistedLog } from "@/lib/log/log-db";
-import type { LogOp, LogSession } from "@/lib/log/log-types";
+import { instantOf, todayKeyIn } from "@/lib/log/log-time";
+import {
+	withLocalTimes,
+	type LegacyLogSession,
+	type LogSession,
+	type QueuedLogOp,
+	type StoredLogSession
+} from "@/lib/log/log-types";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const { persisted } = vi.hoisted(() => ({
 	persisted: { current: null as PersistedLog | null }
 }));
+
+// The device sits outside Brisbane, so nothing passes by leaning on the
+// timezone legacy captures are read in.
+const DEVICE_TIME_ZONE = "Australia/Perth";
+vi.mock("@/lib/log/log-time", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/log/log-time")>()),
+	deviceTimeZone: () => DEVICE_TIME_ZONE
+}));
+
+/** An "HH:mm" today on the device. */
+const today = (hhmm: string) =>
+	instantOf(todayKeyIn(DEVICE_TIME_ZONE), hhmm, DEVICE_TIME_ZONE);
 
 vi.mock("@/lib/log/log-db", () => ({
 	loadPersistedLog: async () => persisted.current,
@@ -36,22 +55,38 @@ async function hydratedStore(seed: PersistedLog): Promise<Store> {
 	return store;
 }
 
-const session = (overrides: Partial<LogSession> = {}): LogSession => ({
+/** A captured Session on 1 Jan 2020 on the device, 09:00 until `endTime`. */
+const session = ({
+	startTime = "09:00",
+	endTime = null,
+	...overrides
+}: Partial<StoredLogSession> & {
+	startTime?: string;
+	endTime?: string | null;
+} = {}): LogSession => {
+	const on = (hhmm: string) =>
+		instantOf("2020-01-01", hhmm, DEVICE_TIME_ZONE).toISOString();
+	return withLocalTimes({
+		...base,
+		startAt: on(startTime),
+		endAt: endTime === null ? null : on(endTime),
+		...overrides
+	});
+};
+
+const base = {
 	id: "session-1",
-	date: "2020-01-01",
-	startTime: "09:00",
-	endTime: null,
+	timeZone: DEVICE_TIME_ZONE,
 	clientIds: [ALICE],
 	precededById: null,
 	handoverType: null,
 	interClientDistance: null,
 	interClientDuration: null,
 	transportItems: [],
-	updatedAt: "2020-01-01T09:00:00.000Z",
-	...overrides
-});
+	updatedAt: "2020-01-01T09:00:00.000Z"
+};
 
-const seedOf = (sessions: LogSession[]): PersistedLog => ({
+const seedOf = (sessions: (LogSession | LegacyLogSession)[]): PersistedLog => ({
 	sessions,
 	clients: [
 		{ id: ALICE, name: "Zoe" },
@@ -62,7 +97,7 @@ const seedOf = (sessions: LogSession[]): PersistedLog => ({
 });
 
 const queuedKinds = (store: Store) =>
-	store.getLogState().queue.map((op: LogOp) => op.kind);
+	store.getLogState().queue.map((op: QueuedLogOp) => op.kind);
 
 beforeEach(() => {
 	// Every test runs with no signal: captures stay on-device and the queue
@@ -76,7 +111,7 @@ describe("capture", () => {
 
 		const { session: started, previous } = store.startSession({
 			clientIds: [ALICE],
-			startTime: "09:00"
+			startAt: today("09:00")
 		});
 
 		expect(previous).toBeNull();
@@ -87,12 +122,31 @@ describe("capture", () => {
 		expect(Date.parse(started.updatedAt)).toBeLessThanOrEqual(Date.now());
 	});
 
+	test("a Start stamps the instant of the tap and the device's timezone", async () => {
+		const store = await freshStore();
+		const tappedAt = new Date();
+
+		const { session: started } = store.startSession({
+			clientIds: [ALICE],
+			startAt: tappedAt
+		});
+
+		expect(started).toMatchObject({
+			startAt: tappedAt.toISOString(),
+			timeZone: DEVICE_TIME_ZONE
+		});
+		expect(store.getLogState().queue[0]).toMatchObject({
+			kind: "start",
+			input: { startAt: tappedAt.toISOString(), timeZone: DEVICE_TIME_ZONE }
+		});
+	});
+
 	test("participants are stored in id order however they were tapped", async () => {
 		const store = await freshStore();
 
 		const { session: started } = store.startSession({
 			clientIds: [BOB, ALICE, BOB],
-			startTime: "09:00"
+			startAt: today("09:00")
 		});
 
 		// Promotion bills a group Session's transport on the first participant,
@@ -104,12 +158,12 @@ describe("capture", () => {
 		const store = await freshStore();
 		const first = store.startSession({
 			clientIds: [ALICE],
-			startTime: "09:00"
+			startAt: today("09:00")
 		}).session;
 
 		const { previous } = store.startSession({
 			clientIds: [BOB],
-			startTime: "10:20"
+			startAt: today("10:20")
 		});
 
 		expect(previous?.id).toBe(first.id);
@@ -124,10 +178,10 @@ describe("capture", () => {
 
 	test("a Start before the open Session began is refused at tap time", async () => {
 		const store = await freshStore();
-		store.startSession({ clientIds: [ALICE], startTime: "10:00" });
+		store.startSession({ clientIds: [ALICE], startAt: today("10:00") });
 
 		expect(() =>
-			store.startSession({ clientIds: [BOB], startTime: "09:00" })
+			store.startSession({ clientIds: [BOB], startAt: today("09:00") })
 		).toThrow(/right time first/);
 		expect(queuedKinds(store)).toEqual(["start"]);
 	});
@@ -136,10 +190,10 @@ describe("capture", () => {
 		const store = await freshStore();
 		const started = store.startSession({
 			clientIds: [ALICE],
-			startTime: "09:00"
+			startAt: today("09:00")
 		}).session;
 
-		expect(() => store.endSession(started.id, "09:00")).toThrow();
+		expect(() => store.endSession(started.id, today("09:00"))).toThrow();
 		expect(store.getLogState().sessions[0].endTime).toBeNull();
 	});
 
@@ -147,7 +201,7 @@ describe("capture", () => {
 		const store = await freshStore();
 		const started = store.startSession({
 			clientIds: [ALICE],
-			startTime: "09:00"
+			startAt: today("09:00")
 		}).session;
 
 		store.recordTrip({ workSessionId: started.id, distance: 8 });
@@ -171,13 +225,13 @@ describe("capture", () => {
 		const store = await freshStore();
 		const solo = store.startSession({
 			clientIds: [ALICE],
-			startTime: "09:00"
+			startAt: today("09:00")
 		}).session;
 
 		const group = store.changeParticipants({
 			workSessionId: solo.id,
 			clientId: BOB,
-			at: "10:00",
+			at: today("10:00"),
 			change: "add"
 		});
 
@@ -198,14 +252,14 @@ describe("capture", () => {
 		const store = await freshStore();
 		const solo = store.startSession({
 			clientIds: [ALICE],
-			startTime: "09:00"
+			startAt: today("09:00")
 		}).session;
 
 		expect(() =>
 			store.changeParticipants({
 				workSessionId: solo.id,
 				clientId: ALICE,
-				at: "10:00",
+				at: today("10:00"),
 				change: "remove"
 			})
 		).toThrow(/at least one Client/);
@@ -215,7 +269,7 @@ describe("capture", () => {
 		const store = await hydratedStore(seedOf([session({ endTime: "10:00" })]));
 		const next = store.startSession({
 			clientIds: [BOB],
-			startTime: "10:20"
+			startAt: today("10:20")
 		}).session;
 
 		expect(() =>
@@ -247,7 +301,7 @@ describe("capture", () => {
 describe("editing a capture", () => {
 	test("a backfilled Session that stays Open is refused while one is already Open", async () => {
 		const store = await freshStore();
-		store.startSession({ clientIds: [ALICE], startTime: "09:00" });
+		store.startSession({ clientIds: [ALICE], startAt: today("09:00") });
 
 		expect(() =>
 			store.editSession({
@@ -314,6 +368,29 @@ describe("a Session left open past its day", () => {
 		expect(store.getLogState().autoEnded).toEqual([]);
 	});
 
+	test("ends at 23:59 in the Session's own timezone, not the device's", async () => {
+		// Captured in Sydney (summer time, UTC+11) at 09:00 on 1 Jan 2020.
+		const store = await hydratedStore(
+			seedOf([
+				session({
+					timeZone: "Australia/Sydney",
+					startAt: "2019-12-31T22:00:00.000Z"
+				})
+			])
+		);
+
+		const [ended] = store.getLogState().sessions;
+		expect(ended).toMatchObject({
+			date: "2020-01-01",
+			endAt: "2020-01-01T12:59:00.000Z",
+			endTime: "23:59"
+		});
+		expect(store.getLogState().queue).toMatchObject([
+			{ kind: "end", input: { endAt: "2020-01-01T12:59:00.000Z" } }
+		]);
+		expect(store.getLogState().autoEnded).toEqual(["session-1"]);
+	});
+
 	test("is left alone when it started in the day's final minute", async () => {
 		const store = await hydratedStore(
 			seedOf([session({ startTime: "23:59" })])
@@ -345,18 +422,44 @@ describe("a Session left open past its day", () => {
 describe("persistence", () => {
 	test("captures survive the tab closing", async () => {
 		const store = await freshStore();
-		store.startSession({ clientIds: [ALICE], startTime: "09:00" });
+		store.startSession({ clientIds: [ALICE], startAt: today("09:00") });
 
 		await vi.waitFor(() => expect(persisted.current).not.toBeNull());
 		expect(persisted.current?.sessions).toHaveLength(1);
 		expect(persisted.current?.queue.map((op) => op.kind)).toEqual(["start"]);
 	});
 
+	test("Sessions persisted before they carried instants read as Brisbane captures", async () => {
+		const store = await hydratedStore(
+			seedOf([
+				{
+					...base,
+					date: "2020-01-01",
+					startTime: "09:00",
+					endTime: "10:00"
+				}
+			])
+		);
+
+		expect(store.getLogState().sessions[0]).toMatchObject({
+			startAt: "2019-12-31T23:00:00.000Z",
+			endAt: "2020-01-01T00:00:00.000Z",
+			timeZone: "Australia/Brisbane",
+			date: "2020-01-01",
+			startTime: "09:00",
+			endTime: "10:00"
+		});
+	});
+
 	test("a promoted day is dropped locally without queueing anything", async () => {
 		const store = await hydratedStore(
 			seedOf([
 				session({ endTime: "10:00" }),
-				session({ id: "other", date: "2020-01-02", endTime: "10:00" })
+				session({
+					id: "other",
+					startAt: "2020-01-02T01:00:00.000Z",
+					endAt: "2020-01-02T02:00:00.000Z"
+				})
 			])
 		);
 

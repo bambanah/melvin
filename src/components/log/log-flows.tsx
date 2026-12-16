@@ -33,7 +33,13 @@ import {
 	recordTrip,
 	startSession
 } from "@/lib/log/log-store";
-import { minutesBetween, nowHHmm, todayKey } from "@/lib/log/log-time";
+import {
+	deviceTimeZone,
+	minutesBetween,
+	pickedInstant,
+	timeIn,
+	todayKeyIn
+} from "@/lib/log/log-time";
 import type { LogSession, LogTransportItem } from "@/lib/log/log-types";
 import type { Log } from "@/hooks/use-log";
 import { Car, CircleDollarSign, X } from "lucide-react";
@@ -191,14 +197,15 @@ function StartDialog({
 	onHandover: (state: HandoverPromptState) => void;
 }) {
 	const [clientIds, setClientIds] = useState<string[]>([]);
-	const [time, setTime] = useState(nowHHmm());
+	const [time, setTime] = useState(() => timeIn(new Date(), deviceTimeZone()));
 	const [error, setError] = useState<string | null>(null);
 
 	const submit = () => {
 		try {
+			const timeZone = deviceTimeZone();
 			const { session, previous } = startSession({
 				clientIds,
-				startTime: time
+				startAt: pickedInstant(todayKeyIn(timeZone), time, timeZone)
 			});
 			onClose();
 			// Both stamped times are known the moment the next Session starts -
@@ -209,8 +216,8 @@ function StartDialog({
 					prevId: previous.id,
 					prevNames: log.participantNames(previous),
 					newNames: log.participantNames(session),
-					gapMinutes: previous.endTime
-						? Math.max(minutesBetween(previous.endTime, time), 0)
+					gapMinutes: previous.endAt
+						? minutesBetween(previous.endAt, session.startAt)
 						: 0
 				});
 			}
@@ -267,12 +274,15 @@ function EndDialog({
 	onClose: () => void;
 	onMoreToCome: () => void;
 }) {
-	const [time, setTime] = useState(nowHHmm());
+	const [time, setTime] = useState(() => timeIn(new Date(), session.timeZone));
 	const [error, setError] = useState<string | null>(null);
 
 	const submit = (moreToCome: boolean) => {
 		try {
-			endSession(session.id, time);
+			endSession(
+				session.id,
+				pickedInstant(session.date, time, session.timeZone)
+			);
 			onClose();
 			// "More to come" chains straight into starting the next Client, whose
 			// Start captures the handover drive - no extra navigation (story 8).
@@ -289,7 +299,9 @@ function EndDialog({
 					<ResponsiveDialogTitle>End Session</ResponsiveDialogTitle>
 					<ResponsiveDialogDescription>
 						Started {session.startTime}
-						{session.date !== todayKey() && ` on ${session.date}`}.
+						{session.date !== todayKeyIn(session.timeZone) &&
+							` on ${session.date}`}
+						.
 					</ResponsiveDialogDescription>
 				</ResponsiveDialogHeader>
 				<div className="flex items-center gap-3">
@@ -570,7 +582,7 @@ function ParticipantDialog({
 	session: LogSession;
 	onClose: () => void;
 }) {
-	const [time, setTime] = useState(nowHHmm());
+	const [time, setTime] = useState(() => timeIn(new Date(), session.timeZone));
 	const [joiningId, setJoiningId] = useState("");
 	const [error, setError] = useState<string | null>(null);
 
@@ -582,7 +594,7 @@ function ParticipantDialog({
 			changeParticipants({
 				workSessionId: session.id,
 				clientId,
-				at: time,
+				at: pickedInstant(session.date, time, session.timeZone),
 				change: kind
 			});
 			onClose();
@@ -671,7 +683,9 @@ function EditDialog({
 	session: LogSession | null;
 	onClose: () => void;
 }) {
-	const [date, setDate] = useState(session?.date ?? todayKey());
+	const [date, setDate] = useState(
+		session?.date ?? todayKeyIn(deviceTimeZone())
+	);
 	const [startTime, setStartTime] = useState(session?.startTime ?? "09:00");
 	const [endTime, setEndTime] = useState(session?.endTime ?? "");
 	const [clientIds, setClientIds] = useState<string[]>(
