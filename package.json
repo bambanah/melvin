@@ -10,7 +10,7 @@
 		"build-ci": "pnpm --filter @melvin/web build-ci",
 		"dev": "pnpm --filter @melvin/web dev",
 		"start": "pnpm --filter @melvin/web start",
-		"ci": "run-p lint type-check format:check",
+		"check": "run-p lint type-check format:check",
 		"lint": "eslint .",
 		"type-check": "pnpm -r type-check",
 		"format:check": "prettier . --check",
