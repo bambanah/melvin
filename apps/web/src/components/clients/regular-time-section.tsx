@@ -39,7 +39,7 @@ export function RegularTimeSection({ client }: { client: ClientByIdOutput }) {
 	const clear = () =>
 		clearMutation.mutateAsync({ clientId: client.id }).then(() => {
 			queryClient.invalidateQueries({
-				queryKey: orpc.clients.byId.key({ input: { id: client.id } })
+				queryKey: orpc.client.byId.key({ input: { id: client.id } })
 			});
 			queryClient.invalidateQueries({ queryKey: orpc.regularTime.list.key() });
 			toast.success("Regular time cleared");
@@ -154,7 +154,7 @@ function RegularTimeEditor({
 			.mutateAsync({ clientId: client.id, regularTime })
 			.then(() => {
 				queryClient.invalidateQueries({
-					queryKey: orpc.clients.byId.key({ input: { id: client.id } })
+					queryKey: orpc.client.byId.key({ input: { id: client.id } })
 				});
 				queryClient.invalidateQueries({
 					queryKey: orpc.regularTime.list.key()

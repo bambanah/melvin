@@ -14,7 +14,7 @@ async function setupProvider(name: string) {
 	const user = await createTestUser(name);
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: `${name}'s client` }
 	});
 	const supportItem = await prisma.supportItem.create({

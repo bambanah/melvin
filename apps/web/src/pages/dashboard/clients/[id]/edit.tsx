@@ -14,7 +14,7 @@ const EditClient = () => {
 		: router.query.id;
 
 	const { data: client, error } = useQuery(
-		orpc.clients.byId.queryOptions({
+		orpc.client.byId.queryOptions({
 			input: {
 				id: clientId ?? ""
 			},

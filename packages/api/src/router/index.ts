@@ -15,7 +15,7 @@ export const router = os.router({
 	invoice: invoiceRouter,
 	activity: activityRouter,
 	supportItem: supportItemRouter,
-	clients: clientRouter,
+	client: clientRouter,
 	pdf: pdfRouter,
 	trip: tripRouter,
 	log: logRouter,

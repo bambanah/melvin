@@ -2,8 +2,8 @@ import type { Outputs } from "./contract";
 
 export type UserFetchOutput = Outputs["user"]["fetch"];
 
-export type ClientListOutput = Outputs["clients"]["list"]["clients"][number];
-export type ClientByIdOutput = Outputs["clients"]["byId"];
+export type ClientListOutput = Outputs["client"]["list"]["clients"][number];
+export type ClientByIdOutput = Outputs["client"]["byId"];
 
 export type SupportItemListOutput =
 	Outputs["supportItem"]["list"]["supportItems"][number];

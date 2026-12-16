@@ -9,21 +9,21 @@ test("clients.list defaults to active-only, with an opt-in to include inactive",
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const active = await caller.clients.create({
+	const active = await caller.client.create({
 		client: { name: "Active Client" }
 	});
-	const inactive = await caller.clients.create({
+	const inactive = await caller.client.create({
 		client: { name: "Inactive Client" }
 	});
-	await caller.clients.update({
+	await caller.client.update({
 		id: inactive.id,
 		client: { name: inactive.name, active: false }
 	});
 
-	const defaultList = await caller.clients.list({});
+	const defaultList = await caller.client.list({});
 	expect(defaultList.clients.map((c) => c.id)).toEqual([active.id]);
 
-	const fullList = await caller.clients.list({ includeInactive: true });
+	const fullList = await caller.client.list({ includeInactive: true });
 	expect(fullList.clients.map((c) => c.id).sort()).toEqual(
 		[active.id, inactive.id].sort()
 	);
@@ -33,23 +33,23 @@ test("clients.update can reactivate a deactivated client", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Some Client" }
 	});
-	await caller.clients.update({
+	await caller.client.update({
 		id: client.id,
 		client: { name: client.name, active: false }
 	});
 
-	let byId = await caller.clients.byId({ id: client.id });
+	let byId = await caller.client.byId({ id: client.id });
 	expect(byId.active).toBe(false);
 
-	await caller.clients.update({
+	await caller.client.update({
 		id: client.id,
 		client: { name: client.name, active: true }
 	});
 
-	byId = await caller.clients.byId({ id: client.id });
+	byId = await caller.client.byId({ id: client.id });
 	expect(byId.active).toBe(true);
 });
 
@@ -57,7 +57,7 @@ test("new clients default to active", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Fresh Client" }
 	});
 

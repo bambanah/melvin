@@ -13,16 +13,16 @@ test("two users see only their own clients", async () => {
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	expect((await callerA.clients.list({})).clients).toHaveLength(0);
+	expect((await callerA.client.list({})).clients).toHaveLength(0);
 
-	const client = await callerA.clients.create({
+	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 
-	expect((await callerA.clients.list({})).clients.map((c) => c.id)).toEqual([
+	expect((await callerA.client.list({})).clients.map((c) => c.id)).toEqual([
 		client.id
 	]);
-	expect((await callerB.clients.list({})).clients).toHaveLength(0);
+	expect((await callerB.client.list({})).clients).toHaveLength(0);
 });
 
 test("invoice.send rejects a cross-tenant invoice, leaving it unaffected", async () => {
@@ -31,7 +31,7 @@ test("invoice.send rejects a cross-tenant invoice, leaving it unaffected", async
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const client = await callerA.clients.create({
+	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 	const invoice = await callerA.invoice.create({
@@ -56,15 +56,15 @@ test("clients.delete rejects a cross-tenant delete and leaves the client intact"
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const client = await callerA.clients.create({
+	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 
-	await expect(callerB.clients.delete({ id: client.id })).rejects.toThrow(
+	await expect(callerB.client.delete({ id: client.id })).rejects.toThrow(
 		ORPCError
 	);
 
-	const stillExists = await callerA.clients.byId({ id: client.id });
+	const stillExists = await callerA.client.byId({ id: client.id });
 	expect(stillExists.id).toBe(client.id);
 });
 
@@ -74,7 +74,7 @@ test("activity.modify rejects a cross-tenant modification", async () => {
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const client = await callerA.clients.create({
+	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 	const supportItem = await prisma.supportItem.create({
@@ -122,7 +122,7 @@ test("invoice.getTotalOwing excludes another owner's SENT invoices", async () =>
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const client = await callerA.clients.create({
+	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 	const supportItem = await prisma.supportItem.create({
@@ -163,10 +163,10 @@ test("invoice.modify rejects another user's clientId, leaving clientId unchanged
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const clientA = await callerA.clients.create({
+	const clientA = await callerA.client.create({
 		client: { name: "A's client" }
 	});
-	const clientB = await callerB.clients.create({
+	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
 	const invoice = await callerB.invoice.create({
@@ -200,7 +200,7 @@ test("activity.add rejects another user's clientId and creates no activity", asy
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const clientA = await callerA.clients.create({
+	const clientA = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 	const supportItemB = await prisma.supportItem.create({
@@ -233,7 +233,7 @@ test("activity.add rejects another user's supportItemId", async () => {
 	const userB = await createTestUser();
 	const callerB = callerFor(userB);
 
-	const clientB = await callerB.clients.create({
+	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
 	const supportItemA = await prisma.supportItem.create({
@@ -292,7 +292,7 @@ test("invoice.create rejects another user's supportItemId in activitiesToCreate"
 	const userB = await createTestUser();
 	const callerB = callerFor(userB);
 
-	const clientB = await callerB.clients.create({
+	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
 	const supportItemA = await prisma.supportItem.create({
@@ -335,7 +335,7 @@ test("invoice.modify rejects another user's supportItemId in activitiesToCreate"
 	const userB = await createTestUser();
 	const callerB = callerFor(userB);
 
-	const clientB = await callerB.clients.create({
+	const clientB = await callerB.client.create({
 		client: { name: "B's client" }
 	});
 	const supportItemA = await prisma.supportItem.create({
@@ -387,7 +387,7 @@ test("pdf.forInvoice denies a cross-tenant request", async () => {
 	const callerA = callerFor(userA);
 	const callerB = callerFor(userB);
 
-	const client = await callerA.clients.create({
+	const client = await callerA.client.create({
 		client: { name: "A's client" }
 	});
 	const invoice = await callerA.invoice.create({

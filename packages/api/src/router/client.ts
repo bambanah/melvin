@@ -20,7 +20,7 @@ const defaultClientSelect = {
 };
 
 export const clientRouter = {
-	list: authed.clients.list.handler(async ({ context: ctx, input }) => {
+	list: authed.client.list.handler(async ({ context: ctx, input }) => {
 		const limit = input.limit ?? DEFAULT_LIST_LIMIT;
 		const { cursor, includeInactive } = input;
 
@@ -58,7 +58,7 @@ export const clientRouter = {
 			nextCursor
 		};
 	}),
-	byId: authed.clients.byId.handler(async ({ context: ctx, input }) => {
+	byId: authed.client.byId.handler(async ({ context: ctx, input }) => {
 		const client = await ctx.owned.client.findFirst({
 			select: {
 				...defaultClientSelect,
@@ -84,7 +84,7 @@ export const clientRouter = {
 		if (client) return client;
 		else throw new ORPCError("NOT_FOUND");
 	}),
-	getBillTo: authed.clients.getBillTo.handler(
+	getBillTo: authed.client.getBillTo.handler(
 		async ({ context: ctx, input }) => {
 			const client = await ctx.owned.client.findFirst({
 				select: {
@@ -102,7 +102,7 @@ export const clientRouter = {
 			return client.billTo;
 		}
 	),
-	getNextInvoiceNo: authed.clients.getNextInvoiceNo.handler(
+	getNextInvoiceNo: authed.client.getNextInvoiceNo.handler(
 		async ({ context: ctx, input }) => {
 			const client = await ctx.owned.client.findFirst({
 				select: {
@@ -134,7 +134,7 @@ export const clientRouter = {
 			return { nextInvoiceNo, latestInvoiceNo };
 		}
 	),
-	latestInvoice: authed.clients.latestInvoice.handler(
+	latestInvoice: authed.client.latestInvoice.handler(
 		async ({ context: ctx, input }) => {
 			const { clientId } = input;
 
@@ -151,7 +151,7 @@ export const clientRouter = {
 			return { id: invoice?.id };
 		}
 	),
-	create: authed.clients.create.handler(async ({ context: ctx, input }) => {
+	create: authed.client.create.handler(async ({ context: ctx, input }) => {
 		const client = await ctx.prisma.client.create({
 			data: {
 				...input.client,
@@ -174,7 +174,7 @@ export const clientRouter = {
 
 		return client;
 	}),
-	update: authed.clients.update.handler(async ({ context: ctx, input }) => {
+	update: authed.client.update.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.client.assert(input.id);
 
 		const client = await ctx.prisma.client.update({
@@ -201,7 +201,7 @@ export const clientRouter = {
 
 		return { client };
 	}),
-	delete: authed.clients.delete.handler(async ({ context: ctx, input }) => {
+	delete: authed.client.delete.handler(async ({ context: ctx, input }) => {
 		await ctx.owned.client.assert(input.id);
 
 		const versionedInvoice = await ctx.prisma.invoice.findFirst({

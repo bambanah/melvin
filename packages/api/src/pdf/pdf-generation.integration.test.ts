@@ -15,7 +15,7 @@ async function setupSentInvoice(
 ) {
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "Jane Citizen", transitRatePerKm: "0.5" }
 	});
 	const supportItem = await prisma.supportItem.create({
@@ -93,7 +93,7 @@ test("a draft invoice's clean-looking render carries the DRAFT watermark and rea
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	const supportItem = await prisma.supportItem.create({
 		data: {
 			description: "Support",

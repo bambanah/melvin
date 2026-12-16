@@ -11,7 +11,7 @@ test("activity.add rejects an end-before-start (overnight) time range and create
 	const user = await createTestUser();
 	const caller = callerFor(user);
 
-	const client = await caller.clients.create({
+	const client = await caller.client.create({
 		client: { name: "A's client" }
 	});
 	const supportItem = await prisma.supportItem.create({

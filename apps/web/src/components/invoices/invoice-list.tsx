@@ -169,7 +169,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 	);
 
 	const { data: clientsData } = useQuery(
-		orpc.clients.list.queryOptions({ input: {} })
+		orpc.client.list.queryOptions({ input: {} })
 	);
 	const clients = clientsData?.clients ?? [];
 

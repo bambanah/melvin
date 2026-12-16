@@ -62,7 +62,7 @@ export function ClientQuickSelect({
 	}, []);
 
 	const { data: { clients } = {} } = useQuery(
-		orpc.clients.list.queryOptions({ input: {} })
+		orpc.client.list.queryOptions({ input: {} })
 	);
 
 	const selectedClient = clients?.find((c) => c.id === value);

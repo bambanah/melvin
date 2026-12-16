@@ -19,7 +19,7 @@ export const contract = {
 	invoice: invoiceContract,
 	activity: activityContract,
 	supportItem: supportItemContract,
-	clients: clientContract,
+	client: clientContract,
 	pdf: pdfContract,
 	trip: tripContract,
 	log: logContract,

@@ -22,7 +22,7 @@ test("addCustomRates then getCustomRatesForClient returns the rate with the supp
 	const caller = callerFor(user);
 
 	const supportItem = await createSupportItem(user.id);
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 
 	await caller.supportItem.addCustomRates({
 		supportItemRates: {
@@ -49,7 +49,7 @@ test("getCustomRatesForItem returns each overriding client, and rejects another 
 	const caller = callerFor(user);
 
 	const supportItem = await createSupportItem(user.id);
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	await caller.supportItem.addCustomRates({
 		supportItemRates: {
 			supportItemId: supportItem.id,
@@ -79,7 +79,7 @@ test("updateCustomRate with a partial payload updates only the provided fields",
 	const caller = callerFor(user);
 
 	const supportItem = await createSupportItem(user.id);
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 
 	const rate = await caller.supportItem.addCustomRates({
 		supportItemRates: {
@@ -111,7 +111,7 @@ test("updateCustomRate rejects another user's rate row with NOT_FOUND", async ()
 	const callerB = callerFor(userB);
 
 	const supportItem = await createSupportItem(userA.id);
-	const client = await callerA.clients.create({ client: { name: "Jane" } });
+	const client = await callerA.client.create({ client: { name: "Jane" } });
 	const rate = await callerA.supportItem.addCustomRates({
 		supportItemRates: {
 			supportItemId: supportItem.id,
@@ -140,7 +140,7 @@ test("a client's custom rate drives the invoice total over the support item defa
 
 	// Default rate 100/hr; custom rate for this client 200/hr.
 	const supportItem = await createSupportItem(user.id, 100);
-	const client = await caller.clients.create({ client: { name: "Jane" } });
+	const client = await caller.client.create({ client: { name: "Jane" } });
 	await caller.supportItem.addCustomRates({
 		supportItemRates: {
 			supportItemId: supportItem.id,

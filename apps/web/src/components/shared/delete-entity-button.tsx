@@ -6,16 +6,16 @@ import { toast } from "react-toastify";
 
 export const DeleteEntityButton = ({
 	entityId,
-	entityType = "clients"
+	entityType = "client"
 }: {
 	entityId: string;
-	entityType: "clients" | "invoice";
+	entityType: "client" | "invoice";
 }) => {
 	const queryClient = useQueryClient();
 	const deleteMutation = useMutation({
 		mutationFn: (input: { id: string }) =>
-			entityType === "clients"
-				? client.clients.delete(input)
+			entityType === "client"
+				? client.client.delete(input)
 				: client.invoice.delete(input)
 	});
 
