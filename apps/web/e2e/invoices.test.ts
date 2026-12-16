@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { randomInvoice } from "@melvin/api/testing/random/random-invoice";
+import { randomInvoice } from "@melvin/core/testing/random/random-invoice";
 import {
 	createRandomActivity,
 	createRandomClient,

@@ -19,7 +19,7 @@ FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
-COPY packages/api/package.json ./packages/api/
+COPY packages/core/package.json ./packages/core/
 COPY packages/contract/package.json ./packages/contract/
 COPY packages/db/package.json ./packages/db/
 COPY packages/domain/package.json ./packages/domain/

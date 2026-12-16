@@ -16,8 +16,8 @@ import type { ActivityTransportType } from "@melvin/contract/activity-schema";
 import { eq } from "drizzle-orm";
 import { Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
-import { randomClient } from "@melvin/api/testing/random/random-client";
-import { randomSupportItem } from "@melvin/api/testing/random/random-support-item";
+import { randomClient } from "@melvin/core/testing/random/random-client";
+import { randomSupportItem } from "@melvin/core/testing/random/random-support-item";
 
 /** Shared by every e2e user - there is nothing to protect in a test database. */
 export const TEST_PASSWORD = "e2e-test-password";

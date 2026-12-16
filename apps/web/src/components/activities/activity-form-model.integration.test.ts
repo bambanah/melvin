@@ -1,5 +1,5 @@
 import { db, supportItem as supportItemTable } from "@melvin/db";
-import { callerFor, createTestUser, resetDb } from "@melvin/api/test/harness";
+import { callerFor, createTestUser, resetDb } from "@melvin/core/test/harness";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";
 import { beforeEach, expect, test } from "vitest";

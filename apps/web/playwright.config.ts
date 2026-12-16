@@ -9,7 +9,7 @@ const apiPort = port + 1;
 const webServer: PlaywrightTestConfig["webServer"] = process.env.CI
 	? [
 			{
-				command: "pnpm --filter @melvin/server start",
+				command: "pnpm --filter @melvin/api start",
 				env: { PORT: String(port) },
 				url: `http://localhost:${port}/api/auth/ok`,
 				reuseExistingServer: false
@@ -17,7 +17,7 @@ const webServer: PlaywrightTestConfig["webServer"] = process.env.CI
 		]
 	: [
 			{
-				command: "pnpm --filter @melvin/server dev",
+				command: "pnpm --filter @melvin/api dev",
 				env: { PORT: String(apiPort) },
 				url: `http://localhost:${apiPort}/api/auth/ok`,
 				reuseExistingServer: true

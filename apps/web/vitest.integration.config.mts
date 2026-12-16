@@ -6,7 +6,7 @@ export default defineConfig({
 		environment: "node",
 		include: ["./src/**/*.integration.test.ts"],
 		fileParallelism: false,
-		globalSetup: ["../../packages/api/src/test/global-setup.ts"],
+		globalSetup: ["../../packages/core/src/test/global-setup.ts"],
 		watch: false
 	}
 });

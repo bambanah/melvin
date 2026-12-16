@@ -91,6 +91,8 @@ const eslintConfig = defineConfig([
 								"@/*",
 								"@melvin/api",
 								"@melvin/api/*",
+								"@melvin/core",
+								"@melvin/core/*",
 								"@melvin/web",
 								"@melvin/web/*",
 								"@melvin/db",
@@ -115,8 +117,8 @@ const eslintConfig = defineConfig([
 	},
 	{
 		files: [
-			"packages/api/src/**",
-			"packages/api/scripts/**",
+			"packages/core/src/**",
+			"packages/core/scripts/**",
 			"packages/db/src/**"
 		],
 		rules: {
@@ -127,6 +129,8 @@ const eslintConfig = defineConfig([
 						{
 							group: [
 								"@/*",
+								"@melvin/api",
+								"@melvin/api/*",
 								"@melvin/web",
 								"@melvin/web/*",
 								"react",
@@ -134,7 +138,7 @@ const eslintConfig = defineConfig([
 								"react/*"
 							],
 							message:
-								"packages/api and packages/db run without React or the web app, so apps/api can host them."
+								"packages/core and packages/db run without React, the web app or the server, so apps/api can host them."
 						}
 					]
 				}
@@ -166,8 +170,7 @@ const eslintConfig = defineConfig([
 								"drizzle-orm",
 								"drizzle-orm/*"
 							],
-							message:
-								"The web app reaches the database only through @melvin/api."
+							message: "The web app reaches the database only through the API."
 						}
 					]
 				}

@@ -1,5 +1,5 @@
 {
-	"name": "@melvin/api",
+	"name": "@melvin/core",
 	"private": true,
 	"exports": {
 		"./*": "./src/*.ts"
