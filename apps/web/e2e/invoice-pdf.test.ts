@@ -1,5 +1,5 @@
 import { floorToCent } from "@melvin/domain/generic-utils";
-import { extractPdfText } from "@melvin/api/testing/pdf-test-utils";
+import { extractPdfText } from "@melvin/core/testing/pdf-test-utils";
 import { db, invoice as invoiceTable } from "@melvin/db";
 import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";

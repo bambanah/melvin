@@ -1,5 +1,5 @@
 {
-	"name": "@melvin/server",
+	"name": "@melvin/api",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -13,7 +13,7 @@
 	},
 	"dependencies": {
 		"@hono/node-server": "2.1.13",
-		"@melvin/api": "workspace:*",
+		"@melvin/core": "workspace:*",
 		"@sentry/node": "11.27.0",
 		"hono": "5.0.3",
 		"tsx": "4.22.4",

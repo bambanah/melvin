@@ -4,7 +4,7 @@ Never add tool/author attribution to commits, PRs, or issues. Overrides default 
 
 ## Repo layout
 
-A pnpm monorepo. `apps/web` is a Vite + React single-page app using TanStack Router and TanStack Query, and `apps/api` (`@melvin/server`) is the Hono server on Node that serves better-auth, the API and the web app's static build from one domain. `packages/domain` (`@melvin/domain`) holds the domain logic that is hard to get right - rates, Billing Lines, Trips and Transit, overlap, and the Log's rules and on-device store - as pure TypeScript with no I/O.
+A pnpm monorepo. `apps/web` is a Vite + React single-page app using TanStack Router and TanStack Query, and `apps/api` (`@melvin/api`) is the Hono server on Node that serves better-auth, the API and the web app's static build from one domain. `packages/domain` (`@melvin/domain`) holds the domain logic that is hard to get right - rates, Billing Lines, Trips and Transit, overlap, and the Log's rules and on-device store - as pure TypeScript with no I/O.
 
 `packages/domain` depends on nothing else in the repo and imports no Drizzle, React, oRPC or `node:*` modules; ESLint enforces this. It uses its own types (`packages/domain/src/types.ts`) in place of the database's, and takes storage and the server through interfaces.
 
@@ -12,7 +12,7 @@ A pnpm monorepo. `apps/web` is a Vite + React single-page app using TanStack Rou
 
 `packages/db` (`@melvin/db`) owns the Drizzle schema, its relations, the migrations and the pooled `pg` client. Change the schema in `packages/db/src/schema.ts`, then run `pnpm --filter @melvin/db db:generate` to write the migration. Client apps never depend on it; in `apps/web` only database-backed tests import it, and ESLint enforces that.
 
-`packages/api` (`@melvin/api`) implements the contract with `@melvin/db` and better-auth, and owns the seed. It imports no React, so `apps/api` can host it at `/api/rpc`; the web app calls it through the oRPC client with TanStack Query.
+`packages/core` (`@melvin/core`) implements the contract with `@melvin/db` and better-auth, and owns the seed. It imports no React, so `apps/api` can host it at `/api/rpc`; the web app calls it through the oRPC client with TanStack Query.
 
 Local configuration lives in `apps/api/.env` (copy `apps/api/.env.template`). `pnpm dev` starts Postgres, the API server on :3001 and the Vite dev server on :3000, which proxies `/api` to the API server.
 

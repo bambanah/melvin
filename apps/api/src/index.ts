@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
-import { auth } from "@melvin/api/auth";
-import { handleRpcRequest } from "@melvin/api/handler";
-import { handleInvoicePdfRequest } from "@melvin/api/pdf/pdf-response";
+import { auth } from "@melvin/core/auth";
+import { handleRpcRequest } from "@melvin/core/handler";
+import { handleInvoicePdfRequest } from "@melvin/core/pdf/pdf-response";
 import * as Sentry from "@sentry/node";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";

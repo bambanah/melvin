@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { randomSupportItem } from "@melvin/api/testing/random/random-support-item";
+import { randomSupportItem } from "@melvin/core/testing/random/random-support-item";
 import { waitForAlert } from "./test-utils";
 
 test("Can create, update, and delete support items", async ({ page }) => {
