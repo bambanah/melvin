@@ -22,6 +22,13 @@ import { Plus, Wallet } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
+const unambiguousMatch = (matches: (string | string[])[][]): string[] => {
+	const [match, ...others] = matches;
+	const isUnambiguous =
+		match && others.length === 0 && match.every((id) => !Array.isArray(id));
+	return isUnambiguous ? (match as string[]) : [];
+};
+
 const LogPaymentDialog = () => {
 	const [amountPaid, setAmountPaid] = useState(0);
 	const [invoicesToUpdate, setInvoicesToUpdate] = useState<string[]>([]);
@@ -70,17 +77,9 @@ const LogPaymentDialog = () => {
 	useEffect(() => {
 		// Check for invoices matching the total
 		if (amountPaid > 0)
-			fetchMatchingInvoiceIds().then(({ data }) => {
-				// Tick a lone match whose totals are each unique to one invoice.
-				const [match, ...others] = data?.invoiceIds ?? [];
-				setInvoicesToUpdate(
-					match &&
-						others.length === 0 &&
-						match.every((id) => !Array.isArray(id))
-						? (match as string[])
-						: []
-				);
-			});
+			fetchMatchingInvoiceIds().then(({ data }) =>
+				setInvoicesToUpdate(unambiguousMatch(data?.invoiceIds ?? []))
+			);
 	}, [amountPaid, fetchMatchingInvoiceIds]);
 
 	function InvoiceCard({ invoiceId }: { invoiceId: string }) {

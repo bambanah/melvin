@@ -8,14 +8,14 @@ import { useRouter } from "next/router";
 
 const CreateActivity = () => {
 	const router = useRouter();
-	const fromId =
+	const duplicateOfId =
 		typeof router.query.from === "string" ? router.query.from : undefined;
 
-	// A duplicate copies everything but the date, which starts on today
-	const { data: source, isLoading } = trpc.activity.byId.useQuery(
-		{ id: fromId ?? "" },
-		{ enabled: !!fromId }
+	const { data: duplicateOf, isLoading } = trpc.activity.byId.useQuery(
+		{ id: duplicateOfId ?? "" },
+		{ enabled: !!duplicateOfId }
 	);
+	const templateDatedToday = duplicateOf && { ...duplicateOf, date: undefined };
 
 	return (
 		<Layout>
@@ -25,10 +25,10 @@ const CreateActivity = () => {
 			<div className="mx-auto flex w-full max-w-md flex-col items-center gap-12">
 				<Heading>Log Activity</Heading>
 
-				{!router.isReady || (fromId && isLoading) ? (
+				{!router.isReady || (duplicateOfId && isLoading) ? (
 					<Loading />
 				) : (
-					<ActivityForm template={source && { ...source, date: undefined }} />
+					<ActivityForm template={templateDatedToday} />
 				)}
 			</div>
 		</Layout>

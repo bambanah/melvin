@@ -20,7 +20,10 @@ import {
 	TableHeader,
 	TableRow
 } from "@/components/ui/table";
-import { getPriceLimit } from "@/lib/support-item-utils";
+import PriceLimitHint from "@/components/support-items/price-limit-hint";
+import PriceLimitStatus from "@/components/support-items/price-limit-status";
+import { codeKey, rateKey, type DayPeriod } from "@/lib/day-period";
+import { dayRatesStatus, priceLimitFor } from "@/lib/price-limit";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import type { SupportItemByIdOutput } from "@/server/api/routers/support-item-router";
@@ -36,17 +39,20 @@ const dayRates = [
 	{ period: "weeknight", label: "Weeknight", when: "Ends after 8pm" },
 	{ period: "saturday", label: "Saturday", when: "All day" },
 	{ period: "sunday", label: "Sunday", when: "All day" }
-] as const;
+] as const satisfies readonly {
+	period: DayPeriod;
+	label: string;
+	when: string;
+}[];
 
-/** The Day Rates whose code has an NDIS cap that its rate doesn't already equal. */
-const ratesOffCap = (supportItem: SupportItemByIdOutput) =>
+const ratesOffPriceLimit = (supportItem: SupportItemByIdOutput) =>
 	dayRates.flatMap(({ period, label }) => {
-		const code = supportItem[`${period}Code`];
-		const cap = code ? getPriceLimit(code) : undefined;
+		const priceLimit = priceLimitFor(supportItem[codeKey(period)]);
 
-		return cap === undefined || Number(supportItem[`${period}Rate`]) === cap
+		return priceLimit === undefined ||
+			Number(supportItem[rateKey(period)]) === priceLimit
 			? []
-			: [{ period, label, cap }];
+			: [{ period, label, priceLimit }];
 	});
 
 const Muted = ({ children }: { children: React.ReactNode }) => (
@@ -61,26 +67,13 @@ const RateCell = ({
 	rate: number;
 	code: string;
 	perUnit: string;
-}) => {
-	const priceLimit = getPriceLimit(code);
-
-	return (
-		<>
-			{formatCurrency(rate)}
-			<Muted>/{perUnit}</Muted>
-			{priceLimit !== undefined && (
-				<p
-					className={`text-xs font-normal ${
-						rate > priceLimit ? "text-destructive" : "text-foreground/50"
-					}`}
-				>
-					{rate > priceLimit ? "Over " : ""}NDIS cap{" "}
-					{formatCurrency(priceLimit)}
-				</p>
-			)}
-		</>
-	);
-};
+}) => (
+	<>
+		{formatCurrency(rate)}
+		<Muted>/{perUnit}</Muted>
+		<PriceLimitHint code={code} rate={rate} className="justify-end" />
+	</>
+);
 
 const DayRates = ({
 	supportItem,
@@ -99,8 +92,8 @@ const DayRates = ({
 		</TableHeader>
 		<TableBody>
 			{dayRates.map(({ period, label, when }) => {
-				const code = supportItem[`${period}Code`];
-				const rate = supportItem[`${period}Rate`];
+				const code = supportItem[codeKey(period)];
+				const rate = supportItem[rateKey(period)];
 
 				return (
 					<TableRow key={period}>
@@ -154,51 +147,32 @@ const ClientOverrides = ({
 				</p>
 			) : (
 				<ul className="divide-y">
-					{customRates.map((customRate) => {
-						const differences = dayRates.flatMap(({ period }) => {
-							const code = supportItem[`${period}Code`];
-							const rate = customRate[`${period}Rate`];
-							const priceLimit = code && rate ? getPriceLimit(code) : undefined;
-							return priceLimit === undefined
-								? []
-								: [Number(rate) - priceLimit];
-						});
-
-						return (
-							<li
-								key={customRate.id}
-								className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
+					{customRates.map((customRate) => (
+						<li
+							key={customRate.id}
+							className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
+						>
+							<Link
+								href={`/dashboard/clients/${customRate.client?.id}`}
+								className="decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors"
 							>
-								<Link
-									href={`/dashboard/clients/${customRate.client?.id}`}
-									className="decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors"
-								>
-									{customRate.client?.name}
-								</Link>
-								<div className="flex flex-wrap gap-x-3 tabular-nums">
-									{dayRates.map(({ period, label }) =>
-										customRate[`${period}Rate`] ? (
-											<span key={period}>
-												<Muted>{label} </Muted>
-												{formatCurrency(Number(customRate[`${period}Rate`]))}
-											</span>
-										) : null
-									)}
-									{differences.some((d) => d > 0) ? (
-										<span className="text-destructive text-xs">
-											Over NDIS cap
+								{customRate.client?.name}
+							</Link>
+							<div className="flex flex-wrap gap-x-3 tabular-nums">
+								{dayRates.map(({ period, label }) =>
+									customRate[rateKey(period)] ? (
+										<span key={period}>
+											<Muted>{label} </Muted>
+											{formatCurrency(Number(customRate[rateKey(period)]))}
 										</span>
-									) : (
-										differences.some((d) => d < 0) && (
-											<span className="text-foreground/50 text-xs">
-												Below NDIS cap
-											</span>
-										)
-									)}
-								</div>
-							</li>
-						);
-					})}
+									) : null
+								)}
+								<PriceLimitStatus
+									status={dayRatesStatus(supportItem, customRate)}
+								/>
+							</div>
+						</li>
+					))}
 				</ul>
 			)}
 		</DetailSection>
@@ -219,22 +193,25 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	const deletesupportItemMutation = trpc.supportItem.delete.useMutation();
 	const updateSupportItemMutation = trpc.supportItem.update.useMutation();
 
-	const applyNdisCaps = (changes: ReturnType<typeof ratesOffCap>) => {
+	const applyPriceLimits = (changes: ReturnType<typeof ratesOffPriceLimit>) => {
 		if (
 			!supportItem ||
 			!confirm(
 				`Set ${changes
-					.map(({ label, cap }) => `${label} to ${formatCurrency(cap)}`)
+					.map(
+						({ label, priceLimit }) =>
+							`${label} to ${formatCurrency(priceLimit)}`
+					)
 					.join(", ")}?`
 			)
 		)
 			return;
 
-		const rateOf = (period: (typeof dayRates)[number]["period"]) =>
-			changes.find((change) => change.period === period)?.cap ??
-			(supportItem[`${period}Rate`] === null
+		const rateOf = (period: DayPeriod) =>
+			changes.find((change) => change.period === period)?.priceLimit ??
+			(supportItem[rateKey(period)] === null
 				? null
-				: Number(supportItem[`${period}Rate`]));
+				: Number(supportItem[rateKey(period)]));
 
 		updateSupportItemMutation
 			.mutateAsync({
@@ -256,7 +233,7 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 			.then(() => {
 				trpcUtils.supportItem.list.invalidate();
 				trpcUtils.supportItem.byId.invalidate({ id: supportItem.id });
-				toast.success("Rates set to NDIS caps");
+				toast.success("Rates set to price limits");
 			})
 			.catch((error) => {
 				toast.error(
@@ -302,7 +279,7 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	}
 	if (!supportItem) return <Loading />;
 
-	const offCap = ratesOffCap(supportItem);
+	const offPriceLimit = ratesOffPriceLimit(supportItem);
 	const perUnit = supportItem.rateType === "KM" ? "km" : "hr";
 	const isDefault =
 		user?.defaultSupportItemId === supportItem.id ||
@@ -332,15 +309,15 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 				subline={supportItem.weekdayCode}
 				actions={
 					<>
-						{offCap.length > 0 && (
+						{offPriceLimit.length > 0 && (
 							<Button
 								variant="outline"
 								size="sm"
 								disabled={updateSupportItemMutation.isPending}
-								onClick={() => applyNdisCaps(offCap)}
+								onClick={() => applyPriceLimits(offPriceLimit)}
 							>
 								<TrendingUp />
-								Use NDIS caps
+								Use price limits
 							</Button>
 						)}
 						<Button

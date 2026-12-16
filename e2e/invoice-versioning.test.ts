@@ -62,7 +62,6 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 	expect(draftText).toContain("DRAFT");
 	expect(draftText).toContain(`Invoice Number: ${invoice.invoiceNo}`);
 	expect(draftText).not.toContain("supersedes");
-	// The preselected Pending Activity was billed.
 	expect(draftText).not.toContain("Total | $0.00");
 
 	// --- Send & download: freezes v1, clean render, locks the invoice ---

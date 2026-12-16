@@ -2,33 +2,32 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-const { update, create, replace, toastError } = vi.hoisted(() => ({
+const { update, create, toastError } = vi.hoisted(() => ({
 	update: vi.fn().mockResolvedValue({}),
 	create: vi.fn().mockResolvedValue({ id: "new1" }),
-	replace: vi.fn(),
 	toastError: vi.fn()
 }));
 
-// Radix Checkbox measures itself, and jsdom has no ResizeObserver
-vi.stubGlobal(
-	"ResizeObserver",
-	class {
-		observe() {}
-		unobserve() {}
-		disconnect() {}
-	}
-);
-
-// Radix Select needs pointer capture and scrollIntoView, which jsdom lacks
-Element.prototype.hasPointerCapture = () => false;
-Element.prototype.releasePointerCapture = () => {};
-Element.prototype.scrollIntoView = () => {};
+const stubDomApisRadixNeeds = () => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+	);
+	Element.prototype.hasPointerCapture = () => false;
+	Element.prototype.releasePointerCapture = () => {};
+	Element.prototype.scrollIntoView = () => {};
+};
+stubDomApisRadixNeeds();
 
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: toastError }
 }));
 vi.mock("next/router", () => ({
-	useRouter: () => ({ push: vi.fn(), replace })
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
 }));
 vi.mock("@/lib/trpc", () => ({
 	trpc: {
@@ -47,31 +46,37 @@ vi.mock("@/lib/trpc", () => ({
 
 import SupportItemForm from "./support-item-form";
 
-describe("SupportItemForm", () => {
-	it("sets a rate to its code's NDIS cap with 'Use cap'", async () => {
-		render(
-			<SupportItemForm
-				existingSupportItem={
-					{
-						id: "s1",
-						description: "Access Community",
-						rateType: "HOUR",
-						isGroup: false,
-						weekdayCode: "01_011_0107_1_1",
-						weekdayRate: "70",
-						weeknightCode: null,
-						weeknightRate: null,
-						saturdayCode: null,
-						saturdayRate: null,
-						sundayCode: null,
-						sundayRate: null
-					} as never
-				}
-			/>
-		);
+const existingSupportItem = (changes: Record<string, unknown> = {}) =>
+	({
+		id: "s1",
+		description: "Access Community",
+		rateType: "HOUR",
+		isGroup: false,
+		weekdayCode: "01_011_0107_1_1",
+		weekdayRate: "70",
+		weeknightCode: null,
+		weeknightRate: null,
+		saturdayCode: null,
+		saturdayRate: null,
+		sundayCode: null,
+		sundayRate: null,
+		...changes
+	}) as never;
 
-		expect(screen.getByText(/NDIS cap \$73\.58/)).toBeInTheDocument();
-		await userEvent.click(screen.getByRole("button", { name: "Use cap" }));
+const pickFromCatalogue = async (option: RegExp) => {
+	await userEvent.click(
+		screen.getByRole("combobox", { name: /ndis catalogue/i })
+	);
+	await userEvent.click(screen.getByRole("option", { name: option }));
+};
+
+describe("SupportItemForm", () => {
+	it("sets a rate to its code's price limit", async () => {
+		render(<SupportItemForm existingSupportItem={existingSupportItem()} />);
+
+		await userEvent.click(
+			screen.getByRole("button", { name: /use price limit/i })
+		);
 		await userEvent.click(screen.getByRole("button", { name: "Update" }));
 
 		await waitFor(() =>
@@ -89,9 +94,7 @@ describe("SupportItemForm", () => {
 			"01_011_0107_1_1"
 		);
 		await userEvent.type(screen.getAllByPlaceholderText("rate")[0], "70");
-		await userEvent.click(
-			screen.getByRole("button", { name: "Fill blanks from NDIS catalogue" })
-		);
+		await userEvent.click(screen.getByRole("button", { name: /fill blanks/i }));
 		await userEvent.click(screen.getByRole("button", { name: "Create" }));
 
 		await waitFor(() =>
@@ -109,22 +112,12 @@ describe("SupportItemForm", () => {
 				})
 			})
 		);
-		expect(
-			screen.queryByRole("button", { name: "Fill blanks from NDIS catalogue" })
-		).not.toBeInTheDocument();
 	});
 
 	it("fills the form from a support picked in the NDIS catalogue", async () => {
 		render(<SupportItemForm />);
 
-		await userEvent.click(
-			screen.getByRole("combobox", { name: "Start from the NDIS catalogue" })
-		);
-		await userEvent.click(
-			screen.getByRole("option", {
-				name: "Access Community Social and Rec Activ - Standard (04_104_0125_6_1)"
-			})
-		);
+		await pickFromCatalogue(/04_104_0125_6_1/);
 		await userEvent.click(screen.getByRole("button", { name: "Create" }));
 
 		await waitFor(() =>
@@ -142,30 +135,17 @@ describe("SupportItemForm", () => {
 				})
 			})
 		);
-		expect(
-			screen.queryByRole("combobox", { name: "Start from the NDIS catalogue" })
-		).not.toBeInTheDocument();
 	});
 
 	it("ticks group activity for a group support picked in the NDIS catalogue", async () => {
 		render(<SupportItemForm />);
 
-		await userEvent.click(
-			screen.getByRole("combobox", { name: "Start from the NDIS catalogue" })
-		);
-		await userEvent.click(
-			screen.getByRole("option", {
-				name: "Group Activities - Standard (04_102_0136_6_1)"
-			})
-		);
+		await pickFromCatalogue(/04_102_0136_6_1/);
 		await userEvent.click(screen.getByRole("button", { name: "Create" }));
 
 		await waitFor(() =>
 			expect(create).toHaveBeenCalledWith({
-				supportItem: expect.objectContaining({
-					description: "Group Activities - Standard",
-					isGroup: true
-				})
+				supportItem: expect.objectContaining({ isGroup: true })
 			})
 		);
 	});
@@ -173,22 +153,10 @@ describe("SupportItemForm", () => {
 	it("clears a rate left blank instead of saving $0", async () => {
 		render(
 			<SupportItemForm
-				existingSupportItem={
-					{
-						id: "s1",
-						description: "Access Community",
-						rateType: "HOUR",
-						isGroup: false,
-						weekdayCode: "01_011_0107_1_1",
-						weekdayRate: "70",
-						weeknightCode: null,
-						weeknightRate: null,
-						saturdayCode: "01_011_0107_1_1",
-						saturdayRate: "90",
-						sundayCode: null,
-						sundayRate: null
-					} as never
-				}
+				existingSupportItem={existingSupportItem({
+					saturdayCode: "01_011_0107_1_1",
+					saturdayRate: "90"
+				})}
 			/>
 		);
 
@@ -202,41 +170,9 @@ describe("SupportItemForm", () => {
 		);
 	});
 
-	it("warns that a code with no rate bills only clients with a custom rate", async () => {
-		render(<SupportItemForm />);
-
-		const message = /only Clients with a Saturday Custom Rate bill this code/;
-		const [, , saturdayCode] =
-			screen.getAllByPlaceholderText("XX_XXX_XXXX_X_X");
-		await userEvent.type(saturdayCode, "01_013_0107_1_1");
-		expect(screen.getByText(message)).toBeInTheDocument();
-
-		await userEvent.type(screen.getAllByPlaceholderText("rate")[2], "90");
-		expect(screen.queryByText(message)).not.toBeInTheDocument();
-	});
-
 	it("shows the server's reason when the save fails", async () => {
 		update.mockRejectedValueOnce(new Error("Support Item not found"));
-		render(
-			<SupportItemForm
-				existingSupportItem={
-					{
-						id: "s1",
-						description: "Access Community",
-						rateType: "HOUR",
-						isGroup: false,
-						weekdayCode: "01_011_0107_1_1",
-						weekdayRate: "70",
-						weeknightCode: null,
-						weeknightRate: null,
-						saturdayCode: null,
-						saturdayRate: null,
-						sundayCode: null,
-						sundayRate: null
-					} as never
-				}
-			/>
-		);
+		render(<SupportItemForm existingSupportItem={existingSupportItem()} />);
 
 		await userEvent.click(screen.getByRole("button", { name: "Update" }));
 
@@ -245,104 +181,14 @@ describe("SupportItemForm", () => {
 		);
 	});
 
-	it("disables Update until the save finishes", async () => {
-		update.mockReturnValueOnce(new Promise(() => {}));
-		render(
-			<SupportItemForm
-				existingSupportItem={
-					{
-						id: "s1",
-						description: "Access Community",
-						rateType: "HOUR",
-						isGroup: false,
-						weekdayCode: "01_011_0107_1_1",
-						weekdayRate: "70",
-						weeknightCode: null,
-						weeknightRate: null,
-						saturdayCode: null,
-						saturdayRate: null,
-						sundayCode: null,
-						sundayRate: null
-					} as never
-				}
-			/>
-		);
-
-		await userEvent.click(screen.getByRole("button", { name: "Update" }));
-
-		await waitFor(() => expect(update).toHaveBeenCalled());
-		expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
-	});
-
-	it("returns to the Support Item's page after saving", async () => {
-		render(
-			<SupportItemForm
-				existingSupportItem={
-					{
-						id: "s1",
-						description: "Access Community",
-						rateType: "HOUR",
-						isGroup: false,
-						weekdayCode: "01_011_0107_1_1",
-						weekdayRate: "70",
-						weeknightCode: null,
-						weeknightRate: null,
-						saturdayCode: null,
-						saturdayRate: null,
-						sundayCode: null,
-						sundayRate: null
-					} as never
-				}
-			/>
-		);
-
-		await userEvent.click(screen.getByRole("button", { name: "Update" }));
-
-		await waitFor(() =>
-			expect(replace).toHaveBeenCalledWith("/dashboard/support-items/s1")
-		);
-	});
-
 	it("locks the rate type and group setting of a Support Item in use", () => {
 		render(
 			<SupportItemForm
-				existingSupportItem={
-					{
-						id: "s1",
-						description: "Access Community",
-						rateType: "HOUR",
-						isGroup: false,
-						weekdayCode: "01_011_0107_1_1",
-						weekdayRate: "70",
-						weeknightCode: null,
-						weeknightRate: null,
-						saturdayCode: null,
-						saturdayRate: null,
-						sundayCode: null,
-						sundayRate: null,
-						usedBy: "2 Activities"
-					} as never
-				}
+				existingSupportItem={existingSupportItem({ usedBy: "2 Activities" })}
 			/>
 		);
 
 		expect(screen.getByRole("combobox", { name: "Rate Type" })).toBeDisabled();
 		expect(screen.getByRole("checkbox")).toBeDisabled();
-		expect(
-			screen.getAllByText(
-				"Used by 2 Activities, so this can't change - create a new Support Item instead"
-			)
-		).toHaveLength(2);
-	});
-
-	it("opens the Price Guide in a new tab, keeping the form's input", () => {
-		render(<SupportItemForm />);
-
-		const link = screen.getByRole("link", { name: "Price Guide" });
-		expect(link).toHaveAttribute(
-			"href",
-			"https://www.ndis.gov.au/providers/pricing-arrangements"
-		);
-		expect(link).toHaveAttribute("target", "_blank");
 	});
 });

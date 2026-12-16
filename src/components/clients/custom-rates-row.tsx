@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
 import PriceLimitHint from "@/components/support-items/price-limit-hint";
+import PriceLimitStatus from "@/components/support-items/price-limit-status";
 import { Input } from "@/components/ui/input";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { getPriceLimit } from "@/lib/support-item-utils";
+import { rateStatus } from "@/lib/price-limit";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import { SupportItem, SupportItemRates } from "@/generated/browser";
@@ -39,7 +40,7 @@ function CustomRatesCell({ code, value, setValue }: CustomRatesCellProps) {
 			<PriceLimitHint
 				code={code}
 				rate={value}
-				onUseCap={(priceLimit) => setValue(priceLimit.toFixed(2))}
+				onUsePriceLimit={(priceLimit) => setValue(priceLimit.toFixed(2))}
 			/>
 		</TableCell>
 	);
@@ -51,15 +52,12 @@ interface RateCellProps {
 }
 
 function RateCell({ code, rate }: RateCellProps) {
-	const priceLimit = code && rate ? getPriceLimit(code) : undefined;
-	const isOver = priceLimit !== undefined && Number(rate) > priceLimit;
-	const isBelow = priceLimit !== undefined && Number(rate) < priceLimit;
+	const status = rateStatus(code, rate);
 
 	return (
-		<TableCell className={`p-2 ${isOver ? "text-destructive" : ""}`}>
+		<TableCell className={`p-2 ${status === "over" ? "text-destructive" : ""}`}>
 			{rate && formatCurrency(Number(rate))}
-			{isOver && <p className="text-xs">Over NDIS cap</p>}
-			{isBelow && <p className="text-foreground/50 text-xs">Below NDIS cap</p>}
+			<PriceLimitStatus status={status} />
 		</TableCell>
 	);
 }
@@ -242,7 +240,7 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 					size="icon"
 					aria-label="Delete"
 					onClick={() => onDelete()}
-					className="text-red-500"
+					className="text-destructive"
 				>
 					<Trash className="h-4 w-4" />
 				</Button>

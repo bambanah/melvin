@@ -1,7 +1,8 @@
+import { byDayRate } from "@/lib/day-period";
 import { baseListQueryInput } from "@/lib/trpc";
 import { optionalRate } from "@/schema/fields";
 import {
-	hasACustomRate,
+	hasABillableCustomRate,
 	NO_CUSTOM_RATE,
 	supportItemRatesFields
 } from "@/schema/support-item-rates-schema";
@@ -28,40 +29,60 @@ const defaultSupportItemSelect = {
 	sundayRate: true
 } as const satisfies Prisma.SupportItemSelect;
 
-/** What uses a Support Item that was checked against its rate type and group setting, or undefined if nothing does. */
-const describeUse = async (
+interface SupportItemUsage {
+	activities: number;
+	regularTimes: number;
+	customRates: number;
+	isAccountDefault: boolean;
+}
+
+const countUsage = async (
 	prisma: PrismaClient,
 	userId: string,
 	supportItemId: string
-) => {
+): Promise<SupportItemUsage> => {
 	const where = { supportItemId };
-	const [activityCount, regularTimeCount, customRateCount, defaultCount] =
-		await Promise.all([
-			prisma.activity.count({ where }),
-			prisma.regularTime.count({ where }),
-			prisma.supportItemRates.count({
-				where: { supportItemId, clientId: { not: null } }
-			}),
-			prisma.user.count({
-				where: {
-					id: userId,
-					OR: [
-						{ defaultSupportItemId: supportItemId },
-						{ defaultGroupSupportItemId: supportItemId }
-					]
-				}
-			})
-		]);
-	return activityCount > 0
-		? `${activityCount} ${activityCount === 1 ? "Activity" : "Activities"}`
-		: regularTimeCount > 0
-			? `the Regular Time for ${regularTimeCount} ${regularTimeCount === 1 ? "Client" : "Clients"}`
-			: customRateCount > 0
-				? `Custom Rates for ${customRateCount} ${customRateCount === 1 ? "Client" : "Clients"}`
-				: defaultCount > 0
-					? "your account as a default"
-					: undefined;
+	const [activities, regularTimes, customRates, defaults] = await Promise.all([
+		prisma.activity.count({ where }),
+		prisma.regularTime.count({ where }),
+		prisma.supportItemRates.count({
+			where: { supportItemId, clientId: { not: null } }
+		}),
+		prisma.user.count({
+			where: {
+				id: userId,
+				OR: [
+					{ defaultSupportItemId: supportItemId },
+					{ defaultGroupSupportItemId: supportItemId }
+				]
+			}
+		})
+	]);
+	return {
+		activities,
+		regularTimes,
+		customRates,
+		isAccountDefault: defaults > 0
+	};
 };
+
+const countOf = (count: number, singular: string, plural: string) =>
+	`${count} ${count === 1 ? singular : plural}`;
+const activitiesPhrase = (count: number) =>
+	countOf(count, "Activity", "Activities");
+const clientsPhrase = (count: number) => countOf(count, "Client", "Clients");
+
+const describeUsage = (usage: SupportItemUsage) => {
+	if (usage.activities > 0) return activitiesPhrase(usage.activities);
+	if (usage.regularTimes > 0)
+		return `the Regular Time for ${clientsPhrase(usage.regularTimes)}`;
+	if (usage.customRates > 0)
+		return `Custom Rates for ${clientsPhrase(usage.customRates)}`;
+	if (usage.isAccountDefault) return "your account as a default";
+	return undefined;
+};
+
+const rateOrNullToClear = optionalRate.nullable();
 
 export const supportItemRouter = router({
 	list: authedProcedure
@@ -125,7 +146,9 @@ export const supportItemRouter = router({
 
 			return {
 				...supportItem,
-				usedBy: await describeUse(ctx.prisma, ctx.session.user.id, input.id)
+				usedBy: describeUsage(
+					await countUsage(ctx.prisma, ctx.session.user.id, input.id)
+				)
 			};
 		}),
 	create: authedProcedure
@@ -156,7 +179,7 @@ export const supportItemRouter = router({
 			z.object({
 				supportItemRates: supportItemRatesFields
 					.extend({ clientId: z.string().optional() })
-					.refine(hasACustomRate, NO_CUSTOM_RATE)
+					.refine(hasABillableCustomRate, NO_CUSTOM_RATE)
 			})
 		)
 		.mutation(async ({ ctx, input }) => {
@@ -164,8 +187,6 @@ export const supportItemRouter = router({
 			if (input.supportItemRates.clientId) {
 				await ctx.owned.client.assert(input.supportItemRates.clientId);
 
-				// Billing takes whichever row it finds first, so a second row would
-				// silently compete with the first.
 				const existing = await ctx.prisma.supportItemRates.findFirst({
 					where: {
 						clientId: input.supportItemRates.clientId,
@@ -251,13 +272,9 @@ export const supportItemRouter = router({
 		.input(
 			z.object({
 				id: z.string(),
-				// null clears a rate, so the Client falls back to the Support Item's own.
-				supportItemRates: supportItemRatesFields.partial().extend({
-					weekdayRate: optionalRate.nullable(),
-					weeknightRate: optionalRate.nullable(),
-					saturdayRate: optionalRate.nullable(),
-					sundayRate: optionalRate.nullable()
-				})
+				supportItemRates: supportItemRatesFields
+					.partial()
+					.extend(byDayRate(() => rateOrNullToClear))
 			})
 		)
 		.mutation(async ({ ctx, input }) => {
@@ -315,8 +332,6 @@ export const supportItemRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			await ctx.owned.supportItem.assert(input.supportItem.id);
 
-			// Activities, Regular Times and account defaults were checked against
-			// the item's rate type and group setting when they were saved.
 			const current = await ctx.prisma.supportItem.findUniqueOrThrow({
 				where: { id: input.supportItem.id },
 				select: { rateType: true, isGroup: true }
@@ -326,10 +341,12 @@ export const supportItemRouter = router({
 				(input.supportItem.isGroup !== undefined &&
 					input.supportItem.isGroup !== !!current.isGroup);
 			if (kindChanges) {
-				const usedBy = await describeUse(
-					ctx.prisma,
-					ctx.session.user.id,
-					input.supportItem.id
+				const usedBy = describeUsage(
+					await countUsage(
+						ctx.prisma,
+						ctx.session.user.id,
+						input.supportItem.id
+					)
 				);
 				if (usedBy) {
 					throw new TRPCError({
@@ -360,26 +377,20 @@ export const supportItemRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			await ctx.owned.supportItem.assert(input.id);
 
-			// The schema cascade-deletes Activity rows on SupportItem delete,
-			// which would silently drop unbilled work and lines on invoices.
-			const activityCount = await ctx.prisma.activity.count({
-				where: { supportItemId: input.id }
-			});
-			if (activityCount > 0) {
+			// The schema cascade-deletes Activity rows on SupportItem delete —
+			// without this guard that would silently eat a sent invoice's
+			// frozen-in-spirit activities.
+			const usage = await countUsage(ctx.prisma, ctx.session.user.id, input.id);
+			if (usage.activities > 0) {
 				throw new TRPCError({
 					code: "CONFLICT",
-					message: `This Support Item is used by ${activityCount} ${activityCount === 1 ? "Activity" : "Activities"} and can't be deleted`
+					message: `This Support Item is used by ${activitiesPhrase(usage.activities)} and can't be deleted`
 				});
 			}
-
-			// Deleting would also cascade-delete these Clients' Regular Times.
-			const regularTimeCount = await ctx.prisma.regularTime.count({
-				where: { supportItemId: input.id }
-			});
-			if (regularTimeCount > 0) {
+			if (usage.regularTimes > 0) {
 				throw new TRPCError({
 					code: "CONFLICT",
-					message: `This Support Item is the Regular Time for ${regularTimeCount} ${regularTimeCount === 1 ? "Client" : "Clients"} and can't be deleted - change their Regular Time first`
+					message: `This Support Item is the Regular Time for ${clientsPhrase(usage.regularTimes)} and can't be deleted - change their Regular Time first`
 				});
 			}
 

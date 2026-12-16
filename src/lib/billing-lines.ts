@@ -10,6 +10,12 @@ import type {
 } from "@/generated/client";
 import type { UnitPriceSuffix } from "@/schema/invoice-version-schema";
 import { formatDuration, getDuration, utcDate } from "./date-utils";
+import {
+	type DayCodeKey,
+	type DayPeriod,
+	type DayRateKey,
+	rateKey
+} from "./day-period";
 import { floorToCent, round } from "./generic-utils";
 import {
 	getActivityBasedTransportCode,
@@ -34,23 +40,9 @@ export interface BillableActivity {
 	transitDuration?: Prisma.Decimal | null;
 	groupSize?: number | null;
 	transportItems?: TransportItem[];
-	supportItem: Pick<
-		SupportItem,
-		| "weekdayCode"
-		| "weeknightCode"
-		| "saturdayCode"
-		| "sundayCode"
-		| "weekdayRate"
-		| "weeknightRate"
-		| "saturdayRate"
-		| "sundayRate"
-		| "isGroup"
-	> & {
+	supportItem: Pick<SupportItem, DayCodeKey | DayRateKey | "isGroup"> & {
 		rateType?: RateType;
-		supportItemRates?: Pick<
-			SupportItemRates,
-			"weekdayRate" | "weeknightRate" | "saturdayRate" | "sundayRate"
-		>[];
+		supportItemRates?: Pick<SupportItemRates, DayRateKey>[];
 		description?: string;
 	};
 	client?: {
@@ -87,20 +79,20 @@ function apportion(rate: number, activity: BillableActivity): number {
 		: rate;
 }
 
+const isSetRate = (rate: number) => rate > 0;
+
 const getRateForDay = (
-	day: "weekday" | "weeknight" | "saturday" | "sunday",
+	day: DayPeriod,
 	supportItem: BillableActivity["supportItem"],
 	supportItemRates?: BillableActivity["supportItem"]["supportItemRates"]
 ) => {
-	// Number() so a stored $0 rate, a truthy Decimal, counts as unset
 	const customRate = supportItemRates
-		?.map((r) => Number(r[`${day}Rate`]))
-		.find(Boolean);
+		?.map((r) => Number(r[rateKey(day)]))
+		.find(isSetRate);
 
-	return customRate || Number(supportItem[`${day}Rate`]);
+	return customRate || Number(supportItem[rateKey(day)]);
 };
 
-/** NDIS weekday daytime finishes at or before 8pm, so only a later end is evening. */
 const endsAfter8pm = (endTime: Date) =>
 	getHours(endTime) * 60 + getMinutes(endTime) > 20 * 60;
 

@@ -21,6 +21,12 @@ import {
 import { Label } from "@/components/ui/label";
 import PriceLimitHint from "@/components/support-items/price-limit-hint";
 import {
+	codeKey,
+	DAY_PERIODS,
+	rateKey,
+	type DayPeriod
+} from "@/lib/day-period";
+import {
 	getCatalogueSupport,
 	getCatalogueWeekdaySupports
 } from "@/lib/support-item-utils";
@@ -38,36 +44,36 @@ import { useRouter } from "next/router";
 import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { toast } from "react-toastify";
 
-type Day = "weekday" | "weeknight" | "saturday" | "sunday";
-
-const dayLabel = (day: Day) => day.charAt(0).toUpperCase() + day.slice(1);
+const dayLabel = (day: DayPeriod) => day.charAt(0).toUpperCase() + day.slice(1);
 
 const DayPriceLimitHint = ({
 	form,
 	day
 }: {
 	form: UseFormReturn<SupportItemFormValues, unknown, SupportItemSchema>;
-	day: Day;
+	day: DayPeriod;
 }) => {
 	const [code, rate] = useWatch({
 		control: form.control,
-		name: [`${day}Code`, `${day}Rate`]
+		name: [codeKey(day), rateKey(day)]
 	});
+	const billsOnlyCustomRates =
+		day !== "weekday" && !!code && (rate ?? "") === "";
 
 	return (
 		<>
 			<PriceLimitHint
 				code={code}
 				rate={rate}
-				onUseCap={(priceLimit) =>
-					form.setValue(`${day}Rate`, priceLimit, {
+				onUsePriceLimit={(priceLimit) =>
+					form.setValue(rateKey(day), priceLimit, {
 						shouldDirty: true,
 						shouldValidate: true
 					})
 				}
 			/>
-			{day !== "weekday" && code && (rate ?? "") === "" && (
-				<p className="text-xs text-amber-600">
+			{billsOnlyCustomRates && (
+				<p className="text-muted-foreground text-xs">
 					With no rate, only Clients with a {dayLabel(day)} Custom Rate bill
 					this code. Other Clients bill a weekday rate.
 				</p>
@@ -76,11 +82,8 @@ const DayPriceLimitHint = ({
 	);
 };
 
-const DAYS = ["weekday", "weeknight", "saturday", "sunday"] as const;
-
 type FormFill = [keyof SupportItemFormValues, string | number | boolean];
 
-/** The empty description, codes and rates, and an unticked group box, the weekday code's catalogue support can fill. */
 const getCatalogueFills = (
 	values: Partial<SupportItemFormValues>,
 	weekdayCode: string,
@@ -93,12 +96,12 @@ const getCatalogueFills = (
 	if (!values.description) fills.push(["description", support.description]);
 	if (support.isGroup && !values.isGroup && !groupLocked)
 		fills.push(["isGroup", true]);
-	for (const day of DAYS) {
+	for (const day of DAY_PERIODS) {
 		const catalogueDay = support.days[day];
 		if (!catalogueDay) continue;
-		if (!values[`${day}Code`]) fills.push([`${day}Code`, catalogueDay.code]);
-		if (!values[`${day}Rate`] && catalogueDay.priceLimit !== null) {
-			fills.push([`${day}Rate`, catalogueDay.priceLimit]);
+		if (!values[codeKey(day)]) fills.push([codeKey(day), catalogueDay.code]);
+		if (!values[rateKey(day)] && catalogueDay.priceLimit !== null) {
+			fills.push([rateKey(day), catalogueDay.priceLimit]);
 		}
 	}
 	return fills;
@@ -119,7 +122,6 @@ const catalogueOptions = getCatalogueWeekdaySupports().map(
 	})
 );
 
-/** Picks a catalogue support by name while the weekday code is empty. */
 const CataloguePicker = ({
 	form
 }: {
@@ -149,13 +151,13 @@ const CataloguePicker = ({
 				</SelectContent>
 			</Select>
 			<p className="text-muted-foreground text-sm">
-				Fills the description, the codes for each day, and rates at the NDIS cap
+				Fills the description, the codes for each day, and rates at the price
+				limit
 			</p>
 		</div>
 	);
 };
 
-/** Fills the empty description, codes and rates from the weekday code's catalogue support. */
 const CatalogueFill = ({
 	form,
 	groupLocked
@@ -190,8 +192,7 @@ interface Props {
 
 const SupportItemForm = ({ existingSupportItem }: Props) => {
 	const formPurpose = existingSupportItem ? "update" : "create";
-	// The server refuses a rate type or group change while the item is in use.
-	const kindLock = existingSupportItem?.usedBy
+	const inUseLockReason = existingSupportItem?.usedBy
 		? `Used by ${existingSupportItem.usedBy}, so this can't change - create a new Support Item instead`
 		: undefined;
 
@@ -298,7 +299,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 										<Select
 											onValueChange={field.onChange}
 											defaultValue={field.value}
-											disabled={!!kindLock}
+											disabled={!!inUseLockReason}
 										>
 											<FormControl>
 												<SelectTrigger>
@@ -311,7 +312,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 											</SelectContent>
 										</Select>
 										<FormDescription>
-											{kindLock ?? "This will almost always be per hour"}
+											{inUseLockReason ?? "This will almost always be per hour"}
 										</FormDescription>
 										<FormMessage />
 									</FormItem>
@@ -327,14 +328,16 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 										<Checkbox
 											checked={field.value}
 											onCheckedChange={field.onChange}
-											disabled={!!kindLock}
+											disabled={!!inUseLockReason}
 										/>
 									</FormControl>
 									<div className="flex w-full flex-col gap-1">
 										<FormLabel className="cursor-pointer">
 											Is this a group activity?
 										</FormLabel>
-										{kindLock && <FormDescription>{kindLock}</FormDescription>}
+										{inUseLockReason && (
+											<FormDescription>{inUseLockReason}</FormDescription>
+										)}
 									</div>
 								</FormItem>
 							)}
@@ -348,17 +351,17 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 							bills a weekday rate.
 						</FormDescription>
 
-						{DAYS.map((day) => (
+						{DAY_PERIODS.map((day) => (
 							<div className="flex w-full items-start gap-4" key={day}>
 								<p className="mt-3 flex w-16 shrink-0 gap-1 text-sm font-semibold md:w-24 md:text-base">
 									{dayLabel(day)}{" "}
-									<span className="text-red-500">
+									<span className="text-destructive">
 										{day === "weekday" && "*"}
 									</span>
 								</p>
 								<div className="flex w-full gap-2">
 									<FormField
-										name={`${day}Code`}
+										name={codeKey(day)}
 										control={form.control}
 										render={({ field }) => (
 											<FormItem className="grow basis-1/2">
@@ -366,14 +369,17 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 													<Input placeholder="XX_XXX_XXXX_X_X" {...field} />
 												</FormControl>
 												{day === "weekday" && (
-													<CatalogueFill form={form} groupLocked={!!kindLock} />
+													<CatalogueFill
+														form={form}
+														groupLocked={!!inUseLockReason}
+													/>
 												)}
 												<FormMessage />
 											</FormItem>
 										)}
 									/>
 									<FormField
-										name={`${day}Rate`}
+										name={rateKey(day)}
 										control={form.control}
 										render={({ field }) => (
 											<FormItem className="grow basis-1/2">

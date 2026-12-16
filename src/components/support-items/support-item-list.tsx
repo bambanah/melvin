@@ -1,7 +1,8 @@
 import InfiniteList from "@/components/shared/infinite-list";
 import ListPage from "@/components/shared/list-page";
 import type { SupportItemListOutput } from "@/server/api/routers/support-item-router";
-import { getPriceLimit } from "@/lib/support-item-utils";
+import PriceLimitStatus from "@/components/support-items/price-limit-status";
+import { dayRatesStatus } from "@/lib/price-limit";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import { Users } from "lucide-react";
@@ -13,17 +14,6 @@ const extraRateCount = (supportItem: SupportItemListOutput) =>
 		supportItem.saturdayCode,
 		supportItem.sundayCode
 	].filter(Boolean).length;
-
-/** Each capped Day Rate's difference from its NDIS cap. */
-const capDifferences = (supportItem: SupportItemListOutput) =>
-	(["weekday", "weeknight", "saturday", "sunday"] as const).flatMap(
-		(period) => {
-			const code = supportItem[`${period}Code`];
-			const rate = supportItem[`${period}Rate`];
-			const priceLimit = code && rate ? getPriceLimit(code) : undefined;
-			return priceLimit === undefined ? [] : [Number(rate) - priceLimit];
-		}
-	);
 
 function SupportItemList() {
 	const queryResult = trpc.supportItem.list.useInfiniteQuery(
@@ -44,7 +34,6 @@ function SupportItemList() {
 				{(supportItems) =>
 					supportItems.map((supportItem) => {
 						const extraRates = extraRateCount(supportItem);
-						const differences = capDifferences(supportItem);
 
 						return (
 							<ListPage.Item
@@ -73,17 +62,9 @@ function SupportItemList() {
 											+{extraRates} day {extraRates === 1 ? "rate" : "rates"}
 										</span>
 									)}
-									{differences.some((d) => d > 0) ? (
-										<span className="text-destructive text-xs">
-											Over NDIS cap
-										</span>
-									) : (
-										differences.some((d) => d < 0) && (
-											<span className="text-foreground/50 text-xs">
-												Below NDIS cap
-											</span>
-										)
-									)}
+									<PriceLimitStatus
+										status={dayRatesStatus(supportItem, supportItem)}
+									/>
 								</div>
 							</ListPage.Item>
 						);

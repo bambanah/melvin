@@ -32,19 +32,13 @@ describe("PromoteAllButton", () => {
 		promoteDay.mockResolvedValue({ activityIds: ["a", "b"] });
 		render(<PromoteAllButton log={log} dateKeys={days} />);
 
-		await userEvent.click(
-			screen.getByRole("button", { name: "Promote all 3 days" })
-		);
+		await userEvent.click(screen.getByRole("button", { name: /promote all/i }));
 
-		await waitFor(() =>
-			expect(toast.success).toHaveBeenCalledWith(
-				"Promoted 3 days into 6 Activities"
-			)
-		);
-		expect(promoteDay.mock.calls.map(([input]) => input.date)).toEqual(
-			days.map((day) => new Date(day))
-		);
-		expect(dropDay.mock.calls.map(([day]) => day)).toEqual(days);
+		await waitFor(() => expect(dropDay).toHaveBeenCalledTimes(days.length));
+		for (const day of days) {
+			expect(promoteDay).toHaveBeenCalledWith({ date: new Date(day) });
+			expect(dropDay).toHaveBeenCalledWith(day);
+		}
 	});
 
 	it("stops at a failing day and reports how far it got", async () => {
@@ -53,14 +47,10 @@ describe("PromoteAllButton", () => {
 			.mockRejectedValueOnce(new Error("Set a default Support Item"));
 		render(<PromoteAllButton log={log} dateKeys={days} />);
 
-		await userEvent.click(
-			screen.getByRole("button", { name: "Promote all 3 days" })
-		);
+		await userEvent.click(screen.getByRole("button", { name: /promote all/i }));
 
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith(
-				"Set a default Support Item (1 of 3 days promoted)"
-			)
+			expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/1 of 3/))
 		);
 		expect(promoteDay).toHaveBeenCalledTimes(2);
 		expect(dropDay).toHaveBeenCalledWith("2026-07-20");
@@ -74,8 +64,6 @@ describe("PromoteAllButton", () => {
 				dateKeys={days}
 			/>
 		);
-		expect(
-			screen.getByRole("button", { name: "Promote all 3 days" })
-		).toBeDisabled();
+		expect(screen.getByRole("button", { name: /promote all/i })).toBeDisabled();
 	});
 });

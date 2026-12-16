@@ -20,7 +20,6 @@ import Tooltip from "@/components/ui/tooltip";
 import { InvoiceStatus } from "@/generated/browser";
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
 import { currentDisplayInvoiceNo, invoiceEmailHref } from "@/lib/invoice-utils";
-import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import { InvoiceListOutput } from "@/server/api/routers/invoice-router";
 import { utcDate } from "@/lib/date-utils";
@@ -30,12 +29,10 @@ import { differenceInCalendarDays, format } from "date-fns";
 import {
 	Copy,
 	Download,
-	Loader2,
 	Mail,
 	MoreHorizontal,
 	Pencil,
 	Search,
-	Send,
 	X
 } from "lucide-react";
 import Link from "next/link";
@@ -51,13 +48,10 @@ import {
 	StatusFilter,
 	urlFromFilter
 } from "./invoice-list.constants";
-import { CreateAllInvoicesButton } from "./create-all-invoices";
-import LogPaymentDialog from "./log-payment-dialog";
+import { InvoiceListActions } from "./invoice-list-actions";
 import { MissingPaymentDetails } from "./missing-payment-details";
-import {
-	toastInvoiceError,
-	useSendAndDownloadInvoices
-} from "./use-invoice-actions";
+import { SendAndDownloadItem } from "./send-and-download";
+import { useMarkInvoiceAs } from "./use-mark-invoice-as";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -115,48 +109,6 @@ function sentAgo(sentAt: Date) {
 	const days = differenceInCalendarDays(new Date(), sentAt);
 	if (days === 0) return "Sent today";
 	return `Sent ${days} ${days === 1 ? "day" : "days"} ago`;
-}
-
-function SendAndDownloadItem({ invoiceId }: { invoiceId: string }) {
-	const sendAndDownload = useSendAndDownloadInvoices();
-
-	return (
-		<DropdownMenuItem
-			className="cursor-pointer"
-			onClick={() => sendAndDownload([invoiceId])}
-		>
-			<Send className="mr-2 h-4 w-4" />
-			<span>Send & download</span>
-		</DropdownMenuItem>
-	);
-}
-
-/**
- * Sends every listed draft that has Activities and downloads each PDF, so a
- * week's invoices go out in one click.
- */
-function SendDraftsButton({ invoiceIds }: { invoiceIds: string[] }) {
-	const sendAndDownload = useSendAndDownloadInvoices();
-	const [isSending, setIsSending] = useState(false);
-
-	if (invoiceIds.length === 0) return null;
-
-	const send = async () => {
-		setIsSending(true);
-		await sendAndDownload(invoiceIds);
-		setIsSending(false);
-	};
-
-	return (
-		<Button variant="outline" disabled={isSending} onClick={send}>
-			{isSending ? (
-				<Loader2 className="h-4 w-4 animate-spin" />
-			) : (
-				<Send className="h-4 w-4" />
-			)}
-			Send {invoiceIds.length} {invoiceIds.length === 1 ? "draft" : "drafts"}
-		</Button>
-	);
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -227,48 +179,9 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 	const { data: clientsData } = trpc.clients.list.useQuery({
 		includeInactive: true
 	});
-	const { data: pending } = trpc.activity.pending.useQuery(undefined, {
-		enabled: !propClientId
-	});
 	const clients = clientsData?.clients ?? [];
 
-	const trpcUtils = trpc.useUtils();
-	const sendMutation = trpc.invoice.send.useMutation();
-	const amendMutation = trpc.invoice.amend.useMutation();
-	const markPaidMutation = trpc.invoice.markPaid.useMutation();
-	const unmarkPaidMutation = trpc.invoice.unmarkPaid.useMutation();
-
-	const invalidateInvoice = (invoiceId: string) => {
-		trpcUtils.invoice.byId.invalidate({ id: invoiceId });
-		trpcUtils.invoice.list.invalidate();
-	};
-
-	// Maps the status the user picked in the dropdown onto the intent-named
-	// transition that gets the invoice there.
-	const markInvoiceAs = (
-		invoiceId: string,
-		currentStatus: InvoiceStatus,
-		targetStatus: InvoiceStatus
-	) => {
-		const mutation =
-			targetStatus === InvoiceStatus.SENT &&
-			currentStatus === InvoiceStatus.CREATED
-				? sendMutation.mutateAsync({ ids: [invoiceId] })
-				: targetStatus === InvoiceStatus.PAID
-					? markPaidMutation.mutateAsync({
-							ids: [invoiceId],
-							paidAt: todayDate()
-						})
-					: targetStatus === InvoiceStatus.SENT &&
-						  currentStatus === InvoiceStatus.PAID
-						? unmarkPaidMutation.mutateAsync({ ids: [invoiceId] })
-						: amendMutation.mutateAsync({ id: invoiceId });
-
-		mutation.then(
-			() => invalidateInvoice(invoiceId),
-			toastInvoiceError("Failed to update invoice")
-		);
-	};
+	const markInvoiceAs = useMarkInvoiceAs();
 
 	const hasActiveFilters =
 		status !== "" || urlClientId !== "" || urlSearch !== "";
@@ -465,23 +378,12 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 						: "/dashboard/invoices/create"
 				}
 				extraButtons={
-					<>
-						{pending && <CreateAllInvoicesButton pending={pending} />}
-						<SendDraftsButton
-							invoiceIds={(invoices?.invoices ?? [])
-								.filter(
-									(invoice) =>
-										invoice.status === InvoiceStatus.CREATED &&
-										invoice.activities.length > 0
-								)
-								.map((invoice) => invoice.id)}
-						/>
-						<LogPaymentDialog />
-					</>
+					<InvoiceListActions
+						invoices={invoices?.invoices ?? []}
+						offerCreateAll={!propClientId}
+					/>
 				}
 			/>
-
-			<MissingPaymentDetails />
 
 			<div className="flex flex-col gap-3 sm:flex-row">
 				<InputGroup className="w-fit">
@@ -559,6 +461,8 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 					)}
 				</p>
 			)}
+
+			<MissingPaymentDetails />
 		</ListPage>
 	);
 }

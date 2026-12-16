@@ -15,7 +15,7 @@ import { UserFormValues, UserSchema, userSchema } from "@/schema/user-schema";
 import { UserFetchOutput } from "@/server/api/routers/user-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { type Control, useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 interface Props {
@@ -122,65 +122,17 @@ const AccountForm = ({ existingUser }: Props) => {
 						<Heading className="-mb-2" size="small">
 							Default Support Items
 						</Heading>
-						<FormField
+						<DefaultSupportItemField
+							control={form.control}
 							name="defaultSupportItemId"
-							control={form.control}
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Default Support Item</FormLabel>
-									<div className="flex gap-2">
-										<FormControl>
-											<SupportItemSelect
-												hourlyOnly
-												group={false}
-												onValueChange={field.onChange}
-												value={field.value ?? ""}
-											/>
-										</FormControl>
-										{field.value && (
-											<Button
-												type="button"
-												variant="ghost"
-												aria-label="Clear Default Support Item"
-												onClick={() => field.onChange("")}
-											>
-												Clear
-											</Button>
-										)}
-									</div>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Default Support Item"
+							group={false}
 						/>
-						<FormField
-							name="defaultGroupSupportItemId"
+						<DefaultSupportItemField
 							control={form.control}
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Default Group Support Item</FormLabel>
-									<div className="flex gap-2">
-										<FormControl>
-											<SupportItemSelect
-												hourlyOnly
-												group
-												onValueChange={field.onChange}
-												value={field.value ?? ""}
-											/>
-										</FormControl>
-										{field.value && (
-											<Button
-												type="button"
-												variant="ghost"
-												aria-label="Clear Default Group Support Item"
-												onClick={() => field.onChange("")}
-											>
-												Clear
-											</Button>
-										)}
-									</div>
-									<FormMessage />
-								</FormItem>
-							)}
+							name="defaultGroupSupportItemId"
+							label="Default Group Support Item"
+							group
 						/>
 					</div>
 
@@ -275,5 +227,50 @@ const AccountForm = ({ existingUser }: Props) => {
 		</div>
 	);
 };
+
+function DefaultSupportItemField({
+	control,
+	name,
+	label,
+	group
+}: {
+	control: Control<UserFormValues, unknown, UserSchema>;
+	name: "defaultSupportItemId" | "defaultGroupSupportItemId";
+	label: string;
+	group: boolean;
+}) {
+	return (
+		<FormField
+			name={name}
+			control={control}
+			render={({ field }) => (
+				<FormItem>
+					<FormLabel>{label}</FormLabel>
+					<div className="flex gap-2">
+						<FormControl>
+							<SupportItemSelect
+								hourlyOnly
+								group={group}
+								onValueChange={field.onChange}
+								value={field.value ?? ""}
+							/>
+						</FormControl>
+						{field.value && (
+							<Button
+								type="button"
+								variant="ghost"
+								aria-label={`Clear ${label}`}
+								onClick={() => field.onChange("")}
+							>
+								Clear
+							</Button>
+						)}
+					</div>
+					<FormMessage />
+				</FormItem>
+			)}
+		/>
+	);
+}
 
 export default AccountForm;

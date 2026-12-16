@@ -1,5 +1,6 @@
 import SupportItemSelect from "@/components/forms/support-item-select";
 import PriceLimitHint from "@/components/support-items/price-limit-hint";
+import { codeKey, rateKey, type DayPeriod } from "@/lib/day-period";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -129,49 +130,52 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 
 						{(
 							[
-								["Weekday Daytime", "weekdayRate", "weekdayCode"],
-								["Weekday Evening", "weeknightRate", "weeknightCode"],
-								["Saturday", "saturdayRate", "saturdayCode"],
-								["Sunday", "sundayRate", "sundayCode"]
-							] as const
-						).map(([label, accessor, codeAccessor]) => (
+								["Weekday Daytime", "weekday"],
+								["Weekday Evening", "weeknight"],
+								["Saturday", "saturday"],
+								["Sunday", "sunday"]
+							] as const satisfies readonly (readonly [string, DayPeriod])[]
+						).map(([label, period]) => (
 							<FormField
-								key={accessor}
+								key={period}
 								control={form.control}
-								name={accessor}
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>
-											{label}{" "}
-											{supportItem?.[accessor] && (
-												<span>
-													- {decimalToCurrencyString(supportItem[accessor])}
-												</span>
-											)}
-										</FormLabel>
-										<FormControl>
-											<Input
-												placeholder={
-													supportItem?.[accessor]
-														? Number(supportItem?.[accessor]).toFixed(2)
-														: undefined
+								name={rateKey(period)}
+								render={({ field }) => {
+									const itemRate = supportItem?.[rateKey(period)];
+									return (
+										<FormItem>
+											<FormLabel>
+												{label}{" "}
+												{itemRate && (
+													<span>- {decimalToCurrencyString(itemRate)}</span>
+												)}
+											</FormLabel>
+											<FormControl>
+												<Input
+													placeholder={
+														itemRate ? Number(itemRate).toFixed(2) : undefined
+													}
+													{...field}
+													value={field.value ?? ""}
+												/>
+											</FormControl>
+											<PriceLimitHint
+												code={supportItem?.[codeKey(period)]}
+												rate={field.value}
+												onUsePriceLimit={(priceLimit) =>
+													form.setValue(
+														rateKey(period),
+														priceLimit.toFixed(2),
+														{
+															shouldValidate: true
+														}
+													)
 												}
-												{...field}
-												value={field.value ?? ""}
 											/>
-										</FormControl>
-										<PriceLimitHint
-											code={supportItem?.[codeAccessor]}
-											rate={field.value}
-											onUseCap={(priceLimit) =>
-												form.setValue(accessor, priceLimit.toFixed(2), {
-													shouldValidate: true
-												})
-											}
-										/>
-										<FormMessage />
-									</FormItem>
-								)}
+											<FormMessage />
+										</FormItem>
+									);
+								}}
 							/>
 						))}
 

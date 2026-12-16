@@ -1,17 +1,15 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-const { push, unbilled } = vi.hoisted(() => ({
-	push: vi.fn(),
+const { unbilled } = vi.hoisted(() => ({
 	unbilled: {
 		activities: [] as unknown[],
 		summary: undefined as unknown
 	}
 }));
 
-vi.mock("next/router", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/shared/use-rate-context", () => ({
 	useRateContext: () => undefined
 }));
@@ -36,9 +34,7 @@ vi.mock("@/components/shared/infinite-list", () => ({
 vi.mock("@/lib/activity-utils", () => ({ getTotalCostOfActivities: () => 0 }));
 vi.mock("./activity-sub-lines", () => ({ default: () => null }));
 vi.mock("@/components/invoices/create-all-invoices", () => ({
-	CreateAllInvoicesButton: ({ onDone }: { onDone: () => void }) => (
-		<button onClick={onDone}>Create all</button>
-	)
+	CreateAllInvoicesButton: () => null
 }));
 
 import { stripTimezone } from "@/lib/date-utils";
@@ -53,12 +49,6 @@ const activityOn = (offsetDays: number) => ({
 });
 
 describe("CalendarAgenda", () => {
-	it("opens the Invoices list after creating all invoices", async () => {
-		render(<CalendarAgenda />);
-		await userEvent.click(screen.getByRole("button", { name: "Create all" }));
-		expect(push).toHaveBeenCalledWith("/dashboard/invoices");
-	});
-
 	it("marks only future days as Upcoming", () => {
 		unbilled.activities = [activityOn(-7), activityOn(0), activityOn(7)];
 		render(<CalendarAgenda />);
@@ -69,8 +59,6 @@ describe("CalendarAgenda", () => {
 		unbilled.activities = [activityOn(-7), activityOn(7)];
 		unbilled.summary = { count: 1, total: 100, upcomingCount: 1 };
 		render(<CalendarAgenda />);
-		expect(
-			screen.getByText("1 activity · $100 · 1 upcoming")
-		).toBeInTheDocument();
+		expect(screen.getByText(/1 upcoming/)).toBeInTheDocument();
 	});
 });

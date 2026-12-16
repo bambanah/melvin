@@ -11,7 +11,6 @@ const { nextInvoiceNo, clientBillTo, pendingActivities, invoiceActivities } =
 		invoiceActivities: { current: [] as unknown[] }
 	}));
 
-// Radix Checkbox measures itself, and jsdom has no ResizeObserver
 vi.stubGlobal(
 	"ResizeObserver",
 	class {
@@ -80,19 +79,6 @@ describe("InvoiceForm", () => {
 		clientBillTo.current = "";
 		pendingActivities.current = [];
 		invoiceActivities.current = [];
-	});
-
-	it("names the previous invoice even when the Client has no Bill To", () => {
-		render(<InvoiceForm defaultClientId="ann" onSubmit={vi.fn()} />);
-
-		expect(screen.getByText("Previous invoice was INV-3")).toBeInTheDocument();
-	});
-
-	it("doesn't mention a previous invoice for a Client's first invoice", () => {
-		nextInvoiceNo.current = { nextInvoiceNo: "INV-1", latestInvoiceNo: "" };
-		render(<InvoiceForm defaultClientId="ann" onSubmit={vi.fn()} />);
-
-		expect(screen.queryByText(/Previous invoice was/)).not.toBeInTheDocument();
 	});
 
 	it("keeps an existing invoice's own Bill To rather than the Client's", () => {

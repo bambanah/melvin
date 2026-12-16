@@ -123,7 +123,7 @@ The Australian tax year: 1 July to 30 June, labelled by the two calendar years i
 ## NDIS Pricing
 
 **Price Guide**
-The official NDIA document (published annually) that defines all valid Support Item codes, their prices, and billing rules. Melvin bundles it as a catalogue and uses it to derive the Provider Travel and Activity Based Transport codes matching a Support Item's Registration Group. (Validating that rates don't exceed NDIS price limits is not implemented.)
+The official NDIA document (published annually) that defines all valid Support Item codes, their prices, and billing rules. Melvin bundles it as a catalogue and uses it to derive the Provider Travel and Activity Based Transport codes matching a Support Item's Registration Group, and to fill a new Support Item's description, Day Rate codes and rates from a picked support. Each code's national **price limit** is shown beside its rate on Support Items and Custom Rates, which are marked as over or below the price limit with an action to set the rate to it. Price limits are not enforced: a rate over its price limit still saves and bills.
 
 **Registration Group**
 The NDIA grouping a Support Item code belongs to (encoded in the code itself). An Activity's Provider Travel and Activity Based Transport are billed under the travel codes of the same Registration Group as its Support Item.

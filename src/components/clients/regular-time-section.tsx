@@ -117,30 +117,26 @@ export function RegularTimeSection({ client }: { client: ClientByIdOutput }) {
 
 function editorDefaults(
 	regularTime: RegularTime | null,
-	suggestion: RegularTimeSuggestOutput | undefined,
+	copyOfLatestActivity: RegularTimeSuggestOutput | null | undefined,
 	defaultSupportItemId: string
 ): RegularTimeSchema {
-	if (regularTime) {
+	const source = regularTime
+		? { ...regularTime, supportItemId: regularTime.supportItem.id }
+		: copyOfLatestActivity;
+	if (!source) {
 		return {
-			startTime: toHHmm(regularTime.startTime),
-			endTime: toHHmm(regularTime.endTime),
-			supportItemId: regularTime.supportItem.id,
-			claimsTravel: regularTime.claimsTravel
+			startTime: "",
+			endTime: "",
+			supportItemId: defaultSupportItemId,
+			claimsTravel: false
 		};
 	}
-	return suggestion
-		? {
-				startTime: toHHmm(suggestion.startTime),
-				endTime: toHHmm(suggestion.endTime),
-				supportItemId: suggestion.supportItemId,
-				claimsTravel: suggestion.claimsTravel
-			}
-		: {
-				startTime: "",
-				endTime: "",
-				supportItemId: defaultSupportItemId,
-				claimsTravel: false
-			};
+	return {
+		startTime: toHHmm(source.startTime),
+		endTime: toHHmm(source.endTime),
+		supportItemId: source.supportItemId,
+		claimsTravel: source.claimsTravel
+	};
 }
 
 function RegularTimeEditor({
@@ -154,8 +150,7 @@ function RegularTimeEditor({
 	const setMutation = trpc.regularTime.set.useMutation();
 	const { data: user } = trpc.user.fetch.useQuery();
 	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
-	// A new Regular Time starts as a copy of the Client's latest Activity.
-	const { data: suggestion } = trpc.regularTime.suggest.useQuery(
+	const { data: copyOfLatestActivity } = trpc.regularTime.suggest.useQuery(
 		{ clientId: client.id },
 		{ enabled: !client.regularTime }
 	);
@@ -171,7 +166,7 @@ function RegularTimeEditor({
 		resolver: zodResolver(regularTimeSchema),
 		values: editorDefaults(
 			client.regularTime,
-			suggestion ?? undefined,
+			copyOfLatestActivity,
 			defaultSupportItemId
 		),
 		resetOptions: { keepDirtyValues: true }

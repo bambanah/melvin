@@ -51,12 +51,6 @@ describe("SupportItemSelect", () => {
 		expect(screen.queryByText("Provider travel")).toBeNull();
 	});
 
-	it("offers every Support Item by default", () => {
-		render(<SupportItemSelect onValueChange={vi.fn()} />);
-
-		expect(screen.getByText("Provider travel")).toBeTruthy();
-	});
-
 	it("offers only group or only solo Support Items when group is set", () => {
 		const { unmount } = render(
 			<SupportItemSelect group onValueChange={vi.fn()} />

@@ -3,7 +3,6 @@ import { currentDisplayInvoiceNo } from "@/lib/invoice-utils";
 import { trpc } from "@/lib/trpc";
 import { toast } from "react-toastify";
 
-/** A rejection handler that toasts the server's reason for refusing. */
 export function toastInvoiceError(fallback: string) {
 	return (error: unknown) => {
 		toast.error(error instanceof Error ? error.message : fallback);
@@ -29,7 +28,7 @@ export function useInvalidateInvoice(invoiceId: string) {
 /**
  * Downloads (or shares) the invoice's PDF as `<fileName>.pdf` - the frozen
  * version when a `versionNumber` is given, otherwise whatever the server
- * resolves for the invoice. Toasts on failure rather than rejecting.
+ * resolves for the invoice.
  */
 export function useDownloadInvoicePdf(invoiceId: string) {
 	const trpcUtils = trpc.useUtils();
@@ -49,10 +48,6 @@ export function useDownloadInvoicePdf(invoiceId: string) {
 	};
 }
 
-/**
- * Sends draft invoices, then downloads each one's newly frozen version's PDF.
- * Toasts on failure rather than rejecting.
- */
 export function useSendAndDownloadInvoices() {
 	const sendMutation = trpc.invoice.send.useMutation();
 	const trpcUtils = trpc.useUtils();

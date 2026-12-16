@@ -24,14 +24,11 @@ describe("MissingPaymentDetails", () => {
 		});
 		render(<MissingPaymentDetails />);
 
-		expect(
-			screen.getByText("Your invoices are missing your ABN and account number")
-		).toBeTruthy();
-		expect(
-			screen
-				.getByRole("link", { name: "Add them in Account" })
-				.getAttribute("href")
-		).toBe("/dashboard/account");
+		expect(screen.getByText(/ABN/)).toHaveTextContent(/account number/);
+		expect(screen.getByText(/ABN/)).not.toHaveTextContent(/bank name/);
+		expect(screen.getByRole("link").getAttribute("href")).toBe(
+			"/dashboard/account"
+		);
 	});
 
 	it("names a missing bank name, which leaves every payment detail off the PDF", () => {
@@ -44,9 +41,7 @@ describe("MissingPaymentDetails", () => {
 		});
 		render(<MissingPaymentDetails />);
 
-		expect(
-			screen.getByText("Your invoices are missing your bank name")
-		).toBeTruthy();
+		expect(screen.getByText(/bank name/)).toBeTruthy();
 	});
 
 	it("shows nothing when the name, ABN and bank details are set", () => {

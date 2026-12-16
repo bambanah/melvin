@@ -67,7 +67,6 @@ test("Can send & download a draft invoice from the list", async ({ page }) => {
 
 	const invoice = randomInvoice();
 
-	// Opened from the list, so Create goes back to it.
 	await page.goto("/dashboard/invoices");
 	await page.getByRole("link", { name: "Add" }).click();
 	await page.getByLabel("Client").click();
@@ -98,7 +97,6 @@ test("Can send every listed draft from the list header", async ({ page }) => {
 
 	const invoice = randomInvoice();
 
-	// Opened from the list, so Create goes back to it.
 	await page.goto("/dashboard/invoices");
 	await page.getByRole("link", { name: "Add" }).click();
 	await page.getByLabel("Client").click();
@@ -110,7 +108,6 @@ test("Can send every listed draft from the list header", async ({ page }) => {
 	await page.getByRole("button", { name: "Create", exact: true }).click();
 	await waitForAlert(page, "invoice created");
 
-	// Filtered to this Client so drafts from parallel tests aren't sent.
 	await page.goto(`/dashboard/invoices?client=${client.id}`);
 	await page.getByRole("button", { name: "Send 1 draft" }).click();
 
@@ -313,7 +310,6 @@ test("Create & next Client moves on to another Client with Pending Activities", 
 	await createRandomActivity(second.id, supportItem.id);
 
 	await page.goto("/dashboard/invoices/create");
-	// Opens on a Client with Pending Activities, with nothing to pick first.
 	await expect(page.getByLabel("Client")).not.toHaveText("Select a client...");
 	await page.getByLabel("Client").click();
 	await page.getByLabel(first.name).first().click();
@@ -327,6 +323,5 @@ test("Create & next Client moves on to another Client with Pending Activities", 
 
 	await expect(page).toHaveURL("/dashboard/invoices/create");
 	await expect(page.getByLabel("Client")).not.toHaveText(first.name);
-	// The next Client may be another test's, so any ticked Activity will do.
 	await expect(page.getByRole("checkbox").first()).toBeChecked();
 });

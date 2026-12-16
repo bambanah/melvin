@@ -95,7 +95,6 @@ const InvoiceForm = ({
 			form.setValue("invoiceNo", nextInvoiceNo, { shouldValidate: true });
 	}, [existingInvoice, form, nextInvoiceNo]);
 
-	// An existing invoice keeps its own Bill To unless its Client is changed.
 	const billToFromClient = clientId !== existingInvoice?.clientId;
 	useEffect(() => {
 		if (billToFromClient)
@@ -114,8 +113,6 @@ const InvoiceForm = ({
 			{ enabled: !!existingInvoice }
 		);
 
-	// A new invoice, or one moved to another Client, picks up that Client's
-	// delivered Pending Activities. Moving back restores the invoice's own.
 	const preselectedClientId = useRef(existingInvoice?.clientId);
 	useEffect(() => {
 		if (!clientId || !activities) return;
@@ -195,7 +192,7 @@ const InvoiceForm = ({
 													field.onChange(stripTimezone(day));
 												}}
 												disabled={(date) =>
-													date > stripTimezone(new Date()) ||
+													isAfterToday(date) ||
 													date < stripTimezone(new Date("1900-01-01"))
 												}
 											/>

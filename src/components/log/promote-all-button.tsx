@@ -6,11 +6,6 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
-/**
- * Promotes every listed day with the default Support Items, one day at a time
- * because Promotion is day-atomic. A day needing an override still goes
- * through its own Promote dialog.
- */
 export function PromoteAllButton({
 	log,
 	dateKeys
@@ -22,7 +17,7 @@ export function PromoteAllButton({
 	const promote = trpc.log.promoteDay.useMutation();
 	const [promoting, setPromoting] = useState(false);
 
-	const promoteAll = async () => {
+	const promoteEachDayInTurn = async () => {
 		setPromoting(true);
 		let days = 0;
 		let activities = 0;
@@ -50,7 +45,7 @@ export function PromoteAllButton({
 		<Button
 			className="mb-3 w-full"
 			disabled={promoting || !log.online || log.queue.length > 0}
-			onClick={promoteAll}
+			onClick={promoteEachDayInTurn}
 		>
 			{promoting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
 			Promote all {dateKeys.length} days

@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/client";
 import { standaloneTransitUpdates, tripTransitUpdates } from "@/lib/trip-utils";
 import { applyTransitUpdates } from "@/server/api/transit";
 import { authedProcedure, router } from "@/server/api/trpc";
@@ -37,10 +38,15 @@ const tripActivitySelect = {
 		select: {
 			id: true,
 			invoiceNo: true,
-			status: true
+			status: true,
+			versions: {
+				select: { versionNumber: true },
+				orderBy: { versionNumber: "desc" },
+				take: 1
+			}
 		}
 	}
-};
+} satisfies Prisma.ActivitySelect;
 
 export const tripRouter = router({
 	create: authedProcedure

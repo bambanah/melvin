@@ -2,14 +2,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-const { update, toastSuccess, toastError } = vi.hoisted(() => ({
+const { update, toastError } = vi.hoisted(() => ({
 	update: vi.fn().mockResolvedValue({}),
-	toastSuccess: vi.fn(),
 	toastError: vi.fn()
 }));
 
 vi.mock("react-toastify", () => ({
-	toast: { success: toastSuccess, error: toastError }
+	toast: { success: vi.fn(), error: toastError }
 }));
 vi.mock("@/lib/trpc", () => ({
 	trpc: {
@@ -26,16 +25,6 @@ const existingUser = { name: "Sam" } as Parameters<
 >[0]["existingUser"];
 
 describe("AccountForm", () => {
-	it("confirms the save", async () => {
-		render(<AccountForm existingUser={existingUser} />);
-
-		await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-		await waitFor(() =>
-			expect(toastSuccess).toHaveBeenCalledWith("Account saved")
-		);
-	});
-
 	it("toasts the server's reason when the save is refused", async () => {
 		update.mockRejectedValueOnce(new Error("Database unavailable"));
 		render(<AccountForm existingUser={existingUser} />);

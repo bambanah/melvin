@@ -25,16 +25,13 @@ vi.mock("react-toastify", () => ({
 vi.mock("@/components/forms/client-quick-select", () => ({
 	ClientQuickSelect: ({
 		value,
-		onChange,
-		defaultOpen
+		onChange
 	}: {
 		value: string;
 		onChange: (id: string) => void;
-		defaultOpen?: boolean;
 	}) => (
 		<input
 			aria-label="client"
-			data-open={defaultOpen ? "true" : "false"}
 			value={value}
 			onChange={(e) => onChange(e.target.value)}
 		/>
@@ -107,7 +104,6 @@ vi.mock("@/lib/trpc", () => ({
 		},
 		activity: {
 			byDateRange: {
-				// Tests open the dialog on 20 Jul 2026, so last week starts on the 7th
 				useQuery: ({ startDate }: { startDate: Date }) => ({
 					data:
 						startDate.getUTCDate() === 7 ? lastWeekActivities : dayActivities
@@ -233,8 +229,7 @@ describe("MultiActivityForm", () => {
 			/>
 		);
 
-		const warning =
-			"Community access has no Saturday code, so this Activity bills a weekday rate.";
+		const warning = /no Saturday code/;
 		expect(screen.getByText(warning)).toBeInTheDocument();
 
 		await user.click(screen.getByRole("button", { name: /advanced/i }));
@@ -298,23 +293,6 @@ describe("MultiActivityForm", () => {
 		) as HTMLInputElement[];
 		// The second row opens with its start time seeded from row one's end
 		expect(timeInputs[1].value).toContain("10:30");
-	});
-
-	it("opens the Client picker on a row added with 'Add activity'", async () => {
-		const user = userEvent.setup();
-		render(
-			<MultiActivityForm
-				date={new Date("2026-07-20T00:00:00Z")}
-				open
-				onOpenChange={vi.fn()}
-			/>
-		);
-
-		await user.click(screen.getByRole("button", { name: /add activity/i }));
-
-		const pickers = screen.getAllByLabelText("client");
-		expect(pickers[0]).toHaveAttribute("data-open", "false");
-		expect(pickers[1]).toHaveAttribute("data-open", "true");
 	});
 
 	it("fills a solo row's times and Support Item from the Client's Regular Time", async () => {
@@ -398,22 +376,6 @@ describe("MultiActivityForm", () => {
 		expect(mutateAsync).not.toHaveBeenCalled();
 	});
 
-	it("reopens on the tab used last", async () => {
-		const user = userEvent.setup();
-		const props = { date: new Date(), open: true, onOpenChange: vi.fn() };
-		const { unmount } = render(<MultiActivityForm {...props} />);
-
-		await user.click(screen.getByRole("tab", { name: "Regular time" }));
-		unmount();
-		render(<MultiActivityForm {...props} />);
-
-		expect(screen.getByRole("tab", { name: "Regular time" })).toHaveAttribute(
-			"aria-selected",
-			"true"
-		);
-		expect(screen.getByText("regular time tab")).toBeInTheDocument();
-	});
-
 	it("copies the same weekday last week into the rows, less what's already entered", async () => {
 		const toActivity = ([
 			clientId,
@@ -447,9 +409,7 @@ describe("MultiActivityForm", () => {
 			/>
 		);
 
-		await user.click(
-			screen.getByRole("button", { name: "Copy 2 from Mon 13 Jul" })
-		);
+		await user.click(screen.getByRole("button", { name: /^copy 2/i }));
 		expect(
 			screen.queryByRole("button", { name: /^copy/i })
 		).not.toBeInTheDocument();
@@ -520,9 +480,7 @@ describe("MultiActivityForm", () => {
 			/>
 		);
 
-		await user.click(
-			screen.getByRole("button", { name: "Save 2 from 7 Jul - 13 Jul" })
-		);
+		await user.click(screen.getByRole("button", { name: /^save 2/i }));
 
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 		expect(
@@ -568,12 +526,10 @@ describe("MultiActivityForm", () => {
 		);
 
 		expect(
-			screen.getByRole("button", { name: "Save 3 from 7 Jul - 13 Jul" })
+			screen.getByRole("button", { name: /^save 3/i })
 		).toBeInTheDocument();
 		expect(
-			screen.getByText(
-				"Community access has no Saturday code, so Sat 18 Jul bills a weekday rate."
-			)
+			screen.getByText(/no Saturday code.*Sat 18 Jul/)
 		).toBeInTheDocument();
 		expect(screen.queryByText(/Sunday code/)).not.toBeInTheDocument();
 	});

@@ -6,8 +6,8 @@ const STATUS_CONFIGS = {
 		urlSlug: "unpaid",
 		statuses: [InvoiceStatus.CREATED, InvoiceStatus.SENT]
 	},
-	AWAITING_PAYMENT: {
-		label: "Awaiting payment",
+	SENT: {
+		label: "Sent",
 		urlSlug: "sent",
 		statuses: [InvoiceStatus.SENT]
 	},

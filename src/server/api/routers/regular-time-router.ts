@@ -16,6 +16,10 @@ function latestToday() {
 	);
 }
 
+const soloSupportItem = { OR: [{ isGroup: false }, { isGroup: null }] };
+
+const toDateKey = (date: Date) => format(utcDate(date), "yyyy-MM-dd");
+
 export const regularTimeRouter = router({
 	list: authedProcedure.query(({ ctx }) =>
 		ctx.prisma.regularTime.findMany({
@@ -31,7 +35,6 @@ export const regularTimeRouter = router({
 			orderBy: { client: { name: "asc" } }
 		})
 	),
-	/** A Regular Time copied from the Client's latest solo, hourly Activity. */
 	suggest: authedProcedure
 		.input(z.object({ clientId: z.string() }))
 		.query(async ({ ctx, input }) => {
@@ -40,10 +43,7 @@ export const regularTimeRouter = router({
 					clientId: input.clientId,
 					startTime: { not: null },
 					endTime: { not: null },
-					supportItem: {
-						rateType: "HOUR",
-						OR: [{ isGroup: false }, { isGroup: null }]
-					}
+					supportItem: { rateType: "HOUR", ...soloSupportItem }
 				},
 				select: {
 					startTime: true,
@@ -157,14 +157,8 @@ export const regularTimeRouter = router({
 				distinct: ["date"]
 			});
 
-			return activities
-				.map((activity) => format(utcDate(activity.date), "yyyy-MM-dd"))
-				.sort();
+			return activities.map((activity) => toDateKey(activity.date)).sort();
 		}),
-	/**
-	 * The `dates` on which the Client's Regular Time would overlap another
-	 * Client's Activity, as yyyy-MM-dd mapped to the overlap.
-	 */
 	clashes: authedProcedure
 		.input(z.object({ clientId: z.string(), dates: z.array(z.date()) }))
 		.query(async ({ ctx, input }) => {
@@ -177,14 +171,13 @@ export const regularTimeRouter = router({
 			});
 			if (!regularTime) return {};
 
-			// Matches checkActivityOverlap, which applyToDates enforces.
 			const activities = await ctx.owned.activity.findMany({
 				where: {
 					clientId: { not: input.clientId },
 					date: { in: input.dates },
 					startTime: { lt: regularTime.endTime },
 					endTime: { gt: regularTime.startTime },
-					supportItem: { OR: [{ isGroup: false }, { isGroup: null }] }
+					supportItem: soloSupportItem
 				},
 				select: {
 					date: true,
@@ -197,7 +190,7 @@ export const regularTimeRouter = router({
 
 			const clashes: Record<string, string> = {};
 			for (const activity of activities) {
-				clashes[format(utcDate(activity.date), "yyyy-MM-dd")] ??=
+				clashes[toDateKey(activity.date)] ??=
 					`Overlaps ${activity.client?.name ?? "another Client"} ${formatTimeSpan(activity.startTime!, activity.endTime!)}`;
 			}
 			return clashes;

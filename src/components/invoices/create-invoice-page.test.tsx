@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { router, pending } = vi.hoisted(() => ({
 	router: { query: {} as Record<string, string>, isReady: true },
 	pending: {
-		data: {} as Record<string, { date: Date; client: { id: string } }[]>
+		data: {} as Record<
+			string,
+			{ date: Date; client: { id: string; name: string } }[]
+		>
 	}
 }));
 
@@ -12,9 +15,6 @@ vi.mock("next/router", () => ({ useRouter: () => router }));
 vi.mock("next/head", () => ({ default: () => null }));
 vi.mock("@/components/shared/layout", () => ({
 	default: ({ children }: { children: React.ReactNode }) => <>{children}</>
-}));
-vi.mock("@/components/invoices/create-all-invoices", () => ({
-	CreateAllInvoices: () => null
 }));
 vi.mock("@/components/invoices/invoice-form", () => ({
 	default: ({ defaultClientId }: { defaultClientId?: string }) => (
@@ -39,8 +39,12 @@ describe("CreateInvoice", () => {
 	beforeEach(() => {
 		router.query = {};
 		pending.data = {
-			Ann: [{ date: new Date("2026-01-05"), client: { id: "ann" } }],
-			Ben: [{ date: new Date("2026-01-06"), client: { id: "ben" } }]
+			Ann: [
+				{ date: new Date("2026-01-05"), client: { id: "ann", name: "Ann" } }
+			],
+			Ben: [
+				{ date: new Date("2026-01-06"), client: { id: "ben", name: "Ben" } }
+			]
 		};
 	});
 
@@ -57,7 +61,7 @@ describe("CreateInvoice", () => {
 
 	it("skips a Client whose only Pending Activities are after today", () => {
 		pending.data.Ann = [
-			{ date: new Date("2999-01-05"), client: { id: "ann" } }
+			{ date: new Date("2999-01-05"), client: { id: "ann", name: "Ann" } }
 		];
 		render(<CreateInvoice />);
 		expect(screen.getByText("opens on ben")).toBeInTheDocument();

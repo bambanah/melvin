@@ -192,7 +192,6 @@ test("Adding an activity refreshes the dashboard list view", async ({
 }) => {
 	const client = await createRandomClient();
 	const supportItem = await createDefaultSupportItem();
-	// Its row shows the list has loaded before adding
 	await createRandomActivity(client.id, supportItem.id);
 
 	await page.goto("/dashboard");
@@ -214,6 +213,5 @@ test("Adding an activity refreshes the dashboard list view", async ({
 	await page.getByRole("button", { name: "Save all" }).click();
 
 	await waitForAlert(page, "saved");
-	// Asserts on this Client's row: the unbilled count also moves with parallel tests.
 	await expect(newRow).toBeVisible();
 });

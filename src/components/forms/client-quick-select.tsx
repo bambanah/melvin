@@ -98,6 +98,13 @@ export function ClientQuickSelect({
 		setSearch("");
 	};
 
+	const selectTopMatchOnEnter = (e: React.KeyboardEvent) => {
+		if (e.key !== "Enter") return;
+		e.preventDefault();
+		const topMatch = recentClients[0] ?? otherClients[0];
+		if (topMatch) handleSelect(topMatch.id);
+	};
+
 	const handleClear = (e: React.MouseEvent) => {
 		e.stopPropagation();
 		onChange?.("");
@@ -139,13 +146,7 @@ export function ClientQuickSelect({
 						placeholder="Search clients..."
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key !== "Enter") return;
-							// Picks the top match instead of submitting the surrounding form
-							e.preventDefault();
-							const first = recentClients[0] ?? otherClients[0];
-							if (first) handleSelect(first.id);
-						}}
+						onKeyDown={selectTopMatchOnEnter}
 						className="h-8"
 					/>
 				</div>

@@ -1,27 +1,19 @@
 import { NOT_A_NUMBER_MESSAGE, numberFromInput } from "@/schema/fields";
 import { z } from "zod";
 
-/**
- * A number typed or pasted as written ("51 824 753 556", "1234-5678"): spaces
- * and dashes are dropped, and a blank clears it.
- */
-const digitsFromInput = (message: string, length?: number) =>
+const blankOrDigits = (pattern: RegExp, message: string) =>
 	z
 		.union([z.string(), z.number()])
 		.transform((v) => String(v).replaceAll(/[\s-]/g, ""))
-		.refine(
-			(v) => v === "" || (/^\d+$/.test(v) && (!length || v.length === length)),
-			message
-		)
+		.refine((v) => v === "" || pattern.test(v), message);
+
+const digitsAsNumber = (pattern: RegExp, message: string) =>
+	blankOrDigits(pattern, message)
 		.transform((v) => (v === "" ? null : Number(v)))
 		.nullish();
 
-/** Like `digitsFromInput`, but kept as text so a leading zero (ANZ BSB 012-003) survives. */
-const digitText = (pattern: RegExp, message: string) =>
-	z
-		.string()
-		.transform((v) => v.replaceAll(/[\s-]/g, ""))
-		.refine((v) => v === "" || pattern.test(v), message)
+const digitsKeepingLeadingZeros = (pattern: RegExp, message: string) =>
+	blankOrDigits(pattern, message)
 		.transform((v) => v || null)
 		.nullish();
 
@@ -29,10 +21,10 @@ export const userSchema = z.object({
 	name: z.string().optional(),
 	defaultSupportItemId: z.string().nullish(),
 	defaultGroupSupportItemId: z.string().nullish(),
-	abn: digitsFromInput("Must be 11 digits", 11),
+	abn: digitsAsNumber(/^\d{11}$/, "Must be 11 digits"),
 	bankName: z.string().optional(),
-	bankNumber: digitText(/^\d+$/, NOT_A_NUMBER_MESSAGE),
-	bsb: digitText(/^\d{6}$/, "Must be 6 digits"),
+	bankNumber: digitsKeepingLeadingZeros(/^\d+$/, NOT_A_NUMBER_MESSAGE),
+	bsb: digitsKeepingLeadingZeros(/^\d{6}$/, "Must be 6 digits"),
 	transitRatePerKm: numberFromInput()
 		.min(0, "Must be positive")
 		.max(0.99, "Maximum $0.99/km")

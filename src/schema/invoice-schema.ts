@@ -40,7 +40,6 @@ export const invoiceSchema = z.object({
 						message: "End time is required",
 						path: ["endTime"]
 					})
-					// Shown only on a per-km row, which has a distance input in place of times.
 					.refine(
 						(data) => !!data.startTime || !!data.endTime || !!data.itemDistance,
 						{ message: "Distance is required", path: ["itemDistance"] }

@@ -18,6 +18,7 @@ import {
 	assertBillableAmounts,
 	assertNoOverlap
 } from "@/server/api/activity-creation";
+import { invoiceWithClientRates } from "@/server/api/client-rates";
 import { authedProcedure, router } from "@/server/api/trpc";
 import {
 	Client,
@@ -57,30 +58,6 @@ const defaultInvoiceSelect = {
 		}
 	}
 };
-
-// Prisma can't filter the nested rates by the invoice's clientId, so keep
-// only that Client's custom rates here, as the PDF does.
-function withClientRates<
-	T extends {
-		clientId: string;
-		activities: {
-			supportItem: { supportItemRates: { clientId: string | null }[] };
-		}[];
-	}
->(invoice: T): T {
-	return {
-		...invoice,
-		activities: invoice.activities.map((activity) => ({
-			...activity,
-			supportItem: {
-				...activity.supportItem,
-				supportItemRates: activity.supportItem.supportItemRates.filter(
-					(rates) => rates.clientId === invoice.clientId
-				)
-			}
-		}))
-	};
-}
 
 const versionSelect = {
 	versionNumber: true,
@@ -168,7 +145,6 @@ const generateNestedWriteForActivities = (
 	)
 });
 
-/** Guard: the invoice form's new Activities can't double-book the worker, as every other creation path refuses. */
 const assertNewActivitiesDontOverlap = (
 	tx: Prisma.TransactionClient,
 	ownerId: string,
@@ -226,7 +202,6 @@ type RouterCtx = {
 	prisma: PrismaClient;
 };
 
-/** Guard: a Client's billing handler can't tell two invoices with one number apart. */
 const assertInvoiceNoUnused = async (
 	owned: RouterCtx["owned"],
 	invoice: Pick<InvoiceSchema, "clientId" | "invoiceNo">,
@@ -249,7 +224,6 @@ const assertInvoiceNoUnused = async (
 	}
 };
 
-/** Guard: an invoice can only bill its own Client's Activities. */
 const assertActivitiesForClient = async (
 	owned: RouterCtx["owned"],
 	activityIds: string[],
@@ -443,6 +417,63 @@ function setPaidState(
 	});
 }
 
+const assertInvoiceInputAllowed = async (
+	owned: RouterCtx["owned"],
+	inputInvoice: InvoiceSchema,
+	existingInvoiceId?: string
+) => {
+	const client = await owned.client.findFirst({
+		where: { id: inputInvoice.clientId }
+	});
+
+	if (!client) {
+		throw new TRPCError({
+			code: "NOT_FOUND",
+			message: "Can't find that client"
+		});
+	}
+
+	if (inputInvoice.activityIds && inputInvoice.activityIds.length > 0) {
+		await owned.activity.assertAll(
+			inputInvoice.activityIds,
+			"One or more activities not found"
+		);
+		// `connect` on save would silently reassign an activity away from
+		// whatever invoice currently holds it.
+		await owned.activity.assertNoneOnLockedInvoice(inputInvoice.activityIds);
+		await assertActivitiesForClient(
+			owned,
+			inputInvoice.activityIds,
+			inputInvoice.clientId
+		);
+	}
+
+	await assertInvoiceNoUnused(owned, inputInvoice, existingInvoiceId);
+
+	await assertSupportItemsOwned(owned, inputInvoice.activitiesToCreate);
+
+	await assertGroupRowsHaveParticipants(owned, inputInvoice.activitiesToCreate);
+
+	await assertBillableAmounts(
+		owned,
+		inputInvoice.activitiesToCreate.flatMap(({ supportItemId, activities }) =>
+			activities.map((activity) => ({ ...activity, supportItemId }))
+		)
+	);
+
+	return client;
+};
+
+const returnUntickedActivitiesToPending = (
+	tx: Prisma.TransactionClient,
+	invoiceId: string,
+	everyTickedActivityId: string[]
+) =>
+	tx.activity.updateMany({
+		where: { invoiceId, id: { notIn: everyTickedActivityId } },
+		data: { invoiceId: null }
+	});
+
 export const invoiceRouter = router({
 	list: authedProcedure
 		.input(
@@ -516,7 +547,7 @@ export const invoiceRouter = router({
 
 			return {
 				invoices: invoices.map((invoice) =>
-					parseInvoice(withClientRates(invoice))
+					parseInvoice(invoiceWithClientRates(invoice))
 				),
 				nextCursor
 			};
@@ -576,7 +607,7 @@ export const invoiceRouter = router({
 				throw new TRPCError({ code: "NOT_FOUND" });
 			}
 
-			return parseInvoice(withClientRates(invoice));
+			return parseInvoice(invoiceWithClientRates(invoice));
 		}),
 	create: authedProcedure
 		.input(
@@ -587,50 +618,7 @@ export const invoiceRouter = router({
 		.mutation(async ({ input, ctx }) => {
 			const { invoice: inputInvoice } = input;
 
-			const client = await ctx.owned.client.findFirst({
-				where: { id: inputInvoice.clientId }
-			});
-
-			if (!client) {
-				throw new TRPCError({
-					code: "NOT_FOUND",
-					message: "Can't find that client"
-				});
-			}
-
-			if (inputInvoice.activityIds && inputInvoice.activityIds.length > 0) {
-				await ctx.owned.activity.assertAll(
-					inputInvoice.activityIds,
-					"One or more activities not found"
-				);
-				// `connect` below would silently reassign an activity away from
-				// whatever invoice currently holds it.
-				await ctx.owned.activity.assertNoneOnLockedInvoice(
-					inputInvoice.activityIds
-				);
-				await assertActivitiesForClient(
-					ctx.owned,
-					inputInvoice.activityIds,
-					inputInvoice.clientId
-				);
-			}
-
-			await assertInvoiceNoUnused(ctx.owned, inputInvoice);
-
-			await assertSupportItemsOwned(ctx.owned, inputInvoice.activitiesToCreate);
-
-			await assertGroupRowsHaveParticipants(
-				ctx.owned,
-				inputInvoice.activitiesToCreate
-			);
-
-			await assertBillableAmounts(
-				ctx.owned,
-				inputInvoice.activitiesToCreate.flatMap(
-					({ supportItemId, activities }) =>
-						activities.map((activity) => ({ ...activity, supportItemId }))
-				)
-			);
+			const client = await assertInvoiceInputAllowed(ctx.owned, inputInvoice);
 
 			const invoice = await ctx.prisma.$transaction(async (tx) => {
 				await assertNewActivitiesDontOverlap(
@@ -686,49 +674,10 @@ export const invoiceRouter = router({
 
 			await ctx.owned.invoice.assertUnlocked(id);
 
-			const client = await ctx.owned.client.findFirst({
-				where: { id: inputInvoice.clientId }
-			});
-
-			if (!client) {
-				throw new TRPCError({
-					code: "NOT_FOUND",
-					message: "Can't find that client"
-				});
-			}
-
-			if (inputInvoice.activityIds && inputInvoice.activityIds.length > 0) {
-				await ctx.owned.activity.assertAll(
-					inputInvoice.activityIds,
-					"One or more activities not found"
-				);
-				// `connect` below would silently reassign an activity away from
-				// whatever invoice currently holds it.
-				await ctx.owned.activity.assertNoneOnLockedInvoice(
-					inputInvoice.activityIds
-				);
-				await assertActivitiesForClient(
-					ctx.owned,
-					inputInvoice.activityIds,
-					inputInvoice.clientId
-				);
-			}
-
-			await assertInvoiceNoUnused(ctx.owned, inputInvoice, id);
-
-			await assertSupportItemsOwned(ctx.owned, inputInvoice.activitiesToCreate);
-
-			await assertGroupRowsHaveParticipants(
+			const client = await assertInvoiceInputAllowed(
 				ctx.owned,
-				inputInvoice.activitiesToCreate
-			);
-
-			await assertBillableAmounts(
-				ctx.owned,
-				inputInvoice.activitiesToCreate.flatMap(
-					({ supportItemId, activities }) =>
-						activities.map((activity) => ({ ...activity, supportItemId }))
-				)
+				inputInvoice,
+				id
 			);
 
 			const invoice = await ctx.prisma.$transaction(async (tx) => {
@@ -738,12 +687,12 @@ export const invoiceRouter = router({
 					inputInvoice
 				);
 
-				// `activityIds` is the invoice's full set, so unticked activities go back to Pending.
 				if (inputInvoice.activityIds) {
-					await tx.activity.updateMany({
-						where: { invoiceId: id, id: { notIn: inputInvoice.activityIds } },
-						data: { invoiceId: null }
-					});
+					await returnUntickedActivitiesToPending(
+						tx,
+						id,
+						inputInvoice.activityIds
+					);
 				}
 
 				const invoice = await tx.invoice.update({

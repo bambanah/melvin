@@ -66,17 +66,14 @@ describe("SupportItemPage", () => {
 		);
 	});
 
-	it("sets every Day Rate that has an NDIS cap to it in one click", async () => {
+	it("sets every Day Rate that has a price limit to it in one click", async () => {
 		mocks.supportItem = item("70", "100");
 		render(<SupportItemPage supportItemId="s1" />);
 
 		await userEvent.click(
-			screen.getByRole("button", { name: /use ndis caps/i })
+			screen.getByRole("button", { name: /use price limits/i })
 		);
 
-		expect(confirm).toHaveBeenCalledWith(
-			"Set Weekday to $73.58, Saturday to $103.54?"
-		);
 		expect(mocks.update).toHaveBeenCalledWith({
 			supportItem: expect.objectContaining({
 				id: "s1",
@@ -102,30 +99,19 @@ describe("SupportItemPage", () => {
 		);
 		await userEvent.click(screen.getByRole("menuitem", { name: /delete/i }));
 
-		expect(confirm).toHaveBeenCalledWith(
-			"Delete Self care? This also deletes the Custom Rates for Ann, Sam. This can't be undone."
-		);
+		expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Ann, Sam/));
 	});
 
-	it("hides the action when every rate already equals its cap", () => {
+	it("hides the action when every rate already equals its price limit", () => {
 		mocks.supportItem = item("73.58", "103.54");
 		render(<SupportItemPage supportItemId="s1" />);
 
 		expect(
-			screen.queryByRole("button", { name: /use ndis caps/i })
+			screen.queryByRole("button", { name: /use price limits/i })
 		).not.toBeInTheDocument();
 	});
 
-	it("says a code with no rate bills only clients with a custom rate", () => {
-		mocks.supportItem = item("73.58", null);
-		render(<SupportItemPage supportItemId="s1" />);
-
-		const row = (label: string) => screen.getByText(label).closest("tr");
-		expect(row("Saturday")).toHaveTextContent("Client custom rates only");
-		expect(row("Sunday")).toHaveTextContent("Same as weekday");
-	});
-
-	it("marks each client override against the NDIS cap", () => {
+	it("marks each client override against the price limit", () => {
 		mocks.supportItem = item("73.58", "103.54");
 		mocks.customRates = [
 			{
@@ -150,8 +136,8 @@ describe("SupportItemPage", () => {
 		render(<SupportItemPage supportItemId="s1" />);
 
 		const row = (name: string) => screen.getByText(name).closest("li");
-		expect(row("Ann")).toHaveTextContent("Below NDIS cap");
-		expect(row("Sam")).toHaveTextContent("Over NDIS cap");
-		expect(row("Bo")).not.toHaveTextContent("NDIS cap");
+		expect(row("Ann")).toHaveTextContent(/below price limit/i);
+		expect(row("Sam")).toHaveTextContent(/over price limit/i);
+		expect(row("Bo")).not.toHaveTextContent(/price limit/i);
 	});
 });

@@ -76,7 +76,6 @@ test("activity.list cursor advances across pages without overlap or gaps", async
 	expect(ids).toEqual(expectedOrder);
 });
 
-// A group session is one Activity per participant at the same date and time.
 async function seedGroupSession(ownerId: string, size: number) {
 	const supportItem = await createSupportItem(ownerId);
 	const ids: string[] = [];
@@ -291,9 +290,7 @@ test("activity.bulkAdd rejects two Activities in the batch that overlap each oth
 				}
 			]
 		})
-	).rejects.toThrow(
-		"Two of these activities overlap on Mon 1 Jan (09:00 - 10:00 and 09:30 - 10:30)"
-	);
+	).rejects.toMatchObject({ code: "CONFLICT" });
 
 	const { activities } = await caller.activity.list({ limit: 10 });
 	expect(activities).toHaveLength(0);
@@ -330,9 +327,7 @@ test("activity.bulkAdd rejects an Activity that overlaps an existing one", async
 				}
 			]
 		})
-	).rejects.toThrow(
-		"This time overlaps with an activity for Jane (09:00 - 10:00)"
-	);
+	).rejects.toMatchObject({ code: "CONFLICT" });
 
 	const { activities } = await caller.activity.list({ limit: 10 });
 	expect(activities).toHaveLength(1);
@@ -368,12 +363,18 @@ test("add, modify and bulkAdd refuse an Activity missing what its Support Item b
 		caller.activity.add({
 			activity: { ...timed, supportItemId: perKmItem.id }
 		})
-	).rejects.toThrow("A per-km Activity needs a distance");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/distance/)
+	});
 	await expect(
 		caller.activity.bulkAdd({
 			activities: [{ ...distanceOnly, supportItemId: hourlyItem.id }]
 		})
-	).rejects.toThrow("An hourly Activity needs a start and end time");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/start and end time/)
+	});
 
 	const saved = await caller.activity.add({
 		activity: { ...timed, supportItemId: hourlyItem.id }
@@ -383,7 +384,10 @@ test("add, modify and bulkAdd refuse an Activity missing what its Support Item b
 			id: saved.id,
 			activity: { ...timed, supportItemId: perKmItem.id }
 		})
-	).rejects.toThrow("A per-km Activity needs a distance");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/distance/)
+	});
 
 	const { activities } = await caller.activity.bulkAdd({
 		activities: [{ ...distanceOnly, supportItemId: perKmItem.id }]

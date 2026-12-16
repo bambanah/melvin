@@ -6,6 +6,7 @@ import {
 	type ActivityTransportItemSchema
 } from "@/schema/activity-schema";
 import { totalGroupSize } from "@/schema/invoice-schema";
+import { addDays, subDays } from "date-fns";
 import { z } from "zod";
 
 /**
@@ -82,40 +83,42 @@ export const activityRowSchema = z
 		}
 	});
 
+function flagRowsServerRejectsAsOverlapping(
+	{ activities }: { activities: z.infer<typeof activityRowSchema>[] },
+	ctx: z.RefinementCtx
+) {
+	const timed = activities
+		.map((row, index) => ({ ...row.timeRange, isGroup: row.isGroup, index }))
+		.filter(
+			(row) =>
+				!row.isGroup &&
+				row.startTime &&
+				row.endTime &&
+				row.startTime < row.endTime
+		);
+
+	for (const [position, later] of timed.entries()) {
+		const earlier = timed
+			.slice(0, position)
+			.find(
+				(row) => row.startTime < later.endTime && later.startTime < row.endTime
+			);
+		if (earlier) {
+			ctx.addIssue({
+				code: "custom",
+				message: `Overlaps row ${earlier.index + 1} (${earlier.startTime} - ${earlier.endTime})`,
+				path: ["activities", later.index, "timeRange"]
+			});
+		}
+	}
+}
+
 export const multiActivityFormSchema = z
 	.object({
 		date: z.date(),
 		activities: z.array(activityRowSchema)
 	})
-	.superRefine(({ activities }, ctx) => {
-		// Mirrors the server's findBatchOverlap, so a double-booked row is
-		// flagged on the row instead of failing the whole Save.
-		const timed = activities
-			.map((row, index) => ({ ...row.timeRange, isGroup: row.isGroup, index }))
-			.filter(
-				(row) =>
-					!row.isGroup &&
-					row.startTime &&
-					row.endTime &&
-					row.startTime < row.endTime
-			);
-
-		for (const [position, later] of timed.entries()) {
-			const earlier = timed
-				.slice(0, position)
-				.find(
-					(row) =>
-						row.startTime < later.endTime && later.startTime < row.endTime
-				);
-			if (earlier) {
-				ctx.addIssue({
-					code: "custom",
-					message: `Overlaps row ${earlier.index + 1} (${earlier.startTime} - ${earlier.endTime})`,
-					path: ["activities", later.index, "timeRange"]
-				});
-			}
-		}
-	});
+	.superRefine(flagRowsServerRejectsAsOverlapping);
 
 export type MultiActivityFormModel = z.infer<typeof multiActivityFormSchema>;
 export type ActivityRowModel = z.infer<typeof activityRowSchema>;
@@ -233,13 +236,6 @@ export interface CopiedActivity {
 	}[];
 }
 
-/**
- * Turn a past day's Activities back into form rows. Untimed Activities are
- * skipped, as are any without a Client or whose Client is inactive. Group
- * Activities sharing a time span and Support Item become one group row, led
- * by the participant with transport. Rows overlapping an `alreadyEntered` Activity of one of their
- * Clients are dropped, since bulkAdd would reject them as overlaps.
- */
 export function rowsFromActivities(
 	activities: CopiedActivity[],
 	alreadyEntered: CopiedActivity[] = []
@@ -284,27 +280,68 @@ export function rowsFromActivities(
 			groupRows.set(groupKey, row);
 			rows.push(row);
 		} else if (activity.transportItems.length > 0) {
-			// Only the primary participant carries transport
-			groupRow.groupClientIds.push(groupRow.clientId);
-			Object.assign(groupRow, {
-				...row,
-				groupClientIds: groupRow.groupClientIds
-			});
+			leadGroupRowWithTransportCarrier(groupRow, row);
 		} else {
 			groupRow.groupClientIds.push(client.id);
 		}
 	}
 
-	return rows.filter(
-		(row) =>
-			!alreadyEntered.some(
-				(entered) =>
-					entered.client &&
-					[row.clientId, ...row.groupClientIds].includes(entered.client.id) &&
-					entered.startTime &&
-					entered.endTime &&
-					toHHmm(entered.startTime) < row.timeRange.endTime &&
-					toHHmm(entered.endTime) > row.timeRange.startTime
-			)
+	return rows.filter((row) => !overlapsEnteredActivity(row, alreadyEntered));
+}
+
+function leadGroupRowWithTransportCarrier(
+	groupRow: ActivityRowModel,
+	carrierRow: ActivityRowModel
+) {
+	groupRow.groupClientIds.push(groupRow.clientId);
+	Object.assign(groupRow, {
+		...carrierRow,
+		groupClientIds: groupRow.groupClientIds
+	});
+}
+
+function overlapsEnteredActivity(
+	row: ActivityRowModel,
+	alreadyEntered: CopiedActivity[]
+) {
+	return alreadyEntered.some(
+		(entered) =>
+			entered.client &&
+			[row.clientId, ...row.groupClientIds].includes(entered.client.id) &&
+			entered.startTime &&
+			entered.endTime &&
+			toHHmm(entered.startTime) < row.timeRange.endTime &&
+			toHHmm(entered.endTime) > row.timeRange.startTime
 	);
+}
+
+export interface DatedCopiedActivity extends CopiedActivity {
+	date: Date;
+}
+
+export interface WeekDayRows {
+	day: Date;
+	rows: ActivityRowModel[];
+}
+
+export function lastWeekRowsByDay(
+	weekStart: Date,
+	lastWeekActivities: DatedCopiedActivity[],
+	weekActivities: DatedCopiedActivity[]
+): WeekDayRows[] {
+	const onDay = (activities: DatedCopiedActivity[], day: Date) =>
+		activities.filter(
+			(activity) => activity.date.getTime() === stripTimezone(day).getTime()
+		);
+
+	return Array.from({ length: 7 }, (_, i) => {
+		const day = addDays(weekStart, i);
+		return {
+			day,
+			rows: rowsFromActivities(
+				onDay(lastWeekActivities, subDays(day, 7)),
+				onDay(weekActivities, day)
+			)
+		};
+	});
 }

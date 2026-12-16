@@ -51,16 +51,12 @@ describe("user.update", () => {
 
 		await expect(
 			caller.user.update({ user: { defaultSupportItemId: perKmItem.id } })
-		).rejects.toThrow(
-			"A default Support Item must be one of your hourly items"
-		);
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
 		await expect(
 			caller.user.update({
 				user: { defaultGroupSupportItemId: othersItem.id }
 			})
-		).rejects.toThrow(
-			"A default Support Item must be one of your hourly items"
-		);
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
 		await caller.user.update({
 			user: {
@@ -140,10 +136,16 @@ describe("user.update", () => {
 
 		await expect(
 			caller.user.update({ user: { defaultSupportItemId: groupItem.id } })
-		).rejects.toThrow("The Default Support Item must not be a group item");
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringMatching(/group item/)
+		});
 		await expect(
 			caller.user.update({ user: { defaultGroupSupportItemId: soloItem.id } })
-		).rejects.toThrow("The Default Group Support Item must be a group item");
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringMatching(/group item/)
+		});
 
 		const saved = await prisma.user.findUniqueOrThrow({
 			where: { id: owner.id }

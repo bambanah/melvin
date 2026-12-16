@@ -48,8 +48,10 @@ const filterQuery = (client: string, assigned?: AssignedFilter) => ({
 	...(assigned && assigned !== "ALL" && { assigned: assigned.toLowerCase() })
 });
 
-// A new Activity starts on the filtered Client and returns to the same filters
-const createHref = (client: string, assigned?: AssignedFilter) => {
+const newActivityHrefForFilters = (
+	client: string,
+	assigned?: AssignedFilter
+) => {
 	const listQuery = new URLSearchParams(
 		filterQuery(client, assigned)
 	).toString();
@@ -105,7 +107,9 @@ function ActivityList({
 			<ListPage.Header
 				title="Activities"
 				createNewHref={
-					displayCreateButton ? createHref(clientId, assigned) : undefined
+					displayCreateButton
+						? newActivityHrefForFilters(clientId, assigned)
+						: undefined
 				}
 			/>
 

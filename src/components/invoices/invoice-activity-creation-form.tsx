@@ -16,7 +16,7 @@ import {
 	PopoverContent,
 	PopoverTrigger
 } from "@/components/ui/popover";
-import { stripTimezone } from "@/lib/date-utils";
+import { isAfterToday, stripTimezone } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { InvoiceFormValues } from "@/schema/invoice-schema";
@@ -68,9 +68,7 @@ const InvoiceActivityCreationForm = ({
 	type DraftActivity =
 		InvoiceFormValues["activitiesToCreate"][number]["activities"][number];
 
-	// Drops the times or distance left over from a different rate type, which
-	// the row no longer shows but would otherwise still be saved.
-	const fitToSupportItem = (
+	const dropFieldsOfOtherRateType = (
 		activity: DraftActivity,
 		supportItemId?: string
 	): DraftActivity =>
@@ -102,7 +100,7 @@ const InvoiceActivityCreationForm = ({
 
 		const previousActivities =
 			getValues().activitiesToCreate[previousFieldIndex].activities;
-		const activityToMove = fitToSupportItem(
+		const activityToMove = dropFieldsOfOtherRateType(
 			previousActivities[activityFieldIndex],
 			getValues().activitiesToCreate[newIndex].supportItemId
 		);
@@ -187,7 +185,7 @@ const InvoiceActivityCreationForm = ({
 														getValues().activitiesToCreate[
 															index
 														].activities.map((activity) =>
-															fitToSupportItem(activity, value)
+															dropFieldsOfOtherRateType(activity, value)
 														)
 													);
 												}}
@@ -315,7 +313,7 @@ const InvoiceActivityCreationForm = ({
 																		field.onChange(stripTimezone(day));
 																	}}
 																	disabled={(date) =>
-																		date > stripTimezone(new Date()) ||
+																		isAfterToday(date) ||
 																		date < stripTimezone(new Date("1900-01-01"))
 																	}
 																/>

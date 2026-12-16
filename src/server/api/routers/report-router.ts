@@ -1,4 +1,5 @@
 import { buildBillingReport, type ReportInvoice } from "@/lib/billing-report";
+import { providerToday } from "@/schema/fields";
 import { invoiceVersionContentSchema } from "@/schema/invoice-version-schema";
 import { authedProcedure, router } from "@/server/api/trpc";
 import { z } from "zod";
@@ -12,8 +13,7 @@ export const reportRouter = router({
 	billing: authedProcedure
 		.input(
 			z.object({
-				/** The Provider's local today - only the client knows their day. */
-				today: z.date(),
+				today: providerToday,
 				financialYear: z.number().int().optional()
 			})
 		)

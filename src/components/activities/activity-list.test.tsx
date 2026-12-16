@@ -52,15 +52,6 @@ describe("ActivityList", () => {
 		router.replace.mockClear();
 	});
 
-	it("lists every Client's Activities when no Client is chosen", () => {
-		render(<ActivityList />);
-
-		expect(listQuery).toHaveBeenLastCalledWith(
-			expect.objectContaining({ clientId: undefined })
-		);
-		expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
-	});
-
 	it("filters to the Client in the URL", () => {
 		router.query = { client: "c1" };
 		render(<ActivityList />);

@@ -7,9 +7,9 @@ import {
 	formatActivityDuration,
 	isAfterToday,
 	isHoliday,
+	todayDate,
 	utcDate
 } from "@/lib/date-utils";
-import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import type { TransitRateContext } from "@/lib/billing-lines";
 import type { ActivityUnbilledListOutput } from "@/server/api/routers/activity-router";

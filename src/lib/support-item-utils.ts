@@ -1,3 +1,4 @@
+import { DAY_PERIODS, type DayPeriod } from "@/lib/day-period";
 import supportItems from "./ndis-support-catalogue.json";
 
 export const getSupportItemDefs = (registrationGroupName?: string) => {
@@ -62,51 +63,40 @@ const CATALOGUE_DAY_SUFFIXES = {
 	weeknight: " - Weekday Evening",
 	saturday: " - Saturday",
 	sunday: " - Sunday"
-} as const;
+} as const satisfies Record<DayPeriod, string>;
 
-type CatalogueDay = keyof typeof CATALOGUE_DAY_SUFFIXES;
+type CatalogueItem = (typeof supportItems)[number];
 
-/** Every catalogue Weekday Daytime code, with its support's description. */
+const weekdaySupportDescription = ({ supportItemName }: CatalogueItem) =>
+	supportItemName.endsWith(CATALOGUE_DAY_SUFFIXES.weekday)
+		? supportItemName.slice(0, -CATALOGUE_DAY_SUFFIXES.weekday.length)
+		: undefined;
+
 export const getCatalogueWeekdaySupports = () =>
 	supportItems
-		.filter((item) =>
-			item.supportItemName.endsWith(CATALOGUE_DAY_SUFFIXES.weekday)
-		)
-		.map((item) => ({
-			code: item.supportItemNumber,
-			description: item.supportItemName.slice(
-				0,
-				-CATALOGUE_DAY_SUFFIXES.weekday.length
-			)
-		}))
+		.flatMap((item) => {
+			const description = weekdaySupportDescription(item);
+			return description === undefined
+				? []
+				: [{ code: item.supportItemNumber, description }];
+		})
 		.sort((a, b) => a.description.localeCompare(b.description));
 
-/**
- * The catalogue's description, per-day codes and caps, and whether it is a
- * group support, for the support a Weekday Daytime code belongs to. Undefined
- * for any other code.
- */
 export const getCatalogueSupport = (weekdayCode: string) => {
 	const weekdayItem = supportItems.find(
-		(item) =>
-			item.supportItemNumber === weekdayCode &&
-			item.supportItemName.endsWith(CATALOGUE_DAY_SUFFIXES.weekday)
+		(item) => item.supportItemNumber === weekdayCode
 	);
-	if (!weekdayItem) return undefined;
-
-	const description = weekdayItem.supportItemName.slice(
-		0,
-		-CATALOGUE_DAY_SUFFIXES.weekday.length
-	);
+	const description = weekdayItem && weekdaySupportDescription(weekdayItem);
+	if (!weekdayItem || description === undefined) return undefined;
 
 	const days = Object.fromEntries(
-		Object.entries(CATALOGUE_DAY_SUFFIXES).map(([day, suffix]) => {
+		DAY_PERIODS.map((day) => {
 			const item = supportItems.find(
 				(item) =>
 					item.registrationGroupNumber ===
 						weekdayItem.registrationGroupNumber &&
 					item.supportCategoryNumber === weekdayItem.supportCategoryNumber &&
-					item.supportItemName === description + suffix
+					item.supportItemName === description + CATALOGUE_DAY_SUFFIXES[day]
 			);
 
 			return [
@@ -115,7 +105,7 @@ export const getCatalogueSupport = (weekdayCode: string) => {
 			];
 		})
 	) as Record<
-		CatalogueDay,
+		DayPeriod,
 		{ code: string; priceLimit: number | null } | undefined
 	>;
 

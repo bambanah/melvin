@@ -85,7 +85,6 @@ export function displayInvoiceNo(
 	return `${invoiceNo}${invoiceVersionSuffix(versionNumber)}`;
 }
 
-/** Inverse of `displayInvoiceNo` for numbers ending in a digit: "INV-1a" → INV-1 v2. */
 export function parseDisplayInvoiceNo(
 	display: string
 ): { invoiceNo: string; versionNumber: number } | null {
@@ -111,10 +110,6 @@ export function currentDisplayInvoiceNo(invoice: {
 	return invoice.versions?.[0]?.displayInvoiceNo ?? invoice.invoiceNo;
 }
 
-/**
- * A mailto link to the Client's invoice email, or null when they have none or
- * the invoice is a draft, whose PDF carries the DRAFT watermark.
- */
 export function invoiceEmailHref(
 	invoice: {
 		invoiceNo: string;
@@ -129,8 +124,8 @@ export function invoiceEmailHref(
 	total: number
 ): string | null {
 	const { client } = invoice;
-	if (invoice.status === InvoiceStatus.CREATED || !client.invoiceEmail)
-		return null;
+	const isDraftWithWatermarkedPdf = invoice.status === InvoiceStatus.CREATED;
+	if (isDraftWithWatermarkedPdf || !client.invoiceEmail) return null;
 
 	const displayNo = currentDisplayInvoiceNo(invoice);
 
@@ -142,10 +137,6 @@ export function invoiceEmailHref(
 		.replaceAll("+", "%20")}`;
 }
 
-/**
- * A total shared by several invoices is used either once ("one of these") or
- * for all of them, so a lump sum covering every invoice of equal total matches.
- */
 export function invoiceCandidatesFromPaymentAmount(
 	paymentAmount: number,
 	invoiceTotals: Map<number, string | string[]>
@@ -166,20 +157,22 @@ export function invoiceCandidatesFromPaymentAmount(
 			return;
 		}
 
-		const [total, ids] = totals[candidateIndex];
+		const [total, invoicesWithTotal] = totals[candidateIndex];
 
 		backtrack(currentCombo, currentSum, candidateIndex + 1);
 
+		const anyOneOfThem = invoicesWithTotal;
 		backtrack(
-			[...currentCombo, ids],
+			[...currentCombo, anyOneOfThem],
 			round(currentSum + total, 2),
 			candidateIndex + 1
 		);
 
-		if (Array.isArray(ids)) {
+		if (Array.isArray(invoicesWithTotal)) {
+			const allOfThem = invoicesWithTotal;
 			backtrack(
-				[...currentCombo, ...ids],
-				round(currentSum + total * ids.length, 2),
+				[...currentCombo, ...allOfThem],
+				round(currentSum + total * allOfThem.length, 2),
 				candidateIndex + 1
 			);
 		}

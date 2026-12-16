@@ -1,3 +1,7 @@
+import {
+	LockedInvoiceBanner,
+	isLockedInvoice
+} from "@/components/shared/locked-invoice";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -15,8 +19,8 @@ import {
 	standaloneTransit,
 	type InterClientLeg
 } from "@/lib/trip-utils";
-import { InvoiceStatus } from "@/generated/browser";
 import { cn } from "@/lib/utils";
+import { displayInvoiceNo } from "@/lib/invoice-utils";
 import { trpc } from "@/lib/trpc";
 import type { ActivityByDateRangeOutput } from "@/server/api/routers/activity-router";
 import type { TripRouterOutput } from "@/server/api/routers/trip-router";
@@ -27,12 +31,9 @@ import {
 	ArrowRight,
 	Car,
 	Clock,
-	FileText,
 	Link2,
-	Lock,
 	Trash2
 } from "lucide-react";
-import Link from "next/link";
 import { startTransition, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -88,12 +89,11 @@ const getDurationWarning = (duration: string): boolean => {
 	return !isNaN(num) && num > MAX_TRANSIT_DURATION_MINUTES;
 };
 
-// Activities on a sent or paid invoice can't join a trip until it is amended (ADR 0004).
 export const isTripEligible = (activity: ActivityByDateRangeOutput[number]) =>
 	!!activity.startTime &&
 	!!activity.endTime &&
 	!activity.tripId &&
-	(!activity.invoice || activity.invoice.status === InvoiceStatus.CREATED);
+	!isLockedInvoice(activity.invoice);
 
 const TripEditorModal = (props: Props) => {
 	const { open, onOpenChange, onSuccess } = props;
@@ -113,12 +113,9 @@ const TripEditorModal = (props: Props) => {
 
 	const hasInvoicedActivities =
 		props.mode === "edit" && props.trip.activities.some((a) => a.invoice);
-	// The server refuses trip changes until the invoice is amended (ADR 0004).
 	const lockedInvoice =
 		props.mode === "edit"
-			? props.trip.activities.find(
-					(a) => a.invoice && a.invoice.status !== InvoiceStatus.CREATED
-				)?.invoice
+			? props.trip.activities.map((a) => a.invoice).find(isLockedInvoice)
 			: undefined;
 
 	const sortedActivities = useMemo(() => {
@@ -384,24 +381,18 @@ const TripEditorModal = (props: Props) => {
 				</DialogHeader>
 
 				{lockedInvoice ? (
-					<div className="flex w-full flex-col items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
-						<div className="flex items-center gap-2">
-							<Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-							<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-								This trip has an Activity on {lockedInvoice.invoiceNo}, which is{" "}
-								{lockedInvoice.status.toLowerCase()}
-							</p>
-						</div>
-						<p className="text-sm text-amber-800 dark:text-amber-200">
-							Amend the invoice to make changes to this trip.
-						</p>
-						<Button asChild variant="outline" size="sm">
-							<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
-								<FileText />
-								Open {lockedInvoice.invoiceNo}
-							</Link>
-						</Button>
-					</div>
+					<LockedInvoiceBanner
+						invoice={{
+							...lockedInvoice,
+							displayInvoiceNo: lockedInvoice.versions[0]
+								? displayInvoiceNo(
+										lockedInvoice.invoiceNo,
+										lockedInvoice.versions[0].versionNumber
+									)
+								: lockedInvoice.invoiceNo
+						}}
+						subject="trip"
+					/>
 				) : (
 					<>
 						{hasInvoicedActivities && (

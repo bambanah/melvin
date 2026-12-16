@@ -64,7 +64,6 @@ interface BatchActivity {
 	isGroup: boolean;
 }
 
-/** Message for the first pair of non-group Activities in a batch that overlap each other, if any. */
 export function findBatchOverlap(activities: BatchActivity[]): string | null {
 	const timed = activities.filter(
 		(activity) => !activity.isGroup && activity.startTime && activity.endTime

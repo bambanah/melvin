@@ -30,8 +30,7 @@ describe("InvoiceVersionHistory", () => {
 				{
 					versionNumber: 1,
 					displayInvoiceNo: "INV-1",
-					// 8am on 15 November in Sydney
-					sentAt: new Date("2026-11-14T21:00:00Z"),
+					sentAt: new Date("2026-11-15T08:00:00+11:00"),
 					paidAt: null,
 					total: 100,
 					backfilled: false
@@ -41,6 +40,6 @@ describe("InvoiceVersionHistory", () => {
 
 		render(<InvoiceVersionHistory invoice={invoice} />);
 
-		expect(screen.getByText("Sent 15/11/2026")).toBeInTheDocument();
+		expect(screen.getByText(/15\/11\/2026/)).toBeInTheDocument();
 	});
 });

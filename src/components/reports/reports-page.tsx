@@ -19,7 +19,7 @@ import {
 	type InvoiceRow
 } from "@/lib/billing-report";
 import { financialYearLabel } from "@/lib/financial-year";
-import { todayDate } from "@/lib/log/log-time";
+import { todayDate } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import {
@@ -164,40 +164,24 @@ export default function ReportsPage() {
 				eyebrow={selectedLabel}
 				title="Reports"
 				actions={
-					<>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={report.invoiceCount === 0}
-							onClick={() =>
-								downloadCsv(
-									report.invoices,
-									`invoices-${selectedLabel.replace(" ", "-")}.csv`
-								)
-							}
-						>
-							<Download className="h-4 w-4" />
-							Download CSV
-						</Button>
-						<Select
-							value={String(report.selectedFinancialYear)}
-							onValueChange={(value) => select(Number(value))}
-						>
-							<SelectTrigger className="h-9 w-36" aria-label="Financial year">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{report.years.map((year) => (
-									<SelectItem
-										key={year.financialYear}
-										value={String(year.financialYear)}
-									>
-										{financialYearLabel(year.financialYear)}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</>
+					<Select
+						value={String(report.selectedFinancialYear)}
+						onValueChange={(value) => select(Number(value))}
+					>
+						<SelectTrigger className="h-9 w-36" aria-label="Financial year">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{report.years.map((year) => (
+								<SelectItem
+									key={year.financialYear}
+									value={String(year.financialYear)}
+								>
+									{financialYearLabel(year.financialYear)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				}
 			>
 				<FactGrid>
@@ -264,6 +248,27 @@ export default function ReportsPage() {
 					</DetailSection>
 
 					<TravelBreakdown travel={report.travel} />
+
+					<DetailSection
+						title="Invoices"
+						caption="Every sent and paid invoice in the year, as a spreadsheet"
+					>
+						<div className="px-5 py-4">
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() =>
+									downloadCsv(
+										report.invoices,
+										`invoices-${selectedLabel.replace(" ", "-")}.csv`
+									)
+								}
+							>
+								<Download className="h-4 w-4" />
+								Download CSV
+							</Button>
+						</div>
+					</DetailSection>
 				</>
 			)}
 		</DetailPage>

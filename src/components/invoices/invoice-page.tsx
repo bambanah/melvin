@@ -19,9 +19,8 @@ import {
 import Loading from "@/components/ui/loading";
 import { InvoiceStatus } from "@/generated/browser";
 import { getTotalCostOfActivities } from "@/lib/activity-utils";
-import { utcDate } from "@/lib/date-utils";
+import { todayDate, utcDate } from "@/lib/date-utils";
 import { currentDisplayInvoiceNo, invoiceEmailHref } from "@/lib/invoice-utils";
-import { todayDate } from "@/lib/log/log-time";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";

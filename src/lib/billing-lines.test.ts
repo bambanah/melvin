@@ -271,9 +271,10 @@ test("sum of every activity's line totals equals getTotalCostOfActivities, for e
 });
 
 test("a zero Saturday rate falls back to the weekday rate", () => {
+	const saturday = new Date("2022-01-15");
 	const [support] = billableLines({
 		...fullyLoadedActivity,
-		date: new Date("2022-01-15"), // Saturday
+		date: saturday,
 		supportItem: { ...baseSupportItem, saturdayRate: new Prisma.Decimal(0) }
 	});
 

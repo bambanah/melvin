@@ -57,7 +57,7 @@ vi.mock("@/lib/trpc", () => ({
 import SupportItemOverrideDialog from "./support-item-override-dialog";
 
 describe("SupportItemOverrideDialog", () => {
-	it("flags a Custom Rate over the NDIS cap and sets it to the cap with 'Use cap'", async () => {
+	it("sets a Custom Rate to the price limit", async () => {
 		const user = userEvent.setup();
 		render(<SupportItemOverrideDialog clientId="c1" />);
 
@@ -65,8 +65,7 @@ describe("SupportItemOverrideDialog", () => {
 		await user.selectOptions(screen.getByLabelText("support item"), "s1");
 		await user.type(screen.getByPlaceholderText("70.00"), "80");
 
-		expect(screen.getByText(/Over NDIS cap \$73\.58/)).toBeInTheDocument();
-		await user.click(screen.getByRole("button", { name: "Use cap" }));
+		await user.click(screen.getByRole("button", { name: /use price limit/i }));
 		await user.click(screen.getByRole("button", { name: "Add Override" }));
 
 		await waitFor(() =>
@@ -136,9 +135,7 @@ describe("SupportItemOverrideDialog", () => {
 		await user.selectOptions(screen.getByLabelText("support item"), "s1");
 		await user.click(screen.getByRole("button", { name: "Add Override" }));
 
-		expect(
-			await screen.findByText("Enter at least one rate")
-		).toBeInTheDocument();
+		expect(await screen.findByText(/at least one rate/i)).toBeInTheDocument();
 		expect(addCustomRates).not.toHaveBeenCalled();
 	});
 });

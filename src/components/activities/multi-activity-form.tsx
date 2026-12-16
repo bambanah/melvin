@@ -20,9 +20,8 @@ import { stripTimezone, toHHmm } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { addDays, format, getDay, subDays } from "date-fns";
+import { addDays, format, subDays } from "date-fns";
 import {
-	AlertTriangle,
 	ChevronDown,
 	ChevronUp,
 	Copy,
@@ -47,10 +46,13 @@ import {
 	buildBulkAddPayload,
 	createEmptyRow,
 	isEmptyRow,
+	lastWeekRowsByDay,
 	multiActivityFormSchema,
-	rowsFromActivities,
-	type MultiActivityFormModel
+	type ActivityRowModel,
+	type MultiActivityFormModel,
+	type WeekDayRows
 } from "./multi-activity-form-model";
+import { WeekendRateWarning, weekendRateWarning } from "./weekend-rate-warning";
 
 type Tab = "activities" | "regular";
 
@@ -78,8 +80,11 @@ export function MultiActivityForm({
 	const { data: { defaultSupportItemId, defaultGroupSupportItemId } = {} } =
 		trpc.user.fetch.useQuery();
 	const bulkAddMutation = trpc.activity.bulkAdd.useMutation();
-	// The dialog renders nothing until opened, so the stored tab can't cause a
-	// hydration mismatch.
+	const bulkAddPayload = (rows: ActivityRowModel[], day: Date) =>
+		buildBulkAddPayload(rows, day, {
+			defaultSupportItemId: defaultSupportItemId ?? undefined,
+			defaultGroupSupportItemId: defaultGroupSupportItemId ?? undefined
+		});
 	const [tab, setTab] = useState<Tab>(getStoredTab);
 	const selectTab = (key: Tab) => {
 		setTab(key);
@@ -101,9 +106,6 @@ export function MultiActivityForm({
 		name: "activities"
 	});
 
-	// Last week's Activities, less what's already entered, offered as a
-	// starting point while no row is filled in: the same weekday as rows, or
-	// the whole week up to the chosen day saved in one go.
 	const [date, activityRows] = useWatch({
 		control: form.control,
 		name: ["date", "activities"]
@@ -123,20 +125,11 @@ export function MultiActivityForm({
 		},
 		{ enabled: open }
 	);
-	const onDay = <T extends { date: Date }>(activities: T[], day: Date) =>
-		activities.filter(
-			(activity) => activity.date.getTime() === stripTimezone(day).getTime()
-		);
-	const weekDays = Array.from({ length: 7 }, (_, i) => {
-		const day = addDays(weekStart, i);
-		return {
-			day,
-			rows: rowsFromActivities(
-				onDay(lastWeekActivities, subDays(day, 7)),
-				onDay(weekActivities, day)
-			)
-		};
-	});
+	const weekDays = lastWeekRowsByDay(
+		weekStart,
+		lastWeekActivities,
+		weekActivities
+	);
 	const lastWeek = subDays(date, 7);
 	const lastWeekRows = weekDays[6].rows;
 	const weekRowCount = weekDays.reduce((sum, { rows }) => sum + rows.length, 0);
@@ -147,34 +140,28 @@ export function MultiActivityForm({
 	const weekendWarnings = [
 		...new Set(
 			weekDays.flatMap(({ day, rows }) =>
-				rows.flatMap((row) => {
-					const supportItem = supportItems?.find(
-						(i) => i.id === row.supportItemId
-					);
-					const weekendDay = missingWeekendCode(supportItem, day);
-					return supportItem && weekendDay
-						? `${supportItem.description} has no ${weekendDay} code, so ${format(day, "EEE d MMM")} bills a weekday rate.`
-						: [];
-				})
+				rows.flatMap(
+					(row) =>
+						weekendRateWarning(
+							supportItems?.find((i) => i.id === row.supportItemId),
+							day,
+							format(day, "EEE d MMM")
+						) ?? []
+				)
 			)
 		)
 	];
 	const [savingWeek, setSavingWeek] = useState(false);
 
-	// One bulkAdd per day, so trips are only linked within a day
 	const saveLastWeek = async () => {
 		setSavingWeek(true);
 		let saved = 0;
 		let savingDay = date;
 		try {
-			for (const { day, rows } of weekDays) {
-				if (rows.length === 0) continue;
+			for (const { day, rows } of daysWithRows(weekDays)) {
 				savingDay = day;
 				const result = await bulkAddMutation.mutateAsync(
-					buildBulkAddPayload(rows, day, {
-						defaultSupportItemId: defaultSupportItemId ?? undefined,
-						defaultGroupSupportItemId: defaultGroupSupportItemId ?? undefined
-					})
+					bulkAddPayload(rows, day)
 				);
 				saved += result.activities.length;
 			}
@@ -197,7 +184,6 @@ export function MultiActivityForm({
 		}
 	};
 
-	// A row added with 'Add activity' opens its Client picker, ready to type
 	const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
 
 	const addRow = () => {
@@ -214,13 +200,11 @@ export function MultiActivityForm({
 		append(newRow);
 	};
 
-	// nextDay keeps the dialog open on the following day, ready for the next
-	// Copy, instead of closing.
-	const save = async (data: MultiActivityFormModel, nextDay: boolean) => {
-		const payload = buildBulkAddPayload(data.activities, data.date, {
-			defaultSupportItemId: defaultSupportItemId ?? undefined,
-			defaultGroupSupportItemId: defaultGroupSupportItemId ?? undefined
-		});
+	const save = async (
+		data: MultiActivityFormModel,
+		stayOpenOnNextDay: boolean
+	) => {
+		const payload = bulkAddPayload(data.activities, data.date);
 
 		if (payload.activities.length === 0) {
 			toast.error("Add at least one activity");
@@ -237,14 +221,14 @@ export function MultiActivityForm({
 				`${result.activities.length} ${result.activities.length === 1 ? "activity" : "activities"} saved${tripMessage}`
 			);
 
-			if (!nextDay) {
+			if (!stayOpenOnNextDay) {
 				onSuccess?.();
 				onOpenChange(false);
 			}
 
 			setPickerRowIndex(null);
 			form.reset({
-				date: nextDay ? addDays(data.date, 1) : data.date,
+				date: stayOpenOnNextDay ? addDays(data.date, 1) : data.date,
 				activities: [createEmptyRow()]
 			});
 		} catch (error) {
@@ -351,13 +335,7 @@ export function MultiActivityForm({
 								)}
 								{canSaveLastWeek &&
 									weekendWarnings.map((warning) => (
-										<p
-											key={warning}
-											className="flex items-center gap-2 text-sm text-amber-700"
-										>
-											<AlertTriangle className="size-4 shrink-0" />
-											{warning}
-										</p>
+										<WeekendRateWarning key={warning} warning={warning} />
 									))}
 
 								<div className="flex flex-col gap-4">
@@ -426,17 +404,8 @@ export function MultiActivityForm({
 	);
 }
 
-// Without a weekend code, billing falls back to the weekday code.
-function missingWeekendCode(
-	supportItem:
-		| { saturdayCode: string | null; sundayCode: string | null }
-		| undefined,
-	date: Date
-) {
-	const day = getDay(date);
-	if (day === 6 && supportItem && !supportItem.saturdayCode) return "Saturday";
-	if (day === 0 && supportItem && !supportItem.sundayCode) return "Sunday";
-}
+const daysWithRows = (weekDays: WeekDayRows[]) =>
+	weekDays.filter(({ rows }) => rows.length > 0);
 
 interface ActivityRowProps {
 	form: UseFormReturn<MultiActivityFormModel>;
@@ -471,25 +440,25 @@ function ActivityRow({
 		watch(`activities.${index}.supportItemId`) ||
 		(isGroup ? defaultGroupSupportItemId : defaultSupportItemId);
 
-	const supportItem = supportItems?.find((i) => i.id === supportItemId);
-	const weekendDay = missingWeekendCode(supportItem, watch("date"));
+	const weekendWarning = weekendRateWarning(
+		supportItems?.find((i) => i.id === supportItemId),
+		watch("date"),
+		"this Activity"
+	);
 
 	// Check if this activity is contiguous with a potential previous one
 	const isContiguous = startTime !== "";
 
 	const handleGroupToggle = () => {
-		setValue(`activities.${index}.isGroup`, !isGroup);
-		// Enabling group starts the participant list fresh, and drops any solo
-		// Support Item taken from a Regular Time
-		if (!isGroup) {
+		const enablingGroup = !isGroup;
+		setValue(`activities.${index}.isGroup`, enablingGroup);
+		if (enablingGroup) {
 			setValue(`activities.${index}.groupClientIds`, []);
 			setValue(`activities.${index}.supportItemId`, "");
 		}
 		clearErrors(`activities.${index}.groupClientIds`);
 	};
 
-	// A solo row with no end time yet starts from the Client's Regular Time,
-	// replacing the start time an added row takes from the row above
 	const prefillRegularTime = (id: string) => {
 		const regularTime = regularTimes?.find((rt) => rt.clientId === id);
 		const { endTime } = getValues(`activities.${index}.timeRange`);
@@ -654,12 +623,7 @@ function ActivityRow({
 					)}
 				/>
 
-				{supportItem && weekendDay && (
-					<p className="flex items-center gap-2 text-sm text-amber-700">
-						<AlertTriangle className="size-4 shrink-0" />
-						{`${supportItem.description} has no ${weekendDay} code, so this Activity bills a weekday rate.`}
-					</p>
-				)}
+				{weekendWarning && <WeekendRateWarning warning={weekendWarning} />}
 
 				{/* Advanced (Support Item override) */}
 				<div>

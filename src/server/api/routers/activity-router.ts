@@ -5,6 +5,8 @@ import { checkActivityOverlap, formatOverlapError } from "@/lib/overlap-utils";
 import { baseListQueryInput } from "@/lib/trpc";
 import type { Prisma } from "@/generated/client";
 import { activitySchema } from "@/schema/activity-schema";
+import { providerToday } from "@/schema/fields";
+import { activityWithClientRates } from "@/server/api/client-rates";
 import {
 	assertBillableAmounts,
 	createActivityBatch,
@@ -55,33 +57,12 @@ const defaultActivitySelect = {
 	}
 };
 
-// Prisma can't filter the nested rates by each activity's clientId, so keep
-// only that Client's custom rates here, as the PDF does.
-function withClientRates<
-	A extends {
-		client: { id: string } | null;
-		supportItem: { supportItemRates: { clientId: string | null }[] };
-	}
->(activity: A): A {
-	return {
-		...activity,
-		supportItem: {
-			...activity.supportItem,
-			supportItemRates: activity.supportItem.supportItemRates.filter(
-				(rates) => rates.clientId === activity.client?.id
-			)
-		}
-	};
-}
-
 const latestVersionSelect = {
 	select: { versionNumber: true },
 	orderBy: { versionNumber: "desc" },
 	take: 1
 } satisfies Prisma.Invoice$versionsArgs;
 
-// Swaps the invoice's latest version for the number it currently trades under
-// (e.g. INV-1a once amended), as on the Invoices list and PDF.
 function withDisplayInvoiceNo<
 	I extends { invoiceNo: string; versions: { versionNumber: number }[] }
 >({ versions, ...invoice }: I) {
@@ -230,7 +211,7 @@ export const activityRouter = router({
 
 			return {
 				activities: activities.map((activity) => ({
-					...withClientRates(activity),
+					...activityWithClientRates(activity),
 					invoice: activity.invoice && withDisplayInvoiceNo(activity.invoice)
 				})),
 				nextCursor
@@ -255,28 +236,25 @@ export const activityRouter = router({
 					})
 			});
 
-			return { activities: activities.map(withClientRates), nextCursor };
+			return {
+				activities: activities.map(activityWithClientRates),
+				nextCursor
+			};
 		}),
 	// Count + grand total for the whole unbilled set, computed by running every
 	// unbilled activity through the single billing path — never summed from the
 	// loaded pages, so the header stays correct regardless of how far the user
-	// has scrolled. Work dated after today isn't delivered yet, so it is only
-	// counted as upcoming.
+	// has scrolled.
 	unbilledSummary: authedProcedure
-		.input(
-			z.object({
-				/** The Provider's local today - only the client knows their day. */
-				today: z.date()
-			})
-		)
+		.input(z.object({ today: providerToday }))
 		.query(async ({ ctx, input }) => {
 			const unbilled = await ctx.owned.activity.findMany({
 				select: { ...defaultActivitySelect, groupSize: true },
 				where: unbilledActivityWhere
 			});
-			const activities = unbilled
+			const delivered = unbilled
 				.filter((activity) => activity.date <= input.today)
-				.map(withClientRates);
+				.map(activityWithClientRates);
 
 			const user = await ctx.prisma.user.findUnique({
 				where: { id: ctx.session.user.id },
@@ -289,14 +267,14 @@ export const activityRouter = router({
 				)
 			};
 
-			const total = getTotalCostOfActivities(activities, rateContext, {
+			const total = getTotalCostOfActivities(delivered, rateContext, {
 				forDisplay: true
 			});
 
 			return {
-				count: activities.length,
+				count: delivered.length,
 				total,
-				upcomingCount: unbilled.length - activities.length
+				upcomingCount: unbilled.length - delivered.length
 			};
 		}),
 	pending: authedProcedure.query(async ({ ctx }) => {
@@ -318,7 +296,7 @@ export const activityRouter = router({
 			}
 
 			// Add the activity to the appropriate group
-			acc[clientName].push(withClientRates(activity));
+			acc[clientName].push(activityWithClientRates(activity));
 
 			return acc;
 		}, {});
@@ -348,7 +326,7 @@ export const activityRouter = router({
 				orderBy: [{ date: "asc" }, { startTime: "asc" }]
 			});
 
-			return activities.map(withClientRates);
+			return activities.map(activityWithClientRates);
 		}),
 	byId: authedProcedure
 		.input(z.object({ id: z.string() }))
@@ -365,7 +343,7 @@ export const activityRouter = router({
 			}
 
 			return {
-				...withClientRates(activity),
+				...activityWithClientRates(activity),
 				invoice: activity.invoice && withDisplayInvoiceNo(activity.invoice)
 			};
 		}),
@@ -380,7 +358,7 @@ export const activityRouter = router({
 			});
 
 			return activities.length > 0
-				? { activities: activities.map(withClientRates) }
+				? { activities: activities.map(activityWithClientRates) }
 				: new TRPCError({ code: "NOT_FOUND" });
 		}),
 	add: authedProcedure

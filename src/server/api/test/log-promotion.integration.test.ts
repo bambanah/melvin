@@ -423,9 +423,9 @@ describe("log.promoteDay", () => {
 		});
 		await caller.log.end({ id: session.id, endTime: "10:00" });
 
-		await expect(caller.log.promoteDay({ date: DAY })).rejects.toThrow(
-			"This time overlaps with an activity for Bob (09:30 - 10:30)"
-		);
+		await expect(caller.log.promoteDay({ date: DAY })).rejects.toMatchObject({
+			code: "CONFLICT"
+		});
 		expect(await prisma.activity.count()).toBe(1);
 		expect(await prisma.workSession.count()).toBe(1);
 	});

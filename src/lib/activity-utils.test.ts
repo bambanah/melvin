@@ -81,7 +81,6 @@ test("Should return correct rates", () => {
 	activity.endTime = new Date("1970-01-01T20:00Z");
 	expect(getRateForActivity(activity)).toEqual(["weekday", 1]);
 
-	// 8:01pm - weeknight
 	activity.endTime = new Date("1970-01-01T20:01Z");
 	expect(getRateForActivity(activity)).toEqual(["weeknight", 2]);
 

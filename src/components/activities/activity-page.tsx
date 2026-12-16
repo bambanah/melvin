@@ -1,6 +1,7 @@
 import ActivityBreakdown from "@/components/activities/activity-breakdown";
 import ActivityTripSummary from "@/components/activities/activity-trip-summary";
 import { DetailHeader, DetailPage } from "@/components/shared/detail-page";
+import { isLockedInvoice } from "@/components/shared/locked-invoice";
 import { Fact, FactGrid } from "@/components/shared/fact";
 import { useRateContext } from "@/components/shared/use-rate-context";
 import { Badge, InvoiceStatusBadge } from "@/components/ui/badge";
@@ -98,11 +99,9 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 	const showLiveRatesCaveat =
 		activity.invoice?.status === InvoiceStatus.SENT ||
 		activity.invoice?.status === InvoiceStatus.PAID;
-	// The server refuses edits and deletes until the invoice is amended (ADR 0004).
-	const lockedInvoice =
-		activity.invoice && activity.invoice.status !== InvoiceStatus.CREATED
-			? activity.invoice
-			: undefined;
+	const lockedInvoice = isLockedInvoice(activity.invoice)
+		? activity.invoice
+		: undefined;
 
 	const duplicateHref = `/dashboard/activities/create?${new URLSearchParams({
 		from: activity.id,

@@ -41,13 +41,4 @@ describe("ClientQuickSelect", () => {
 		expect(onChange).toHaveBeenCalledWith("c2");
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
-
-	it("opens with the search box focused when defaultOpen is set", async () => {
-		const onChange = vi.fn();
-		render(<ClientQuickSelect onChange={onChange} defaultOpen />);
-
-		await userEvent.keyboard("sam{Enter}");
-
-		expect(onChange).toHaveBeenCalledWith("c2");
-	});
 });

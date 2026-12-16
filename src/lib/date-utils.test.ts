@@ -148,17 +148,22 @@ test("Should mark Good Friday and Easter Monday but not the days between", () =>
 	expect(isHoliday(new Date(2025, 3, 21))).toBe(true);
 });
 
-test("Should mark the substitute Monday or Tuesday when a holiday falls on a weekend", () => {
-	// Australia Day 2025 and New Year's Day 2028 fall on a weekend
+test("Should mark the next weekday when Australia Day or New Year's Day falls on a weekend", () => {
 	expect(isHoliday(new Date(2025, 0, 27))).toBe(true);
 	expect(isHoliday(new Date(2028, 0, 3))).toBe(true);
-	// Christmas 2027 is a Saturday and Boxing Day a Sunday
+});
+
+test("Should mark Monday and Tuesday when Christmas is a Saturday and Boxing Day a Sunday", () => {
 	expect(isHoliday(new Date(2027, 11, 27))).toBe(true);
 	expect(isHoliday(new Date(2027, 11, 28))).toBe(true);
-	// Christmas 2022 is a Sunday, so Boxing Day stays on Monday and Christmas moves to Tuesday
+});
+
+test("Should move only Christmas to Tuesday when it falls on a Sunday", () => {
 	expect(isHoliday(new Date(2022, 11, 27))).toBe(true);
 	expect(isHoliday(new Date(2022, 11, 28))).toBe(false);
-	// No substitute when the holiday is already a weekday
+});
+
+test("Should not add a substitute when the holiday is already a weekday", () => {
 	expect(isHoliday(new Date(2026, 0, 27))).toBe(false);
 	expect(isHoliday(new Date(2025, 11, 29))).toBe(false);
 });

@@ -57,7 +57,7 @@ describe("ClientPage", () => {
 		await user.click(screen.getByRole("button", { name: "Client actions" }));
 		await user.click(screen.getByText("Delete"));
 
-		expect(confirm).toHaveBeenCalledWith("Delete Ann? This can't be undone.");
+		expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Ann/));
 	});
 
 	it("links Log activity to the form prefilled with this Client", async () => {

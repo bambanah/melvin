@@ -12,33 +12,21 @@ const PAGE_DAYS = 14;
 
 const dateKey = (date: Date) => format(date, "yyyy-MM-dd");
 
-/**
- * The days in the week up to `opened` whose weekday had an Activity the week
- * before, leaving out those that already have one or would clash with another
- * Client's. `existing` and `clashes` are keyed by yyyy-MM-dd.
- */
-const repeatedDays = (
+const lastWeeksDaysToRepeat = (
 	opened: Date,
-	existing: Set<string>,
-	clashes: Record<string, string>
+	datesWithActivity: Set<string>,
+	clashesByDateKey: Record<string, string>
 ) =>
 	Array.from({ length: 7 }, (_, i) => subDays(opened, i)).filter(
 		(day) =>
-			existing.has(dateKey(subDays(day, 7))) &&
-			!existing.has(dateKey(day)) &&
-			!clashes[dateKey(day)]
+			datesWithActivity.has(dateKey(subDays(day, 7))) &&
+			!datesWithActivity.has(dateKey(day)) &&
+			!clashesByDateKey[dateKey(day)]
 	);
 
 /**
  * Applies a Client's Regular Time to chosen days, newest first and never in the
- * future. `date` is the day the dialog was opened for. It is ticked by default,
- * as is each day in the week up to it whose weekday the Client had an Activity
- * on the week before, unless the Client already has an Activity on it or the
- * Regular Time would overlap another Client's. Opens
- * on the first Client, stays open after creating and moves on to the next Client nothing has been created
- * for yet, so the Provider can work through each Client in turn. 'Repeat last
- * week' does that week's repeat for every Client in one go, skipping any Client
- * the server refuses.
+ * future.
  */
 export function RegularTimeTab({ date }: { date: Date }) {
 	const trpcUtils = trpc.useUtils();
@@ -46,12 +34,14 @@ export function RegularTimeTab({ date }: { date: Date }) {
 	const applyMutation = trpc.regularTime.applyToDates.useMutation();
 	const [repeating, setRepeating] = useState(false);
 
-	// Undefined until the Provider picks; null once every Client is done.
 	const [pickedId, setPickedId] = useState<string | null>();
-	const clientId =
-		pickedId === undefined
-			? regularTimes?.[0]?.clientId
-			: (pickedId ?? undefined);
+	const noClientPickedYet = pickedId === undefined;
+	const everyClientDone = pickedId === null;
+	const clientId = noClientPickedYet
+		? regularTimes?.[0]?.clientId
+		: everyClientDone
+			? undefined
+			: pickedId;
 	const [dayCount, setDayCount] = useState(PAGE_DAYS);
 	// Only the days the Provider has clicked; the rest keep their default.
 	const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map());
@@ -75,7 +65,7 @@ export function RegularTimeTab({ date }: { date: Date }) {
 	);
 	const existing = new Set(datesWithActivity);
 	const repeated = new Set(
-		repeatedDays(opened, existing, clashes ?? {}).map(dateKey)
+		lastWeeksDaysToRepeat(opened, existing, clashes ?? {}).map(dateKey)
 	);
 
 	const isDefaultTicked = (day: Date) => {
@@ -154,7 +144,7 @@ export function RegularTimeTab({ date }: { date: Date }) {
 						dates: window
 					})
 				]);
-				const dates = repeatedDays(opened, new Set(existing), clashes);
+				const dates = lastWeeksDaysToRepeat(opened, new Set(existing), clashes);
 				if (dates.length === 0) continue;
 
 				const { count } = await applyMutation.mutateAsync({

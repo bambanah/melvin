@@ -29,7 +29,7 @@ vi.mock("@/lib/trpc", () => ({
 }));
 
 import { ActivityPendingOutput } from "@/server/api/routers/activity-router";
-import { CreateAllInvoices } from "./create-all-invoices";
+import { CreateAllInvoicesButton } from "./create-all-invoices";
 
 const activity = (id: string, clientId: string, date = "2026-01-05") => ({
 	id,
@@ -37,12 +37,11 @@ const activity = (id: string, clientId: string, date = "2026-01-05") => ({
 	client: { id: clientId, name: "Sam" }
 });
 
-// Two Clients sharing a name land in one `pending` group.
-const pending = {
+const twoClientsSharingAName = {
 	Sam: [activity("a1", "c1"), activity("a2", "c2"), activity("a3", "c1")]
 } as unknown as ActivityPendingOutput;
 
-describe("CreateAllInvoices", () => {
+describe("CreateAllInvoicesButton", () => {
 	beforeEach(() => {
 		mutateAsync.mockClear();
 		toast.error.mockClear();
@@ -52,7 +51,12 @@ describe("CreateAllInvoices", () => {
 	it("creates one invoice per Client with all its Pending Activities", async () => {
 		invoiceNos.set("c1", "A-2").set("c2", "B-7");
 		const onDone = vi.fn();
-		render(<CreateAllInvoices pending={pending} onDone={onDone} />);
+		render(
+			<CreateAllInvoicesButton
+				pending={twoClientsSharingAName}
+				onDone={onDone}
+			/>
+		);
 
 		await userEvent.click(
 			screen.getByRole("button", { name: "Create all 2 invoices" })
@@ -78,7 +82,12 @@ describe("CreateAllInvoices", () => {
 	it("skips a Client that has no next invoice number", async () => {
 		invoiceNos.set("c1", "A-2");
 		const onDone = vi.fn();
-		render(<CreateAllInvoices pending={pending} onDone={onDone} />);
+		render(
+			<CreateAllInvoicesButton
+				pending={twoClientsSharingAName}
+				onDone={onDone}
+			/>
+		);
 
 		await userEvent.click(
 			screen.getByRole("button", { name: "Create all 2 invoices" })
@@ -93,7 +102,12 @@ describe("CreateAllInvoices", () => {
 
 	it("creates nothing when no Client has a next invoice number", async () => {
 		const onDone = vi.fn();
-		render(<CreateAllInvoices pending={pending} onDone={onDone} />);
+		render(
+			<CreateAllInvoicesButton
+				pending={twoClientsSharingAName}
+				onDone={onDone}
+			/>
+		);
 
 		await userEvent.click(
 			screen.getByRole("button", { name: "Create all 2 invoices" })
@@ -115,7 +129,7 @@ describe("CreateAllInvoices", () => {
 				activity("a4", "c3", "2999-01-01")
 			]
 		} as unknown as ActivityPendingOutput;
-		render(<CreateAllInvoices pending={withFuture} onDone={onDone} />);
+		render(<CreateAllInvoicesButton pending={withFuture} onDone={onDone} />);
 
 		await userEvent.click(
 			screen.getByRole("button", { name: "Create all 2 invoices" })

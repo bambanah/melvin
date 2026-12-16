@@ -371,7 +371,7 @@ test("an invoice number already used for the Client is rejected", async () => {
 				activitiesToCreate: []
 			}
 		})
-	).rejects.toThrow("INV-1 is already used for this client");
+	).rejects.toMatchObject({ code: "CONFLICT" });
 	await expect(
 		caller.invoice.modify({
 			id: other.id,
@@ -381,9 +381,8 @@ test("an invoice number already used for the Client is rejected", async () => {
 				activitiesToCreate: []
 			}
 		})
-	).rejects.toThrow("INV-1 is already used for this client");
+	).rejects.toMatchObject({ code: "CONFLICT" });
 
-	// Saving an invoice under its own number, or reusing it for another Client, is fine.
 	await caller.invoice.modify({
 		id: invoice.id,
 		invoice: { clientId: client.id, invoiceNo: "INV-1", activitiesToCreate: [] }
@@ -554,7 +553,10 @@ test("create and modify reject another Client's Activities", async () => {
 				activitiesToCreate: []
 			}
 		})
-	).rejects.toThrow("Activities must belong to the invoice's client");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/client/)
+	});
 	await expect(
 		caller.invoice.create({
 			invoice: {
@@ -564,7 +566,10 @@ test("create and modify reject another Client's Activities", async () => {
 				activitiesToCreate: []
 			}
 		})
-	).rejects.toThrow("Activities must belong to the invoice's client");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/client/)
+	});
 
 	const unchanged = await prisma.activity.findUniqueOrThrow({
 		where: { id: bobsActivity.id }
@@ -600,9 +605,7 @@ test("create and modify refuse new Activities that double-book the worker", asyn
 				activitiesToCreate: [overlapping]
 			}
 		})
-	).rejects.toThrow(
-		"This time overlaps with an activity for Jane Citizen (09:00 - 10:00)"
-	);
+	).rejects.toMatchObject({ code: "CONFLICT" });
 	await expect(
 		caller.invoice.modify({
 			id: invoice.id,
@@ -612,7 +615,7 @@ test("create and modify refuse new Activities that double-book the worker", asyn
 				activitiesToCreate: [doubledUp]
 			}
 		})
-	).rejects.toThrow("Two of these activities overlap");
+	).rejects.toMatchObject({ code: "CONFLICT" });
 
 	expect(await prisma.activity.count()).toBe(1);
 	expect(await prisma.invoice.count()).toBe(1);
@@ -652,7 +655,10 @@ test("create and modify refuse a new per-km Activity with no distance, and an ho
 				activitiesToCreate: [timedPerKm]
 			}
 		})
-	).rejects.toThrow("A per-km Activity needs a distance");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/distance/)
+	});
 	await expect(
 		caller.invoice.modify({
 			id: invoice.id,
@@ -662,7 +668,10 @@ test("create and modify refuse a new per-km Activity with no distance, and an ho
 				activitiesToCreate: [distanceOnlyHourly]
 			}
 		})
-	).rejects.toThrow("An hourly Activity needs a start and end time");
+	).rejects.toMatchObject({
+		code: "BAD_REQUEST",
+		message: expect.stringMatching(/start and end time/)
+	});
 
 	expect(await prisma.activity.count()).toBe(1);
 	expect(await prisma.invoice.count()).toBe(1);

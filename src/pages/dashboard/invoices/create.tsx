@@ -1,21 +1,16 @@
-import { CreateAllInvoices } from "@/components/invoices/create-all-invoices";
 import CreateInvoiceForm from "@/components/invoices/invoice-form";
+import { deliveredPendingByClient } from "@/components/invoices/pending-by-client";
 import Layout from "@/components/shared/layout";
 import { InvoiceSchema } from "@/schema/invoice-schema";
 import { ActivityPendingOutput } from "@/server/api/routers/activity-router";
-import { isAfterToday } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
-/** Clients with Pending Activities up to today, alphabetical by name. */
 const pendingClientIds = (pending: ActivityPendingOutput) =>
-	Object.entries(pending)
-		.filter(([, activities]) => activities.some((a) => !isAfterToday(a.date)))
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([, [activity]]) => activity.client?.id);
+	deliveredPendingByClient(pending).map(({ client }) => client.id);
 
 const CreateInvoice = () => {
 	const router = useRouter();
@@ -27,8 +22,7 @@ const CreateInvoice = () => {
 	const createInvoiceMutation = trpc.invoice.create.useMutation();
 	const { data: pending } = trpc.activity.pending.useQuery();
 
-	/** Resolves false when the server refuses the invoice. */
-	async function createInvoice(invoiceData: InvoiceSchema) {
+	async function createInvoiceUnlessRefused(invoiceData: InvoiceSchema) {
 		try {
 			await createInvoiceMutation.mutateAsync({ invoice: invoiceData });
 		} catch (error) {
@@ -44,11 +38,11 @@ const CreateInvoice = () => {
 	}
 
 	async function onSubmit(invoiceData: InvoiceSchema) {
-		if (await createInvoice(invoiceData)) router.back();
+		if (await createInvoiceUnlessRefused(invoiceData)) router.back();
 	}
 
 	async function onSubmitAndNext(invoiceData: InvoiceSchema) {
-		if (!(await createInvoice(invoiceData))) return;
+		if (!(await createInvoiceUnlessRefused(invoiceData))) return;
 		const [next] = pendingClientIds(
 			await trpcUtils.activity.pending.fetch()
 		).filter((id) => id !== invoiceData.clientId);
@@ -62,13 +56,6 @@ const CreateInvoice = () => {
 			<Head>
 				<title>Create Invoice | Melvin</title>
 			</Head>
-			{pending && (
-				<CreateAllInvoices
-					pending={pending}
-					onDone={() => router.push("/dashboard/invoices")}
-				/>
-			)}
-			{/* Mounts once Pending and ?client= are known, so it opens on the right Client. */}
 			{pending && router.isReady && (
 				<CreateInvoiceForm
 					key={nextClientId}

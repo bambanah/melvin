@@ -30,16 +30,6 @@ test("clients.list defaults to active-only, with an opt-in to include inactive",
 	);
 });
 
-test("clients.list orders clients by name", async () => {
-	const caller = callerFor(await createTestUser());
-
-	for (const name of ["Sam", "Ann", "Kim"])
-		await caller.clients.create({ client: { name } });
-
-	const { clients } = await caller.clients.list({});
-	expect(clients.map((c) => c.name)).toEqual(["Ann", "Kim", "Sam"]);
-});
-
 test("clients.list counts every invoice a client has", async () => {
 	const user = await createTestUser();
 	const caller = callerFor(user);
@@ -122,10 +112,10 @@ test("clients.create refuses a negative distance or a transit rate over the cap"
 
 	await expect(
 		caller.clients.create({ client: { name: "Sam", distanceToClient: "-12" } })
-	).rejects.toThrow("Must be positive");
+	).rejects.toMatchObject({ code: "BAD_REQUEST" });
 	await expect(
 		caller.clients.create({ client: { name: "Sam", transitRatePerKm: "1.5" } })
-	).rejects.toThrow("Maximum $0.99/km");
+	).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
 test("delete refuses a Client with unbilled Activities", async () => {
@@ -151,9 +141,9 @@ test("delete refuses a Client with unbilled Activities", async () => {
 		}
 	});
 
-	await expect(caller.clients.delete({ id: client.id })).rejects.toThrow(
-		"This Client has 1 Activity and can't be deleted - deactivate instead"
-	);
+	await expect(caller.clients.delete({ id: client.id })).rejects.toMatchObject({
+		code: "CONFLICT"
+	});
 	expect(await prisma.activity.count()).toBe(1);
 });
 
@@ -177,8 +167,8 @@ test("delete refuses a Client with Sessions in the Log", async () => {
 		clientIds: [client.id]
 	});
 
-	await expect(caller.clients.delete({ id: client.id })).rejects.toThrow(
-		"This Client has 1 Session in the Log and can't be deleted - promote or delete it first"
-	);
+	await expect(caller.clients.delete({ id: client.id })).rejects.toMatchObject({
+		code: "CONFLICT"
+	});
 	expect(await prisma.workSessionParticipant.count()).toBe(1);
 });

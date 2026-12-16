@@ -33,7 +33,6 @@ export const parseUtcTime = (time: string | undefined): Date =>
 		? new Date(NaN)
 		: parse(time, "HH:mm", new TZDate(0, "UTC"), { in: tz("UTC") });
 
-/** A stored time as an `HH:mm` wall-clock string, e.g. "14:35". */
 export const toHHmm = (time: Date) => format(utcDate(time), "HH:mm");
 
 export function getDuration(startTime: Date, endTime: Date): number {
@@ -80,8 +79,7 @@ export const formatDuration = (duration: number) => {
 
 const HOLIDAYS = new Set(["01/01", "26/01", "25/04", "25/12", "26/12"]);
 
-/** Easter Sunday, by the anonymous Gregorian algorithm. */
-const easterSunday = (year: number) => {
+const easterSundayByAnonymousGregorianAlgorithm = (year: number) => {
 	const a = year % 19;
 	const b = Math.floor(year / 100);
 	const c = year % 100;
@@ -99,12 +97,11 @@ const easterSunday = (year: number) => {
 	return new Date(year, month - 1, day);
 };
 
-/** Holidays observed on the next free weekday when they fall on a weekend. */
-const SUBSTITUTED = ["01/01", "26/01", "25/12", "26/12"];
+const HOLIDAYS_MOVED_OFF_WEEKENDS = ["01/01", "26/01", "25/12", "26/12"];
 
-const substituteHolidays = (year: number) => {
+const weekendHolidaySubstitutes = (year: number) => {
 	const taken: Date[] = [];
-	for (const key of SUBSTITUTED) {
+	for (const key of HOLIDAYS_MOVED_OFF_WEEKENDS) {
 		let date = parse(`${key}/${year}`, "dd/MM/yyyy", new Date());
 		if (!isWeekend(date)) continue;
 		do date = addDays(date, 1);
@@ -118,20 +115,16 @@ const substituteHolidays = (year: number) => {
 	return taken;
 };
 
-/**
- * National public holidays: fixed dates, their weekend substitutes, and Good
- * Friday and Easter Monday.
- */
 export function isHoliday(date: Date | string) {
 	const day = new Date(date);
 	if (HOLIDAYS.has(format(day, "dd/MM"))) return true;
 	const year = day.getFullYear();
-	const easter = easterSunday(year);
-	return [
-		addDays(easter, -2),
-		addDays(easter, 1),
-		...substituteHolidays(year)
-	].some((holiday) => isSameDay(day, holiday));
+	const easterSunday = easterSundayByAnonymousGregorianAlgorithm(year);
+	const goodFriday = addDays(easterSunday, -2);
+	const easterMonday = addDays(easterSunday, 1);
+	return [goodFriday, easterMonday, ...weekendHolidaySubstitutes(year)].some(
+		(holiday) => isSameDay(day, holiday)
+	);
 }
 
 /**
@@ -145,9 +138,10 @@ export const stripTimezone = (date: Date) => {
 	);
 };
 
-/** Whether a stored date falls after today, i.e. the work isn't delivered yet. */
+export const todayDate = () => stripTimezone(new Date());
+
 export const isAfterToday = (date: Date | string) =>
-	new Date(date) > stripTimezone(new Date());
+	new Date(date) > todayDate();
 
 /** A stored time span, e.g. "2:35pm - 4:35pm". */
 export const formatTimeSpan = (startTime: Date, endTime: Date) =>

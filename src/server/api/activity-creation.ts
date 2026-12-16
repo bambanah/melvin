@@ -1,9 +1,8 @@
 // The one path that creates a batch of Activities and assembles them into a
-// Trip. The manual multi-activity form (`activity.bulkAdd`), Log Promotion
-// (`log.promoteDay`) and Regular Time (`regularTime.applyToDates`) all write
-// through here, so the overlap check, the Activities, the Trip, its
-// inter-client legs, and the Provider Travel allocated onto each Activity are
-// always produced by the same code - no path can leave a Trip in
+// Trip. Both the manual multi-activity form (`activity.bulkAdd`) and Log
+// Promotion (`log.promoteDay`) write through here, so the Activities, the
+// Trip, its inter-client legs, and the Provider Travel allocated onto each
+// Activity are always produced by the same code - no path can leave a Trip in
 // the database whose transit was never allocated.
 //
 // Callers keep the policy that is genuinely theirs: which Activities exist,
@@ -89,8 +88,7 @@ export interface TravelPlan {
  * transit was entered by hand rather than derived.
  *
  * Runs entirely inside the caller's transaction: a batch either lands whole,
- * with its Trip and allocated travel, or not at all. A batch that overlaps an
- * existing Activity, or itself, is refused with CONFLICT.
+ * with its Trip and allocated travel, or not at all.
  */
 export async function createActivityBatch(
 	tx: Prisma.TransactionClient,
@@ -178,7 +176,6 @@ export async function createActivityBatch(
 	};
 }
 
-/** Refuses `drafts` with CONFLICT if any overlaps an existing Activity or another draft. */
 export async function assertNoOverlap(
 	tx: Prisma.TransactionClient,
 	ownerId: string,
@@ -216,10 +213,6 @@ export async function assertNoOverlap(
 	}
 }
 
-/**
- * Refuses an Activity missing what its Support Item bills on - a distance for
- * a per-km item, a time span for an hourly one - since it would bill $0.
- */
 export async function assertBillableAmounts(
 	owned: ReturnType<typeof ownedDb>,
 	activities: {

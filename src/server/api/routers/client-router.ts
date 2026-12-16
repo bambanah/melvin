@@ -22,8 +22,7 @@ const defaultClientSelect = {
 	}
 };
 
-// A blank field clears the stored value; an absent one keeps it.
-const optionalNumberUpdate = (value: string | undefined) =>
+const blankClearsAbsentKeeps = (value: string | undefined) =>
 	value === undefined ? undefined : value === "" ? null : parseFloat(value);
 
 export const clientRouter = router({
@@ -199,11 +198,15 @@ export const clientRouter = router({
 				},
 				data: {
 					...input.client,
-					distanceToClient: optionalNumberUpdate(input.client.distanceToClient),
-					travelTimeToClient: optionalNumberUpdate(
+					distanceToClient: blankClearsAbsentKeeps(
+						input.client.distanceToClient
+					),
+					travelTimeToClient: blankClearsAbsentKeeps(
 						input.client.travelTimeToClient
 					),
-					transitRatePerKm: optionalNumberUpdate(input.client.transitRatePerKm)
+					transitRatePerKm: blankClearsAbsentKeeps(
+						input.client.transitRatePerKm
+					)
 				}
 			});
 
@@ -232,27 +235,24 @@ export const clientRouter = router({
 				});
 			}
 
-			// The schema cascade-deletes Activity rows on Client delete, which
-			// would silently drop unbilled work and lines on draft invoices.
-			const activityCount = await ctx.prisma.activity.count({
+			const cascadedActivityCount = await ctx.prisma.activity.count({
 				where: { clientId: input.id }
 			});
-			if (activityCount > 0) {
+			if (cascadedActivityCount > 0) {
 				throw new TRPCError({
 					code: "CONFLICT",
-					message: `This Client has ${activityCount} ${activityCount === 1 ? "Activity" : "Activities"} and can't be deleted - deactivate instead`
+					message: `This Client has ${cascadedActivityCount} ${cascadedActivityCount === 1 ? "Activity" : "Activities"} and can't be deleted - deactivate instead`
 				});
 			}
 
-			// Sessions leave the Log only on Promotion, so any left are captured
-			// work the cascade would silently drop.
-			const sessionCount = await ctx.prisma.workSessionParticipant.count({
-				where: { clientId: input.id }
-			});
-			if (sessionCount > 0) {
+			const unpromotedSessionCount =
+				await ctx.prisma.workSessionParticipant.count({
+					where: { clientId: input.id }
+				});
+			if (unpromotedSessionCount > 0) {
 				throw new TRPCError({
 					code: "CONFLICT",
-					message: `This Client has ${sessionCount} ${sessionCount === 1 ? "Session in the Log and can't be deleted - promote or delete it first" : "Sessions in the Log and can't be deleted - promote or delete them first"}`
+					message: `This Client has ${unpromotedSessionCount} ${unpromotedSessionCount === 1 ? "Session in the Log and can't be deleted - promote or delete it first" : "Sessions in the Log and can't be deleted - promote or delete them first"}`
 				});
 			}
 

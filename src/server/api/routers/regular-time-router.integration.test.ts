@@ -193,9 +193,7 @@ test("applying a Regular Time is refused when it overlaps an Activity already lo
 			clientId: client.id,
 			dates: [new Date("2024-03-04"), new Date("2024-03-11")]
 		})
-	).rejects.toThrow(
-		"This time overlaps with an activity for Sam (15:00 - 17:00)"
-	);
+	).rejects.toThrow(/overlaps/i);
 	expect(await listed(caller)).toHaveLength(1);
 });
 
@@ -254,7 +252,6 @@ test("clashes names the dates where the Regular Time overlaps another Client's A
 	const otherClient = await caller.clients.create({ client: { name: "Sam" } });
 	await setRegularTime(caller, client.id, supportItem.id, false);
 
-	// The Regular Time is 14:35 - 16:35.
 	const addOn = (
 		clientId: string,
 		date: string,
@@ -270,16 +267,22 @@ test("clashes names the dates where the Regular Time overlaps another Client's A
 				endTime
 			}
 		});
-	await addOn(otherClient.id, "2024-03-04", "14:00", "15:00");
-	await addOn(otherClient.id, "2024-03-05", "13:35", "14:35");
-	await addOn(client.id, "2024-03-06", "14:00", "15:00");
+	const overlapsRegularStart = "2024-03-04";
+	const endsAsRegularStarts = "2024-03-05";
+	const sameClientOverlap = "2024-03-06";
+	await addOn(otherClient.id, overlapsRegularStart, "14:00", "15:00");
+	await addOn(otherClient.id, endsAsRegularStarts, "13:35", "14:35");
+	await addOn(client.id, sameClientOverlap, "14:00", "15:00");
 
 	const clashes = await caller.regularTime.clashes({
 		clientId: client.id,
-		dates: ["2024-03-04", "2024-03-05", "2024-03-06"].map((d) => new Date(d))
+		dates: [overlapsRegularStart, endsAsRegularStarts, sameClientOverlap].map(
+			(d) => new Date(d)
+		)
 	});
 
-	expect(clashes).toEqual({ "2024-03-04": "Overlaps Sam 2:00pm - 3:00pm" });
+	expect(Object.keys(clashes)).toEqual([overlapsRegularStart]);
+	expect(clashes[overlapsRegularStart]).toMatch(/Sam/);
 });
 
 test("list offers only active Clients that have a Regular Time", async () => {

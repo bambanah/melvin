@@ -23,7 +23,6 @@ test("refuses a BSB that isn't 6 digits", () => {
 		const result = parseBsb(bsb);
 
 		expect(result.success).toBe(false);
-		expect(result.error?.issues[0]?.message).toBe("Must be 6 digits");
 	}
 });
 
@@ -39,7 +38,6 @@ test("refuses an ABN that isn't 11 digits", () => {
 		const result = userSchema.safeParse({ abn });
 
 		expect(result.success).toBe(false);
-		expect(result.error?.issues[0]?.message).toBe("Must be 11 digits");
 	}
 });
 

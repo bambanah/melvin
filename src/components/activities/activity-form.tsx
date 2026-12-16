@@ -19,8 +19,11 @@ import {
 	PopoverContent,
 	PopoverTrigger
 } from "@/components/ui/popover";
-import { InvoiceStatus } from "@/generated/browser";
-import { stripTimezone, toHHmm, utcDate } from "@/lib/date-utils";
+import {
+	LockedInvoiceBanner,
+	isLockedInvoice
+} from "@/components/shared/locked-invoice";
+import { isAfterToday, stripTimezone, toHHmm, utcDate } from "@/lib/date-utils";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { ActivitySchema, activitySchema } from "@/schema/activity-schema";
@@ -33,20 +36,18 @@ import {
 	standaloneTravelDefaults,
 	toActivityPayload
 } from "@/components/activities/activity-form-model";
+import { WeekendRateWarning, weekendRateWarning } from "./weekend-rate-warning";
 import { ActivityByIdOutput } from "@/server/api/routers/activity-router";
 import { SupportItemListOutput } from "@/server/api/routers/support-item-router";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format, getDay } from "date-fns";
+import { format } from "date-fns";
 import {
 	AlertTriangle,
 	CalendarIcon,
 	ChevronDown,
-	FileText,
 	Link2,
-	Lock,
 	Unlink
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -59,7 +60,6 @@ interface Props {
 		tripId?: string | null;
 		trip?: { id: string } | null;
 	};
-	/** A new Activity's starting values, copied from another Activity */
 	template?: ExistingActivityValues;
 }
 
@@ -117,13 +117,10 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 	const selectedSupportItem = supportItems?.find((i) => i.id === supportItemId);
 	const selectedRateType = selectedSupportItem?.rateType;
 
-	// Without a weekend code, billing falls back to the weekday code.
 	const date = form.watch("date");
-	const day = date ? getDay(utcDate(date)) : undefined;
-	const missingWeekendCode =
-		selectedSupportItem &&
-		((day === 6 && !selectedSupportItem.saturdayCode && "Saturday") ||
-			(day === 0 && !selectedSupportItem.sundayCode && "Sunday"));
+	const weekendWarning =
+		date &&
+		weekendRateWarning(selectedSupportItem, utcDate(date), "this Activity");
 
 	const { data: client, isFetching: isFetchingClient } =
 		trpc.clients.byId.useQuery({ id: clientId }, { enabled: !!clientId });
@@ -141,8 +138,7 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 	// overwrite both an existing Activity's saved travel and any manual override
 	// typed here.
 	const autoFilledClientId = useRef(existingActivity?.client?.id ?? null);
-	// Set when the Client's Regular Time filled the form and doesn't claim travel
-	const noTravelClientId = useRef<string | null>(null);
+	const regularTimeWithoutTravelClientId = useRef<string | null>(null);
 
 	useEffect(() => {
 		if (!clientId) {
@@ -159,17 +155,16 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 
 		autoFilledClientId.current = clientId;
 		const travel = standaloneTravelDefaults(
-			noTravelClientId.current === clientId ? null : client
+			regularTimeWithoutTravelClientId.current === clientId ? null : client
 		);
 		form.setValue("transitDistance", travel.transitDistance);
 		form.setValue("transitDuration", travel.transitDuration);
 	}, [client, clientId, form, isFetchingClient]);
 
-	// An Activity with no times yet starts from the Client's Regular Time
 	const prefillRegularTime = useCallback(
 		(id: string) => {
 			const regularTime = regularTimes?.find((rt) => rt.clientId === id);
-			noTravelClientId.current = null;
+			regularTimeWithoutTravelClientId.current = null;
 			if (
 				!regularTime ||
 				form.getValues("startTime") ||
@@ -179,12 +174,12 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 			form.setValue("startTime", toHHmm(regularTime.startTime));
 			form.setValue("endTime", toHHmm(regularTime.endTime));
 			form.setValue("supportItemId", regularTime.supportItemId);
-			if (!regularTime.claimsTravel) noTravelClientId.current = id;
+			if (!regularTime.claimsTravel)
+				regularTimeWithoutTravelClientId.current = id;
 		},
 		[form, regularTimes]
 	);
 
-	// Opened from a Client-filtered list, a new Activity starts on that Client
 	const clientParam = existingActivity ? null : searchParams?.get("client");
 	const appliedClientParam = useRef(false);
 	useEffect(() => {
@@ -195,8 +190,6 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 		prefillRegularTime(clientParam);
 	}, [clientParam, form, prefillRegularTime, regularTimes]);
 
-	// Returning the save keeps the submit button disabled while it runs, and the
-	// server's message (an overlap, or a sent invoice) tells the user what to fix.
 	const onSubmit = async (data: ActivitySchema) => {
 		const activityData = toActivityPayload(
 			data,
@@ -235,33 +228,13 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 
 	const isInTrip = existingActivity?.tripId != null;
 	const isInvoiced = existingActivity && "invoice" in existingActivity;
-	// The server refuses edits until the invoice is amended (ADR 0004).
-	const lockedInvoice =
-		existingActivity?.invoice &&
-		existingActivity.invoice.status !== InvoiceStatus.CREATED
-			? existingActivity.invoice
-			: undefined;
 
-	if (lockedInvoice) {
+	if (isLockedInvoice(existingActivity?.invoice)) {
 		return (
-			<div className="flex w-full flex-col items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
-				<div className="flex items-center gap-2">
-					<Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-					<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-						This Activity is on {lockedInvoice.displayInvoiceNo}, which is{" "}
-						{lockedInvoice.status.toLowerCase()}
-					</p>
-				</div>
-				<p className="text-sm text-amber-800 dark:text-amber-200">
-					Amend the invoice to make changes to this Activity.
-				</p>
-				<Button asChild variant="outline" size="sm">
-					<Link href={`/dashboard/invoices/${lockedInvoice.id}`}>
-						<FileText />
-						Open {lockedInvoice.displayInvoiceNo}
-					</Link>
-				</Button>
-			</div>
+			<LockedInvoiceBanner
+				invoice={existingActivity.invoice}
+				subject="Activity"
+			/>
 		);
 	}
 
@@ -349,7 +322,7 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 												field.onChange(stripTimezone(day));
 											}}
 											disabled={(date) =>
-												date > stripTimezone(new Date()) ||
+												isAfterToday(date) ||
 												date < stripTimezone(new Date("1900-01-01"))
 											}
 										/>
@@ -361,11 +334,8 @@ const ActivityForm = ({ existingActivity, template }: Props) => {
 					/>
 				</div>
 
-				{missingWeekendCode && (
-					<p className="flex w-full items-center gap-2 text-sm text-amber-700">
-						<AlertTriangle className="size-4 shrink-0" />
-						{`${selectedSupportItem.description} has no ${missingWeekendCode} code, so this Activity bills a weekday rate.`}
-					</p>
+				{weekendWarning && (
+					<WeekendRateWarning warning={weekendWarning} className="w-full" />
 				)}
 
 				{selectedRateType === "KM" ? (

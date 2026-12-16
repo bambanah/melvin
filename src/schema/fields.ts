@@ -28,14 +28,12 @@ export const optionalRate = numberFromInput()
 	.multipleOf(0.01, TOO_MANY_DECIMALS_MESSAGE)
 	.optional();
 
-/** An {@link optionalRate} where a blank input clears the rate rather than coercing to $0. */
 export const clearableRate = z
 	.union([z.string(), z.number()])
 	.nullish()
 	.transform((v) => (v === "" ? null : v))
 	.pipe(optionalRate.nullable());
 
-/** An optional non-negative amount typed into a text field; blank is allowed. */
 export const optionalAmount = (max?: { value: number; message: string }) =>
 	z
 		.string()
@@ -51,3 +49,5 @@ export const requiredDate = (message: string) =>
 	z.date({
 		error: (issue) => (issue.input === undefined ? message : undefined)
 	});
+
+export const providerToday = z.date();

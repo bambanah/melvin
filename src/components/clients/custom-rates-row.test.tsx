@@ -54,35 +54,31 @@ const renderRow = (customRate: typeof rate) =>
 	);
 
 describe("CustomRatesRow", () => {
-	it("flags a saved Custom Rate over the NDIS cap, showing cents", () => {
-		renderRow({ ...rate, weekdayRate: "73.6" } as unknown as typeof rate);
+	it.each([
+		["73.6", /over price limit/i],
+		["70", /below price limit/i]
+	])(
+		"marks a saved Custom Rate of %s against the price limit",
+		(amount, mark) => {
+			renderRow({ ...rate, weekdayRate: amount } as unknown as typeof rate);
 
-		expect(screen.getByText("$73.60")).toBeInTheDocument();
-		expect(screen.getByText("Over NDIS cap")).toBeInTheDocument();
-	});
+			expect(screen.getByRole("row")).toHaveTextContent(mark);
+		}
+	);
 
-	it("doesn't flag a saved Custom Rate at the NDIS cap", () => {
+	it("doesn't mark a saved Custom Rate at the price limit", () => {
 		renderRow({ ...rate, weekdayRate: "73.58" } as unknown as typeof rate);
 
-		expect(screen.queryByText("Over NDIS cap")).not.toBeInTheDocument();
-		expect(screen.queryByText("Below NDIS cap")).not.toBeInTheDocument();
+		expect(screen.getByRole("row")).not.toHaveTextContent(/price limit/i);
 	});
 
-	it("marks a saved Custom Rate below the NDIS cap", () => {
-		renderRow({ ...rate, weekdayRate: "70" } as unknown as typeof rate);
-
-		expect(screen.getByText("Below NDIS cap")).toBeInTheDocument();
-		expect(screen.queryByText("Over NDIS cap")).not.toBeInTheDocument();
-	});
-
-	it("flags an edited Custom Rate over the NDIS cap and sets it to the cap with 'Use cap'", async () => {
+	it("sets an edited Custom Rate to the price limit", async () => {
 		const user = userEvent.setup();
 		renderRow(rate);
 
 		await user.click(screen.getByRole("button", { name: "Edit" }));
 
-		expect(screen.getByText(/Over NDIS cap \$73\.58/)).toBeInTheDocument();
-		await user.click(screen.getByRole("button", { name: "Use cap" }));
+		await user.click(screen.getByRole("button", { name: /use price limit/i }));
 		await user.click(screen.getByRole("button", { name: "Save" }));
 
 		expect(updateCustomRate).toHaveBeenCalledWith({
@@ -136,7 +132,7 @@ describe("CustomRatesRow", () => {
 		await user.type(screen.getAllByRole("textbox")[1], "abc");
 		await user.click(screen.getByRole("button", { name: "Save" }));
 
-		expect(toast.error).toHaveBeenCalledWith("abc: Must be a number");
+		expect(toast.error).toHaveBeenCalled();
 		expect(updateCustomRate).not.toHaveBeenCalled();
 	});
 

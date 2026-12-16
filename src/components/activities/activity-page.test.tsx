@@ -66,9 +66,7 @@ describe("ActivityPage", () => {
 		render(<ActivityPage activityId="a1" />);
 
 		expect(
-			screen
-				.getByRole("link", { name: "Amend INV-7 to edit" })
-				.getAttribute("href")
+			screen.getByRole("link", { name: /amend/i }).getAttribute("href")
 		).toBe("/dashboard/invoices/i1");
 		expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
 		expect(screen.queryByText("Delete")).toBeNull();

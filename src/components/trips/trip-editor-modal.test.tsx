@@ -30,7 +30,7 @@ const tripActivity = (id: string, hour: number, status: string) => ({
 		transitRatePerKm: null
 	},
 	supportItem: { isGroup: false },
-	invoice: { id: "i1", invoiceNo: "INV-7", status }
+	invoice: { id: "i1", invoiceNo: "INV-7", status, versions: [] }
 });
 
 const renderTrip = (status: string) =>
@@ -66,7 +66,7 @@ describe("TripEditorModal", () => {
 		renderTrip("SENT");
 
 		expect(
-			screen.getByRole("link", { name: "Open INV-7" }).getAttribute("href")
+			screen.getByRole("link", { name: /INV-7/ }).getAttribute("href")
 		).toBe("/dashboard/invoices/i1");
 		expect(screen.queryByRole("button", { name: "Delete Trip" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
@@ -79,7 +79,9 @@ describe("TripEditorModal create mode", () => {
 		const activity = (id: string, hour: number, status: string | null) => ({
 			...tripActivity(id, hour, status ?? "CREATED"),
 			tripId: null,
-			invoice: status ? { id: "i1", invoiceNo: "INV-7", status } : null
+			invoice: status
+				? { id: "i1", invoiceNo: "INV-7", status, versions: [] }
+				: null
 		});
 
 		render(

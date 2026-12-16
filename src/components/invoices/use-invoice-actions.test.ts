@@ -55,9 +55,7 @@ describe("useSendAndDownloadInvoices", () => {
 
 		await result.current(["inv1", "inv2"]);
 
-		expect(toastError).toHaveBeenCalledWith(
-			"INV-1 was sent, but its PDF failed to download - download it from the invoice page"
-		);
+		expect(toastError).toHaveBeenCalledWith(expect.stringContaining("INV-1"));
 		expect(downloadOrSharePdf).toHaveBeenCalledWith(
 			"data:application/pdf;base64,",
 			"INV-2.pdf"

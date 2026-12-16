@@ -54,28 +54,12 @@ vi.mock("@/lib/trpc", () => ({
 import SupportItemList from "./support-item-list";
 
 describe("SupportItemList", () => {
-	it("flags an item with any Day Rate over its NDIS cap", () => {
+	it("marks each item's Day Rates against their price limits", () => {
 		render(<SupportItemList />);
 
-		expect(screen.getByRole("link", { name: /Item over/ })).toHaveTextContent(
-			"Over NDIS cap"
-		);
-		expect(
-			screen.getByRole("link", { name: /Item under/ })
-		).not.toHaveTextContent("Over NDIS cap");
-	});
-
-	it("marks an item with a Day Rate below its NDIS cap, so a price guide rise shows", () => {
-		render(<SupportItemList />);
-
-		expect(screen.getByRole("link", { name: /Item under/ })).toHaveTextContent(
-			"Below NDIS cap"
-		);
-		expect(
-			screen.getByRole("link", { name: /Item capped/ })
-		).not.toHaveTextContent("NDIS cap");
-		expect(
-			screen.getByRole("link", { name: /Item over/ })
-		).not.toHaveTextContent("Below NDIS cap");
+		const row = (name: RegExp) => screen.getByRole("link", { name });
+		expect(row(/Item over/)).toHaveTextContent(/over price limit/i);
+		expect(row(/Item under/)).toHaveTextContent(/below price limit/i);
+		expect(row(/Item capped/)).not.toHaveTextContent(/price limit/i);
 	});
 });

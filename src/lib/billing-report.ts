@@ -61,7 +61,6 @@ export interface TravelTotal {
 	total: number;
 }
 
-/** Dates are `yyyy-MM-dd`, ready for a spreadsheet. */
 export interface InvoiceRow {
 	invoiceNo: string;
 	date: string;
