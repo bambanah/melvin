@@ -10,7 +10,7 @@ A pnpm monorepo. `apps/web` is the Next.js app; `packages/domain` (`@melvin/doma
 
 `packages/contract` (`@melvin/contract`) is the oRPC contract every client calls: each procedure's name, input and output as zod schemas, plus the form schemas they reuse. It depends only on `packages/domain`. Change it additively only - new inputs optional, outputs only gain fields, no procedure renamed or removed while a supported app build still calls it.
 
-`packages/db` (`@melvin/db`) owns the Drizzle schema, its relations, the migrations and the pooled `pg` client. Change the schema in `packages/db/src/schema.ts`, then run `pnpm --filter @melvin/db db:generate` to write the migration. Client apps never depend on it.
+`packages/db` (`@melvin/db`) owns the Drizzle schema, its relations, the migrations and the pooled `pg` client. Change the schema in `packages/db/src/schema.ts`, then run `pnpm --filter @melvin/db db:generate` to write the migration. Client apps never depend on it; in `apps/web` only database-backed tests import it, and ESLint enforces that.
 
 `packages/api` (`@melvin/api`) implements the contract with `@melvin/db` and better-auth, and owns the seed. It imports no Next or React, so a standalone server can host it; the Next app mounts it at `/api/rpc` and calls it through the oRPC client with TanStack Query.
 

@@ -92,11 +92,7 @@ export const supportItemRouter = {
 		const [supportItem] = await ctx.db
 			.insert(supportItemTable)
 			.values({
-				...input.supportItem,
-				weekdayRate: toDecimal(input.supportItem.weekdayRate),
-				weeknightRate: toDecimal(input.supportItem.weeknightRate),
-				saturdayRate: toDecimal(input.supportItem.saturdayRate),
-				sundayRate: toDecimal(input.supportItem.sundayRate),
+				...toDecimalRates(input.supportItem),
 				ownerId: ctx.session.user.id
 			})
 			.returning();
@@ -227,11 +223,7 @@ export const supportItemRouter = {
 		const [supportItem] = await ctx.db
 			.update(supportItemTable)
 			.set({
-				...input.supportItem,
-				weekdayRate: toDecimal(input.supportItem.weekdayRate),
-				weeknightRate: toDecimal(input.supportItem.weeknightRate),
-				saturdayRate: toDecimal(input.supportItem.saturdayRate),
-				sundayRate: toDecimal(input.supportItem.sundayRate)
+				...toDecimalRates(input.supportItem)
 			})
 			.where(eq(supportItemTable.id, input.supportItem.id))
 			.returning();

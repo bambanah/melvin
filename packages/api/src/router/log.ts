@@ -126,7 +126,6 @@ const dayWindow = (date: Date) => {
 	return and(gte(workSession.startAt, from), lt(workSession.startAt, to));
 };
 
-/** Reads a Session by id in the shape every Log procedure returns. */
 async function loadSession(db: DbExecutor, id: string) {
 	const loaded = await db.query.workSession.findFirst({
 		...workSessionQuery,

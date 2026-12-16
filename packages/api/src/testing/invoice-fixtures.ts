@@ -13,10 +13,6 @@ import type { InvoicePdfData } from "../pdf/pdf-generation";
 /**
  * Hand-authored invoice fixtures for the PDF golden-master tests.
  *
- * Each fixture is shaped exactly like the invoice and user rows
- * `loadInvoiceForPdf` reads: the invoice with its client and its activities,
- * each with its support item (and that item's rates) and transport items.
- *
  * All values are fixed literals — no faker, no dates derived from "now" —
  * so the generated PDFs are byte-stable in content across runs.
  */
@@ -43,10 +39,8 @@ export interface InvoiceFixture {
 
 const FIXED_TIMESTAMP = new Date("2023-01-01T00:00:00.000Z");
 
-/** A calendar date stored the way the database returns a `date` column. */
 const day = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
-/** A time-of-day stored the way the database returns a `time` column. */
 const time = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00.000Z`);
 
 const makeUser = (

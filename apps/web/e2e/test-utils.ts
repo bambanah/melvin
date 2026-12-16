@@ -163,8 +163,6 @@ async function insertActivity(
 	return created;
 }
 
-/** Inserts an invoice and its activities, then reads it back with everything
- * the billing totals need. */
 async function seedInvoice(
 	values: typeof invoiceTable.$inferInsert,
 	activities: SeedActivity[]
@@ -204,7 +202,7 @@ async function seedInvoice(
  * Seeds a fixed-content invoice exercising every PDF pricing branch: custom
  * client rates, provider travel, activity based transport, and a KM item.
  *
- * Everything is written directly to the database — the invoice-create UI path
+ * Everything is written directly to the database - the invoice-create UI path
  * cannot persist transport items (invoice-schema's `activitiesToCreate`
  * omits them), so seeding through the UI is not an option.
  */

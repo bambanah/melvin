@@ -155,7 +155,7 @@ const transitColumns = (client: Client | null) => {
 	};
 };
 
-const generateNestedWriteForActivities = (
+const activityRowsFor = (
 	activitiesToCreate: InvoiceSchema["activitiesToCreate"],
 	client: Client,
 	ownerId: string,
@@ -184,7 +184,7 @@ const generateNestedWriteForActivities = (
 		}
 	);
 
-const generateNestedWriteForGroupActivities = (
+const groupMirrorActivityRows = (
 	activitiesToCreate: InvoiceSchema["activitiesToCreate"],
 	ownerId: string,
 	clients: Client[]
@@ -315,7 +315,7 @@ const createGroupMirrorActivities = async (
 		});
 	}
 
-	const rows = generateNestedWriteForGroupActivities(
+	const rows = groupMirrorActivityRows(
 		groupActivitiesToCreate,
 		ownerId,
 		clients
@@ -324,7 +324,6 @@ const createGroupMirrorActivities = async (
 	if (rows.length > 0) await db.insert(activityTable).values(rows);
 };
 
-/** Moves `activityIds` onto the invoice and inserts `activitiesToCreate`. */
 async function attachActivities(
 	db: DbExecutor,
 	invoiceId: string,
@@ -445,7 +444,11 @@ export const invoiceRouter = {
 										ctx.db
 											.select({ id: clientTable.id })
 											.from(clientTable)
-											.where(containsInsensitive(clientTable.name, search))
+											.where(
+												ctx.owned.client.where(
+													containsInsensitive(clientTable.name, search)
+												)
+											)
 									)
 								)
 							: undefined,
@@ -592,7 +595,7 @@ export const invoiceRouter = {
 				tx,
 				invoice.id,
 				inputInvoice.activityIds,
-				generateNestedWriteForActivities(
+				activityRowsFor(
 					inputInvoice.activitiesToCreate,
 					client,
 					ctx.session.user.id,
@@ -669,7 +672,7 @@ export const invoiceRouter = {
 				tx,
 				id,
 				inputInvoice.activityIds,
-				generateNestedWriteForActivities(
+				activityRowsFor(
 					inputInvoice.activitiesToCreate,
 					client,
 					ctx.session.user.id,

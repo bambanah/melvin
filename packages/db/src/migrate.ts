@@ -1,17 +1,17 @@
 import { config } from "dotenv";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Pool } from "pg";
+import { Client } from "pg";
 
 export const migrationsFolder = path.join(import.meta.dirname, "../migrations");
 
 const LAST_PRISMA_MIGRATION = "20261216090000_work_session_instants";
 
-type Executor = ReturnType<typeof drizzle>;
+type Executor = NodePgDatabase;
 
 async function tableExists(db: Executor, qualifiedName: string) {
 	const { rows } = await db.execute<{ exists: boolean }>(
@@ -66,14 +66,18 @@ async function adoptPrismaDatabase(db: Executor) {
 	`);
 }
 
+const MIGRATION_LOCK = 523_000_001;
+
 export async function runMigrations(connectionString: string) {
-	const pool = new Pool({ connectionString, max: 1 });
+	const client = new Client({ connectionString });
+	await client.connect();
 	try {
-		const db = drizzle({ client: pool });
+		const db = drizzle({ client });
+		await db.execute(sql`SELECT pg_advisory_lock(${MIGRATION_LOCK})`);
 		await adoptPrismaDatabase(db);
 		await migrate(db, { migrationsFolder });
 	} finally {
-		await pool.end();
+		await client.end();
 	}
 }
 
