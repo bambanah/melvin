@@ -1,5 +1,5 @@
 import { formatCurrency } from "@/lib/utils";
-import Link from "next/link";
+import { Link, type LinkOptions } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { rampOpacity, REPORT_SERIES_COLOR } from "./report-chart";
 
@@ -32,7 +32,7 @@ interface ShareRowProps {
 	share: number;
 	/** The largest total in the list. Omit for a row with no magnitude bar. */
 	max?: number;
-	href?: string;
+	link?: LinkOptions;
 }
 
 function RowBody({ label, sublabel, total, share, max }: ShareRowProps) {
@@ -63,9 +63,9 @@ function RowBody({ label, sublabel, total, share, max }: ShareRowProps) {
 export function ShareRow(props: ShareRowProps) {
 	const className = "flex flex-col gap-2 px-5 py-3.5";
 
-	return props.href ? (
+	return props.link ? (
 		<Link
-			href={props.href}
+			{...props.link}
 			className={`${className} hover:bg-muted/50 transition-colors`}
 		>
 			<RowBody {...props} />

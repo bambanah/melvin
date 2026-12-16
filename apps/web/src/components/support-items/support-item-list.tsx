@@ -27,7 +27,7 @@ function SupportItemList() {
 		<ListPage>
 			<ListPage.Header
 				title="Support Items"
-				createNewHref="/dashboard/support-items/create"
+				createNew={{ to: "/dashboard/support-items/create" }}
 			/>
 
 			<InfiniteList queryResult={queryResult} dataKey="supportItems">
@@ -38,7 +38,8 @@ function SupportItemList() {
 						return (
 							<ListPage.Item
 								key={supportItem.id}
-								href={`/dashboard/support-items/${supportItem.id}`}
+								to="/dashboard/support-items/$id"
+								params={{ id: supportItem.id }}
 							>
 								<div className="flex min-w-0 flex-col gap-1">
 									<span className="flex items-center gap-2">

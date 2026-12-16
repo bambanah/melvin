@@ -25,37 +25,12 @@ import {
 	Users,
 	Wallet
 } from "lucide-react";
-import Head from "next/head";
-import { useRouter } from "next/router";
-import { useCallback } from "react";
+import { DocumentTitle } from "@/components/shared/document-title";
+import { linkOptions } from "@tanstack/react-router";
 import { FinancialYearChart } from "./financial-year-chart";
 import { MonthlyTrendChart } from "./monthly-trend-chart";
 import { ShareRow, ShareRows } from "./share-rows";
 import { TravelBreakdown } from "./travel-breakdown";
-
-/**
- * The selected Financial Year lives in the URL, following the Invoice list's
- * filter pattern, so a year survives a refresh and can be linked to.
- */
-function useSelectedFinancialYear() {
-	const router = useRouter();
-	const raw =
-		typeof router.query.fy === "string" ? Number(router.query.fy) : NaN;
-	const financialYear = Number.isInteger(raw) ? raw : undefined;
-
-	const select = useCallback(
-		(year: number) => {
-			router.replace(
-				{ pathname: router.pathname, query: { fy: String(year) } },
-				undefined,
-				{ shallow: true }
-			);
-		},
-		[router]
-	);
-
-	return { financialYear, select };
-}
 
 function TotalBilledFact({
 	report,
@@ -117,8 +92,15 @@ function EmptyYear({ label }: { label: string }) {
 	);
 }
 
-export default function ReportsPage() {
-	const { financialYear, select } = useSelectedFinancialYear();
+interface Props {
+	financialYear?: number;
+	onFinancialYearChange: (financialYear: number) => void;
+}
+
+export default function ReportsPage({
+	financialYear,
+	onFinancialYearChange
+}: Props) {
 	const { data: report, error } = useQuery(
 		orpc.report.billing.queryOptions({
 			input: {
@@ -142,9 +124,7 @@ export default function ReportsPage() {
 
 	return (
 		<DetailPage>
-			<Head>
-				<title>{`Reports - ${selectedLabel} | Melvin`}</title>
-			</Head>
+			<DocumentTitle title={`Reports - ${selectedLabel} | Melvin`} />
 
 			<DetailHeader
 				eyebrow={selectedLabel}
@@ -152,7 +132,7 @@ export default function ReportsPage() {
 				actions={
 					<Select
 						value={String(report.selectedFinancialYear)}
-						onValueChange={(value) => select(Number(value))}
+						onValueChange={(value) => onFinancialYearChange(Number(value))}
 					>
 						<SelectTrigger className="h-9 w-36" aria-label="Financial year">
 							<SelectValue />
@@ -188,7 +168,7 @@ export default function ReportsPage() {
 				<FinancialYearChart
 					years={report.years}
 					selectedFinancialYear={report.selectedFinancialYear}
-					onSelect={select}
+					onSelect={onFinancialYearChange}
 				/>
 			</DetailSection>
 
@@ -213,7 +193,10 @@ export default function ReportsPage() {
 									total={client.total}
 									share={client.share}
 									max={maxClient}
-									href={`/dashboard/invoices?client=${client.clientId}`}
+									link={linkOptions({
+										to: "/dashboard/invoices",
+										search: { client: client.clientId }
+									})}
 								/>
 							))}
 						</ShareRows>

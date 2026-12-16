@@ -14,7 +14,7 @@ const SkeletonLayout = () => {
 			/>
 			<ul>
 				{Array.from({ length: 5 }).map((id, idx) => (
-					<ListPage.Item key={idx} href="#">
+					<ListPage.Item key={idx} to=".">
 						<div className="flex w-[18rem] flex-col gap-2">
 							<div className="w-full sm:text-lg">
 								<Skeleton />

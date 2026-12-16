@@ -16,8 +16,7 @@ import type { ClientSchema } from "@melvin/contract/client-schema";
 import { clientSchema } from "@melvin/contract/client-schema";
 import { ClientByIdOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
@@ -56,7 +55,7 @@ const ClientForm = ({ existingClient }: Props) => {
 		queryClient.invalidateQueries({ queryKey: orpc.client.list.key() });
 		toast.success(successMessage);
 
-		router.back();
+		router.history.back();
 	};
 
 	const onSubmit = (data: ClientSchema) => {
@@ -210,7 +209,7 @@ const ClientForm = ({ existingClient }: Props) => {
 							{formPurpose.charAt(0).toUpperCase() + formPurpose.slice(1)}
 						</Button>
 						<Button asChild type="button" variant="secondary">
-							<Link href="/dashboard/clients">Cancel</Link>
+							<Link to="/dashboard/clients">Cancel</Link>
 						</Button>
 					</div>
 				</form>

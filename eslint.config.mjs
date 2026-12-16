@@ -1,16 +1,35 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
 import prettier from "eslint-config-prettier/flat";
+import react from "eslint-plugin-react";
+import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
+import tseslint from "typescript-eslint";
 
 const eslintConfig = defineConfig([
-	...nextVitals,
-	...nextTs,
+	{
+		files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
+		plugins: { react, "react-hooks": reactHooks },
+		languageOptions: {
+			globals: { ...globals.browser, ...globals.node }
+		},
+		settings: { react: { version: "detect" } },
+		rules: {
+			...react.configs.recommended.rules,
+			...reactHooks.configs.recommended.rules,
+			"react/no-unknown-property": "off",
+			"react/react-in-jsx-scope": "off",
+			"react/prop-types": "off"
+		}
+	},
+	...tseslint.configs.recommended,
+	{
+		rules: {
+			"@typescript-eslint/no-unused-vars": "warn",
+			"@typescript-eslint/no-unused-expressions": "warn"
+		}
+	},
 	prettier,
 	{
-		settings: {
-			next: { rootDir: "apps/web" }
-		},
 		rules: {
 			"@typescript-eslint/no-require-imports": "off",
 			"no-restricted-imports": [
@@ -47,8 +66,6 @@ const eslintConfig = defineConfig([
 								"drizzle-orm/*",
 								"pg",
 								"@orpc/*",
-								"next",
-								"next/*",
 								"react",
 								"react-dom",
 								"react/*",
@@ -83,8 +100,6 @@ const eslintConfig = defineConfig([
 								"pg",
 								"@orpc/server",
 								"@orpc/server/*",
-								"next",
-								"next/*",
 								"react",
 								"react-dom",
 								"react/*",
@@ -114,14 +129,12 @@ const eslintConfig = defineConfig([
 								"@/*",
 								"@melvin/web",
 								"@melvin/web/*",
-								"next",
-								"next/*",
 								"react",
 								"react-dom",
 								"react/*"
 							],
 							message:
-								"packages/api and packages/db run without Next or the web app, so a standalone server can host them."
+								"packages/api and packages/db run without React or the web app, so apps/api can host them."
 						}
 					]
 				}
@@ -162,12 +175,9 @@ const eslintConfig = defineConfig([
 		}
 	},
 	globalIgnores([
-		"**/.next/**",
-		"**/out/**",
-		"**/build/**",
-		"apps/web/public/**",
-		"**/next-env.d.ts",
 		"**/dist/**",
+		"apps/web/public/**",
+		"apps/web/src/routeTree.gen.ts",
 		"**/playwright-report/**",
 		"**/test-results/**",
 		".claude/worktrees/**"

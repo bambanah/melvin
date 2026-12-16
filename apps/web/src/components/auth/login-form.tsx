@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { authClient } from "@/lib/auth-client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 import { z } from "zod";
@@ -61,7 +61,7 @@ const LoginForm = ({ callbackUrl }: Props) => {
 					Sign in
 				</Button>
 				<Link
-					href="/forgot-password"
+					to="/forgot-password"
 					className="text-muted-foreground self-center text-sm underline"
 				>
 					Forgot your password?

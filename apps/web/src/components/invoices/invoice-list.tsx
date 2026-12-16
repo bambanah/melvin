@@ -33,8 +33,8 @@ import {
 	Search,
 	X
 } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { Link } from "@tanstack/react-router";
+import type { InvoiceListSearch } from "@/lib/list-search";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InvoiceStatusBadge } from "../ui/badge";
 import {
@@ -54,17 +54,17 @@ import {
 
 interface Props {
 	clientId?: string;
+	search: InvoiceListSearch;
+	onSearchChange: (search: InvoiceListSearch) => void;
 }
 
-function useInvoiceFilters() {
-	const router = useRouter();
-	const q = router.query;
-
-	const status = filterFromUrl(
-		typeof q.status === "string" ? q.status : undefined
-	);
-	const clientId = typeof q.client === "string" ? q.client : "";
-	const search = typeof q.q === "string" ? q.q : "";
+function useInvoiceFilters(
+	urlSearchParams: InvoiceListSearch,
+	onSearchChange: (search: InvoiceListSearch) => void
+) {
+	const status = filterFromUrl(urlSearchParams.status);
+	const clientId = urlSearchParams.client ?? "";
+	const search = urlSearchParams.q ?? "";
 
 	const updateUrl = useCallback(
 		(patch: {
@@ -72,7 +72,7 @@ function useInvoiceFilters() {
 			client?: string | null;
 			search?: string;
 		}) => {
-			const query: Record<string, string> = {};
+			const query: InvoiceListSearch = {};
 
 			const newStatus = patch.status ?? status;
 			const newClient = patch.client ?? clientId;
@@ -83,18 +83,14 @@ function useInvoiceFilters() {
 			if (newClient) query.client = newClient;
 			if (newSearch) query.q = newSearch;
 
-			router.replace({ pathname: router.pathname, query }, undefined, {
-				shallow: true
-			});
+			onSearchChange(query);
 		},
-		[router, status, clientId, search]
+		[onSearchChange, status, clientId, search]
 	);
 
 	const reset = useCallback(() => {
-		router.replace({ pathname: router.pathname, query: {} }, undefined, {
-			shallow: true
-		});
-	}, [router]);
+		onSearchChange({});
+	}, [onSearchChange]);
 
 	return { status, clientId, search, updateUrl, reset };
 }
@@ -115,14 +111,18 @@ function useDebounce<T>(value: T, delay: number): T {
 	return debouncedValue;
 }
 
-export default function InvoiceList({ clientId: propClientId }: Props) {
+export default function InvoiceList({
+	clientId: propClientId,
+	search: searchParams,
+	onSearchChange
+}: Props) {
 	const {
 		status,
 		clientId: urlClientId,
 		search: urlSearch,
 		updateUrl,
 		reset
-	} = useInvoiceFilters();
+	} = useInvoiceFilters(searchParams, onSearchChange);
 
 	const [searchInput, setSearchInput] = useState(urlSearch);
 	const debouncedSearch = useDebounce(searchInput, 300);
@@ -232,7 +232,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 				<SortingHeader column={column}>Invoice #</SortingHeader>
 			),
 			cell: ({ row }) => (
-				<Link href={`/dashboard/invoices/${row.original.id}`}>
+				<Link to="/dashboard/invoices/$id" params={{ id: row.original.id }}>
 					{row.getValue("invoiceNo")}
 				</Link>
 			)
@@ -244,7 +244,10 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 				<SortingHeader column={column}>Client</SortingHeader>
 			),
 			cell: ({ row }) => (
-				<Link href={`/dashboard/clients/${row.original.client.id}`}>
+				<Link
+					to="/dashboard/clients/$id"
+					params={{ id: row.original.client.id }}
+				>
 					{row.original.client.name}
 				</Link>
 			)
@@ -314,6 +317,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 							<a
 								href={`/api/invoices/generate-pdf/${invoice.id}`}
 								target="_blank"
+								rel="noreferrer"
 								download
 							>
 								<Button variant="ghost" size="icon">
@@ -328,7 +332,10 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent>
-								<Link href={`/dashboard/invoices/${invoice.id}/edit`}>
+								<Link
+									to="/dashboard/invoices/$id/edit"
+									params={{ id: invoice.id }}
+								>
 									<DropdownMenuItem className="cursor-pointer">
 										<Pencil className="mr-2 h-4 w-4" />
 										<span>Edit</span>
@@ -365,7 +372,7 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 		<ListPage>
 			<ListPage.Header
 				title="Invoices"
-				createNewHref="/dashboard/invoices/create"
+				createNew={{ to: "/dashboard/invoices/create" }}
 				extraButtons={<LogPaymentDialog />}
 			/>
 

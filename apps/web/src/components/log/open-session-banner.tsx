@@ -11,18 +11,17 @@ import {
 } from "@melvin/domain/log/log-time";
 import { useLog, useNowTick } from "@/hooks/use-log";
 import { Car, CircleDollarSign } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useLogFlows } from "./log-flows";
 
 export function OpenSessionBanner() {
-	const router = useRouter();
+	const pathname = useLocation({ select: (location) => location.pathname });
 	const log = useLog();
 	const flows = useLogFlows(log);
 	useNowTick();
 
 	const session = log.openSession;
-	if (!session || router.pathname === "/dashboard/log") return null;
+	if (!session || pathname === "/dashboard/log") return null;
 
 	const stale = session.date !== todayKeyIn(session.timeZone);
 	const elapsed = stale
@@ -34,10 +33,7 @@ export function OpenSessionBanner() {
 			<div className="border-primary/40 bg-primary/10 sticky top-14 z-40 w-full border-b">
 				<div className="mx-auto flex h-11 max-w-5xl items-center gap-3 px-2 sm:px-12">
 					<span className="bg-primary inline-block size-2 shrink-0 animate-pulse rounded-full" />
-					<Link
-						href="/dashboard/log"
-						className="min-w-0 flex-1 truncate text-sm"
-					>
+					<Link to="/dashboard/log" className="min-w-0 flex-1 truncate text-sm">
 						<span className="font-medium">{log.participantNames(session)}</span>{" "}
 						<span className="text-muted-foreground tabular-nums">
 							· {elapsed}

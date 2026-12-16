@@ -1,7 +1,6 @@
 import { onError } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/node";
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { getServerAuthSession } from "./auth";
+import { RPCHandler } from "@orpc/server/fetch";
+import { getSessionFromHeaders } from "./auth";
 import { db } from "@melvin/db";
 import { router } from "./router";
 
@@ -17,13 +16,12 @@ const rpcHandler = new RPCHandler(router, {
 });
 
 export async function handleRpcRequest(
-	req: IncomingMessage,
-	res: ServerResponse,
+	request: Request,
 	prefix: `/${string}`
-): Promise<boolean> {
-	const session = await getServerAuthSession(req);
+): Promise<Response | undefined> {
+	const session = await getSessionFromHeaders(request.headers);
 
-	const { matched } = await rpcHandler.handle(req, res, {
+	const { response } = await rpcHandler.handle(request, {
 		prefix,
 		context: {
 			db,
@@ -33,5 +31,5 @@ export async function handleRpcRequest(
 		}
 	});
 
-	return matched;
+	return response;
 }

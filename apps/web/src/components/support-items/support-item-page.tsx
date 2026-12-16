@@ -26,9 +26,8 @@ import { orpc } from "@/lib/orpc";
 import { formatCurrency } from "@/lib/utils";
 import type { SupportItemByIdOutput } from "@melvin/contract/outputs";
 import { EllipsisVertical, Pencil, Trash } from "lucide-react";
-import Head from "next/head";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { DocumentTitle } from "@/components/shared/document-title";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "react-toastify";
 
 /** The four Day Rates, in the order `getRateForActivity` resolves them. */
@@ -141,7 +140,8 @@ const ClientOverrides = ({ supportItemId }: { supportItemId: string }) => {
 							className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
 						>
 							<Link
-								href={`/dashboard/clients/${customRate.client?.id}`}
+								to="/dashboard/clients/$id"
+								params={{ id: customRate.client?.id ?? "" }}
 								className="decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors"
 							>
 								{customRate.client?.name}
@@ -165,7 +165,7 @@ const ClientOverrides = ({ supportItemId }: { supportItemId: string }) => {
 };
 
 const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
-	const router = useRouter();
+	const navigate = useNavigate();
 
 	const queryClient = useQueryClient();
 	const { data: supportItem, error } = useQuery(
@@ -189,7 +189,7 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 						queryKey: orpc.supportItem.list.key()
 					});
 					toast.success("Support Item deleted");
-					router.push("/dashboard/support-items");
+					navigate({ to: "/dashboard/support-items" });
 				})
 				.catch((error) => {
 					toast.error(
@@ -213,9 +213,7 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 
 	return (
 		<DetailPage>
-			<Head>
-				<title>{`${supportItem.description} | Melvin`}</title>
-			</Head>
+			<DocumentTitle title={`${supportItem.description} | Melvin`} />
 
 			<DetailHeader
 				eyebrow={
@@ -241,7 +239,10 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 							size="sm"
 							className="hidden sm:inline-flex"
 						>
-							<Link href={`/dashboard/support-items/${supportItem.id}/edit`}>
+							<Link
+								to="/dashboard/support-items/$id/edit"
+								params={{ id: supportItem.id }}
+							>
 								<Pencil />
 								Edit
 							</Link>
@@ -258,7 +259,10 @@ const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
-								<Link href={`/dashboard/support-items/${supportItem.id}/edit`}>
+								<Link
+									to="/dashboard/support-items/$id/edit"
+									params={{ id: supportItem.id }}
+								>
 									<DropdownMenuItem className="cursor-pointer sm:hidden">
 										<Pencil className="mr-2 h-4 w-4" />
 										<span>Edit</span>

@@ -29,9 +29,8 @@ import {
 	Trash,
 	User
 } from "lucide-react";
-import Head from "next/head";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { DocumentTitle } from "@/components/shared/document-title";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "react-toastify";
 
 import { utcDate } from "@melvin/domain/date-utils";
@@ -46,7 +45,7 @@ const formatDuration = (minutes: number) => {
 };
 
 const ActivityPage = ({ activityId }: { activityId: string }) => {
-	const router = useRouter();
+	const navigate = useNavigate();
 
 	const queryClient = useQueryClient();
 	const rateContext = useRateContext();
@@ -68,7 +67,7 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 				.then(() => {
 					queryClient.invalidateQueries({ queryKey: orpc.activity.list.key() });
 					toast.success("Activity deleted");
-					router.push("/dashboard/activities");
+					navigate({ to: "/dashboard/activities" });
 				})
 				.catch(() => {
 					toast.error("An error occurred. Please refresh and try again.");
@@ -109,14 +108,12 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 
 	return (
 		<DetailPage>
-			<Head>
-				<title>
-					{`${activity.supportItem.description} - ${format(
-						utcDate(activity.date),
-						"dd/MM"
-					)} | Melvin`}
-				</title>
-			</Head>
+			<DocumentTitle
+				title={`${activity.supportItem.description} - ${format(
+					utcDate(activity.date),
+					"dd/MM"
+				)} | Melvin`}
+			/>
 			<DetailHeader
 				eyebrow={format(utcDate(activity.date), "EEEE, d MMMM yyyy")}
 				title={activity.supportItem.description}
@@ -129,7 +126,10 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 							size="sm"
 							className="hidden sm:inline-flex"
 						>
-							<Link href={`/dashboard/activities/${activity.id}/edit`}>
+							<Link
+								to="/dashboard/activities/$id/edit"
+								params={{ id: activity.id }}
+							>
 								<Pencil />
 								Edit
 							</Link>
@@ -146,7 +146,10 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
-								<Link href={`/dashboard/activities/${activity.id}/edit`}>
+								<Link
+									to="/dashboard/activities/$id/edit"
+									params={{ id: activity.id }}
+								>
 									<DropdownMenuItem className="cursor-pointer sm:hidden">
 										<Pencil className="mr-2 h-4 w-4" />
 										<span>Edit</span>
@@ -183,7 +186,8 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 
 					<Fact icon={User} label="Client">
 						<Link
-							href={`/dashboard/clients/${activity.client?.id}`}
+							to="/dashboard/clients/$id"
+							params={{ id: activity.client?.id ?? "" }}
 							className="decoration-foreground/30 hover:decoration-foreground underline underline-offset-4 transition-colors"
 						>
 							{activity.client?.name}
@@ -193,7 +197,8 @@ const ActivityPage = ({ activityId }: { activityId: string }) => {
 					<Fact icon={FileText} label="Invoice">
 						{activity.invoice ? (
 							<Link
-								href={`/dashboard/invoices/${activity.invoice.id}`}
+								to="/dashboard/invoices/$id"
+								params={{ id: activity.invoice.id }}
 								className="flex items-center gap-2"
 							>
 								<span className="decoration-foreground/30 hover:decoration-foreground underline underline-offset-4 transition-colors">

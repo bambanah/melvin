@@ -13,7 +13,7 @@ import type { TransitRateContext } from "@melvin/domain/billing-lines";
 import type { ActivityUnbilledListOutput } from "@melvin/contract/outputs";
 import { format, parse } from "date-fns";
 import { Car, CheckCircle2, Clock } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import ActivitySubLines from "./activity-sub-lines";
 
 type UnbilledActivities = ActivityUnbilledListOutput["activities"];
@@ -140,7 +140,8 @@ const AgendaRow = ({ activity, rateContext }: AgendaRowProps) => {
 
 	return (
 		<Link
-			href={`/dashboard/activities/${activity.id}`}
+			to="/dashboard/activities/$id"
+			params={{ id: activity.id }}
 			className="hover:bg-muted/50 flex items-start justify-between gap-4 rounded-md px-2 py-2.5 transition-colors"
 		>
 			<div className="flex min-w-0 flex-col gap-1">

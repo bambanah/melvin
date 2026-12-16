@@ -7,9 +7,11 @@
 	"scripts": {
 		"prepare": "husky",
 		"build": "pnpm --filter @melvin/web build",
-		"build-ci": "pnpm --filter @melvin/web build-ci",
-		"dev": "pnpm --filter @melvin/web dev",
-		"start": "pnpm --filter @melvin/web start",
+		"build-ci": "pnpm build && pnpm --filter @melvin/db db:migrate",
+		"dev": "pnpm --filter @melvin/server db:up && run-p dev:api dev:web",
+		"dev:api": "pnpm --filter @melvin/server dev",
+		"dev:web": "pnpm --filter @melvin/web dev",
+		"start": "pnpm --filter @melvin/server start",
 		"check": "run-p lint type-check format:check",
 		"lint": "eslint .",
 		"type-check": "pnpm -r type-check",
@@ -24,14 +26,17 @@
 		"@commitlint/cli": "21.0.2",
 		"@commitlint/config-conventional": "21.0.2",
 		"eslint": "9.39.2",
-		"eslint-config-next": "16.1.6",
 		"eslint-config-prettier": "10.1.8",
+		"eslint-plugin-react": "7.37.4",
+		"eslint-plugin-react-hooks": "7.0.1",
+		"globals": "16.4.0",
 		"husky": "9.1.7",
 		"lint-staged": "17.1.1",
 		"npm-run-all2": "9.0.2",
 		"prettier": "3.8.4",
 		"prettier-plugin-tailwindcss": "0.8.0",
-		"typescript": "5.9.3"
+		"typescript": "5.9.3",
+		"typescript-eslint": "8.57.0"
 	},
 	"packageManager": "pnpm@11.11.0+sha512.4463f65fd80ed80d69bc1d4bf163ee94f605c7380fc318bb5b2ebe15f8cd12d49c51a4d59e951b401e764d3b6ca751cbf51bc50ed7001a6bcb4935e684c34882"
 }

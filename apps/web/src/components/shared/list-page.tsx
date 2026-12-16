@@ -2,19 +2,23 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Plus } from "lucide-react";
-import Link, { LinkProps } from "next/link";
+import {
+	Link,
+	type LinkComponentProps,
+	type LinkOptions
+} from "@tanstack/react-router";
 import React from "react";
 
 type HeaderProps = {
 	title?: string;
-	createNewHref?: string;
+	createNew?: LinkOptions;
 	variant?: "default" | "skeleton";
 	extraButtons?: React.ReactNode;
 };
 
 const Header = ({
 	title,
-	createNewHref,
+	createNew,
 	extraButtons,
 	variant = "default"
 }: HeaderProps) => (
@@ -24,11 +28,11 @@ const Header = ({
 				{title}
 			</h2>
 		)}
-		{createNewHref && (
+		{createNew && (
 			<>
 				{extraButtons}
 				<Button asChild variant="inverted">
-					<Link href={createNewHref}>
+					<Link {...createNew}>
 						<Plus className="h-4 w-4" />
 						<span className="hidden sm:inline">Add</span>
 					</Link>
@@ -50,12 +54,7 @@ const Header = ({
 	</div>
 );
 
-const Item = ({
-	children,
-	className,
-	...rest
-}: Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, keyof LinkProps> &
-	LinkProps) => (
+const Item = ({ children, className, ...rest }: LinkComponentProps) => (
 	<Link
 		className={cn([
 			"hover:bg-accent flex w-full justify-between gap-2 p-4 text-sm transition-colors duration-75",

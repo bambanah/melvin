@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import Link, { LinkProps } from "next/link";
-import { useRouter } from "next/router";
+import { Link, type LinkOptions } from "@tanstack/react-router";
 import React, { useState } from "react";
 import { navConfig } from "./nav.config";
 
@@ -30,7 +29,7 @@ const MobileNav = () => {
 			</SheetTrigger>
 			<SheetContent side="left" className="pr-0">
 				<MobileLink
-					href="/dashboard"
+					to="/dashboard"
 					className="flex items-center"
 					onOpenChange={setOpen}
 				>
@@ -41,12 +40,8 @@ const MobileNav = () => {
 				<div className="my-4 flex h-[calc(100vh-8rem)] flex-col pb-10">
 					{navConfig.map(
 						(item) =>
-							item.href && (
-								<MobileLink
-									key={item.href}
-									href={item.href}
-									onOpenChange={setOpen}
-								>
+							item.to && (
+								<MobileLink key={item.to} to={item.to} onOpenChange={setOpen}>
 									{item.title}
 								</MobileLink>
 							)
@@ -57,28 +52,24 @@ const MobileNav = () => {
 	);
 };
 
-interface MobileLinkProps extends LinkProps {
+interface MobileLinkProps {
+	to: LinkOptions["to"];
 	onOpenChange?: (open: boolean) => void;
 	children: React.ReactNode;
 	className?: string;
 }
 
 function MobileLink({
-	href,
+	to,
 	onOpenChange,
 	className,
 	children,
 	...props
 }: MobileLinkProps) {
-	const router = useRouter();
-
 	return (
 		<Link
-			href={href}
-			onClick={() => {
-				router.push(href.toString());
-				onOpenChange?.(false);
-			}}
+			to={to}
+			onClick={() => onOpenChange?.(false)}
 			className={cn(className, "py-4 pl-4 font-semibold")}
 			{...props}
 		>

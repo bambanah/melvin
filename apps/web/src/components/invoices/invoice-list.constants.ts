@@ -1,3 +1,4 @@
+import type { InvoiceListSearch } from "@/lib/list-search";
 import { InvoiceStatus } from "@melvin/contract/models";
 
 const STATUS_CONFIGS = {
@@ -27,10 +28,14 @@ export const getStatusStatuses = (
 ): InvoiceStatus[] | undefined =>
 	filter ? [...STATUS_CONFIGS[filter].statuses] : undefined;
 
-export const filterFromUrl = (slug: string | undefined): StatusFilter =>
+export const filterFromUrl = (
+	slug: InvoiceListSearch["status"]
+): StatusFilter =>
 	(Object.entries(STATUS_CONFIGS).find(
 		([, config]) => config.urlSlug === slug
 	)?.[0] as StatusFilter) ?? "";
 
-export const urlFromFilter = (filter: StatusFilter): string | undefined =>
+export const urlFromFilter = (
+	filter: StatusFilter
+): InvoiceListSearch["status"] =>
 	filter ? STATUS_CONFIGS[filter].urlSlug : undefined;

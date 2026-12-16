@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./load-env";
 import { db, invoice, invoiceVersion, user } from "@melvin/db";
 import { eq, inArray } from "drizzle-orm";
 import { FullConfig, chromium } from "@playwright/test";

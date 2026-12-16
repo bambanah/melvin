@@ -4,7 +4,7 @@ import { Client } from "pg";
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { migrationsFolder, runMigrations } from "./migrate";
 
-config({ path: ["../../apps/web/.env"], quiet: true });
+config({ path: ["../../apps/api/.env"], quiet: true });
 
 const DB_NAME = `${process.env.TEST_DATABASE_NAME ?? "melvin_test"}_migrate`;
 

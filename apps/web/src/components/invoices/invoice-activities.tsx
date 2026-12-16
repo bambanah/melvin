@@ -1,7 +1,7 @@
 import { utcDate } from "@melvin/domain/date-utils";
 import type { InvoiceByIdOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 
 const activityDetail = (activity: InvoiceByIdOutput["activities"][number]) => {
 	const date = format(utcDate(activity.date), "EEEE d MMM yyyy");
@@ -40,7 +40,8 @@ function InvoiceActivities({ invoice }: { invoice: InvoiceByIdOutput }) {
 					{invoice.activities.map((activity) => (
 						<div key={activity.id} className="flex flex-col gap-0.5 py-4">
 							<Link
-								href={`/dashboard/activities/${activity.id}`}
+								to="/dashboard/activities/$id"
+								params={{ id: activity.id }}
 								className="decoration-foreground/30 hover:decoration-foreground w-fit text-sm font-medium underline underline-offset-4 transition-colors"
 							>
 								{activity.supportItem.description}
