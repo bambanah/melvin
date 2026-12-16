@@ -37,8 +37,20 @@ const clientIdsSchema = z
 // mutations it queued offline against a newer server. Sessions are captured
 // as instants with the device's IANA timezone; the older wall-clock shape
 // (`date` + "HH:mm" times) is still accepted and read in LEGACY_TIME_ZONE.
-const WALL_CLOCK_OR_INSTANT_MESSAGE =
-	"Give the start as an instant, or as a date and time";
+const hasStart = (data: {
+	startAt?: Date;
+	timeZone?: string;
+	date?: Date;
+	startTime?: string;
+}) =>
+	data.startAt !== undefined
+		? data.timeZone !== undefined
+		: data.date !== undefined && data.startTime !== undefined;
+const START_ISSUE = {
+	message:
+		"Give the start as an instant with its timezone, or as a date and time",
+	path: ["startAt"]
+};
 
 // All Log writes accept a client-generated id (minted on-device, a UUID in
 // practice) so offline captures have stable identity when the sync client
@@ -55,12 +67,7 @@ export const workSessionStartSchema = z
 		updatedAt: z.date().optional(),
 		clientIds: clientIdsSchema
 	})
-	.refine(
-		(data) =>
-			data.startAt !== undefined ||
-			(data.date !== undefined && data.startTime !== undefined),
-		{ message: WALL_CLOCK_OR_INSTANT_MESSAGE, path: ["startAt"] }
-	);
+	.refine(hasStart, START_ISSUE);
 export type WorkSessionStartSchema = z.infer<typeof workSessionStartSchema>;
 
 // Full-replace upsert: covers correcting any field of a captured Session and
@@ -82,12 +89,7 @@ export const workSessionEditSchema = z
 		clientIds: clientIdsSchema,
 		transportItems: z.array(workSessionTransportItemSchema).optional()
 	})
-	.refine(
-		(data) =>
-			data.startAt !== undefined ||
-			(data.date !== undefined && data.startTime !== undefined),
-		{ message: WALL_CLOCK_OR_INSTANT_MESSAGE, path: ["startAt"] }
-	);
+	.refine(hasStart, START_ISSUE);
 export type WorkSessionEditSchema = z.infer<typeof workSessionEditSchema>;
 
 export const workSessionEndSchema = z

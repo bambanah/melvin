@@ -193,6 +193,30 @@ describe("log.promoteDay", () => {
 		expect(Number(trip.interClientLegs[0].duration)).toBe(20);
 	});
 
+	test("a Session whose wall-clock end falls before its start when the clocks go back can't promote until edited", async () => {
+		const { owner, clients } = await createProviderFixture();
+		const caller = callerFor(owner);
+		const sydney = "Australia/Sydney";
+
+		// Sydney falls back from 03:00 to 02:00 on 5 Apr 2026: 02:30 summer
+		// time to 02:15 standard time is 45 minutes worked, but 02:30-02:15 on
+		// the wall clock.
+		const session = await caller.log.start({
+			startAt: new Date("2026-04-04T15:30:00Z"),
+			timeZone: sydney,
+			clientIds: [clients[0].id]
+		});
+		await caller.log.end({
+			id: session.id,
+			endAt: new Date("2026-04-04T16:15:00Z")
+		});
+
+		await expect(
+			caller.log.promoteDay({ date: new Date("2026-04-05") })
+		).rejects.toThrow(/clocks going back/);
+		expect(await prisma.activity.count()).toBe(0);
+	});
+
 	test("a group Session becomes one mirrored Activity per participant sharing a groupSize, with transport and travel billed once", async () => {
 		const { owner, groupItem, clients } = await createProviderFixture();
 		const caller = callerFor(owner);

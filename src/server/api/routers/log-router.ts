@@ -91,8 +91,7 @@ function resolveStart(
 	return { startAt, timeZone };
 }
 
-/** A wall-clock "HH:mm" on the Session's own day, in its own timezone. */
-const onSessionDay = (
+const instantOnSessionDay = (
 	session: { startAt: Date; timeZone: string },
 	hhmm: string
 ) =>
@@ -229,7 +228,8 @@ async function splitAtPivot(
 		});
 	}
 
-	const pivot = input.pivotAt ?? onSessionDay(session, input.at as string);
+	const pivot =
+		input.pivotAt ?? instantOnSessionDay(session, input.at as string);
 	if (!endsSameDayAfterStart(session.startAt, pivot, session.timeZone)) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
@@ -341,7 +341,7 @@ export const logRouter = router({
 			if (isStale(session, input.updatedAt)) return readBack(ctx, input.id);
 
 			const endAt =
-				input.endAt ?? onSessionDay(session, input.endTime as string);
+				input.endAt ?? instantOnSessionDay(session, input.endTime as string);
 			assertEndsSameDayAfterStart(session.startAt, endAt, session.timeZone);
 
 			return ctx.prisma.workSession.update({
@@ -730,6 +730,29 @@ export const logRouter = router({
 				});
 			}
 
+			// Activities keep a plain date and wall-clock times - the ones the
+			// Provider saw where the work happened - so rate boundaries never
+			// need a timezone. When clocks go back, a Session's wall-clock end
+			// can fall before its start; that can't bill, so it needs an edit.
+			const wallClock = new Map(
+				sessions.map((session) => {
+					const startTime = parseUtcTime(
+						timeIn(session.startAt, session.timeZone)
+					);
+					const endTime = parseUtcTime(
+						timeIn(session.endAt as Date, session.timeZone)
+					);
+					if (endTime <= startTime) {
+						throw new TRPCError({
+							code: "BAD_REQUEST",
+							message:
+								"A Session that day spans the clocks going back - edit its times before promoting the day"
+						});
+					}
+					return [session.id, { startTime, endTime }];
+				})
+			);
+
 			// One Activity per participant, in Session order. The primary
 			// participant - the first by the deterministic participant order - is
 			// the one that carries the Session's transport and joins the Trip.
@@ -748,14 +771,8 @@ export const logRouter = router({
 					drafts.push({
 						clientId: participant.clientId,
 						supportItemId,
-						// Activities keep a plain date and wall-clock times - the ones
-						// the Provider saw where the work happened - so rate boundaries
-						// never need a timezone.
 						date: input.date,
-						startTime: parseUtcTime(timeIn(session.startAt, session.timeZone)),
-						endTime: session.endAt
-							? parseUtcTime(timeIn(session.endAt, session.timeZone))
-							: undefined,
+						...wallClock.get(session.id),
 						groupSize,
 						// The Session's trips and costs bill once, on the primary
 						// participant's Activity - mirrors share the support time, not
@@ -819,10 +836,21 @@ export const logRouter = router({
 			orderBy: { name: "asc" }
 		});
 
-		const sessions = await ctx.owned.workSession.findMany({
-			select: workSessionSelect,
-			orderBy: { startAt: "asc" }
-		});
+		const sessions = (
+			await ctx.owned.workSession.findMany({
+				select: workSessionSelect,
+				orderBy: { startAt: "asc" }
+			})
+		).map((session) => ({
+			...session,
+			// The wall-clock shape a browser tab still running the code from
+			// before Sessions carried instants reads; drop it once those are gone.
+			date: new Date(dayKeyIn(session.startAt, session.timeZone)),
+			startTime: parseUtcTime(timeIn(session.startAt, session.timeZone)),
+			endTime: session.endAt
+				? parseUtcTime(timeIn(session.endAt, session.timeZone))
+				: null
+		}));
 
 		return clients.map((client) => ({
 			client,

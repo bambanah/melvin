@@ -26,11 +26,9 @@ export const isTimeZone = (timeZone: string) => {
 
 type Instant = Date | string;
 
-/** The day key of an instant, as seen in `timeZone`. */
 export const dayKeyIn = (instant: Instant, timeZone: string) =>
 	format(new TZDate(new Date(instant), timeZone), "yyyy-MM-dd");
 
-/** The "HH:mm" wall-clock time of an instant, as seen in `timeZone`. */
 export const timeIn = (instant: Instant, timeZone: string) =>
 	format(new TZDate(new Date(instant), timeZone), "HH:mm");
 
