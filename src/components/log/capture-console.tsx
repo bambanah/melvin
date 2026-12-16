@@ -5,7 +5,7 @@
 // tokens are translated to the theme system here (card/border/primary), so
 // the console follows light and dark mode like the rest of the app.
 import { Button } from "@/components/ui/button";
-import { minutesSince, todayKey } from "@/lib/log/log-time";
+import { minutesSince, todayKeyIn } from "@/lib/log/log-time";
 import {
 	costsOf,
 	isGroupSession,
@@ -94,8 +94,8 @@ function Console({ flows, session }: { flows: LogFlows; session: LogSession }) {
 	useNowTick();
 	const { log } = flows;
 
-	const stale = session.date !== todayKey();
-	const minutes = stale ? null : minutesSince(session.startTime);
+	const stale = session.date !== todayKeyIn(session.timeZone);
+	const minutes = stale ? null : minutesSince(session.startAt);
 	const km = sumAmounts(tripsOf(session));
 	const dollars = sumAmounts(costsOf(session));
 	const isGroup = isGroupSession(session);

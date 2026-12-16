@@ -124,6 +124,75 @@ describe("log.promoteDay", () => {
 		expect(Number(activities[1].transitDuration)).toBe(20 + 8);
 	});
 
+	test("a day captured across a daylight saving change promotes to the wall-clock times the Provider saw", async () => {
+		const { owner, clients } = await createProviderFixture();
+		const caller = callerFor(owner);
+		const [alice, bob] = clients;
+		// Sydney springs forward at 02:00 on 4 Oct 2026; the morning starts
+		// on UTC's 3 Oct, so only the Session's own timezone puts it on the 4th.
+		const sydney = "Australia/Sydney";
+
+		const early = await caller.log.start({
+			startAt: new Date("2026-10-03T15:30:00Z"),
+			timeZone: sydney,
+			clientIds: [alice.id]
+		});
+		await caller.log.end({
+			id: early.id,
+			endAt: new Date("2026-10-03T17:00:00Z")
+		});
+		const later = await caller.log.start({
+			startAt: new Date("2026-10-03T17:20:00Z"),
+			timeZone: sydney,
+			clientIds: [bob.id]
+		});
+		await caller.log.captureHandover({
+			workSessionId: later.id,
+			precededByWorkSessionId: early.id,
+			handoverType: "TRAVEL",
+			interClientDistance: 9
+		});
+		await caller.log.end({
+			id: later.id,
+			endAt: new Date("2026-10-03T19:00:00Z")
+		});
+
+		await caller.log.promoteDay({ date: new Date("2026-10-04") });
+
+		const activities = await prisma.activity.findMany({
+			where: { ownerId: owner.id },
+			orderBy: { startTime: "asc" }
+		});
+		expect(
+			activities.map((activity) => ({
+				clientId: activity.clientId,
+				date: activity.date,
+				startTime: activity.startTime,
+				endTime: activity.endTime
+			}))
+		).toEqual([
+			{
+				clientId: alice.id,
+				date: new Date("2026-10-04"),
+				startTime: new Date("1970-01-01T01:30:00Z"),
+				endTime: new Date("1970-01-01T04:00:00Z")
+			},
+			{
+				clientId: bob.id,
+				date: new Date("2026-10-04"),
+				startTime: new Date("1970-01-01T04:20:00Z"),
+				endTime: new Date("1970-01-01T06:00:00Z")
+			}
+		]);
+
+		const trip = await prisma.trip.findFirstOrThrow({
+			where: { ownerId: owner.id },
+			include: { interClientLegs: true }
+		});
+		expect(trip.date).toEqual(new Date("2026-10-04"));
+		expect(Number(trip.interClientLegs[0].duration)).toBe(20);
+	});
+
 	test("a group Session becomes one mirrored Activity per participant sharing a groupSize, with transport and travel billed once", async () => {
 		const { owner, groupItem, clients } = await createProviderFixture();
 		const caller = callerFor(owner);

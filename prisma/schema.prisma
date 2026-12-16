@@ -304,9 +304,12 @@ model WorkSession {
   id        String    @id @default(cuid())
   createdAt DateTime  @default(now())
   updatedAt DateTime  @default(now()) @updatedAt
-  date      DateTime  @db.Date
-  startTime DateTime  @db.Time(6)
-  endTime   DateTime? @db.Time(6) // null = Open Session
+  // Instants stamped on the capturing device, with that device's IANA
+  // timezone at the Session's start. The Session's date and wall-clock times
+  // derive from these in its own timezone.
+  startAt   DateTime
+  endAt     DateTime? // null = Open Session
+  timeZone  String
 
   ownerId String
   owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -326,7 +329,7 @@ model WorkSession {
   transportItems WorkSessionTransportItem[]
 
   @@index([ownerId])
-  @@index([ownerId, date, startTime])
+  @@index([ownerId, startAt])
 }
 
 // One row = solo; N rows = group (groupSize derives from the count).

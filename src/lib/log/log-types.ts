@@ -1,7 +1,8 @@
-// The Log's on-device model. Everything here is JSON-serializable (dates as
-// "yyyy-MM-dd", times as "HH:mm", stamps as ISO strings) so the whole state
-// round-trips through IndexedDB and the queued mutations replay verbatim
-// against the log-router after an offline period.
+// The Log's on-device model. Everything here is JSON-serializable (instants
+// and stamps as ISO strings, day keys as "yyyy-MM-dd", times as "HH:mm") so
+// the whole state round-trips through IndexedDB and the queued mutations
+// replay verbatim against the log-router after an offline period.
+import { LEGACY_TIME_ZONE, dayKeyIn, instantOf, timeIn } from "./log-time";
 
 export type LogTransportItemType = "DISTANCE" | "PARKING" | "TOLL" | "OTHER";
 
@@ -16,9 +17,14 @@ export type HandoverType = "TRAVEL" | "IN_PLACE";
 
 export interface LogSession {
 	id: string;
-	/** UTC day, "yyyy-MM-dd" - matches how WorkSession.date is stored. */
+	/** ISO instants stamped on the device; an Open Session has no endAt. */
+	startAt: string;
+	endAt: string | null;
+	/** IANA timezone of the device at the Session's start. */
+	timeZone: string;
+	/** The Session's day, "yyyy-MM-dd", in its own timezone. */
 	date: string;
-	/** "HH:mm" wall-clock times; an Open Session has no endTime. */
+	/** "HH:mm" wall-clock times in the Session's own timezone. */
 	startTime: string;
 	endTime: string | null;
 	clientIds: string[];
@@ -29,6 +35,45 @@ export interface LogSession {
 	transportItems: LogTransportItem[];
 	/** ISO stamp of the tap that last changed this Session (last-write-wins). */
 	updatedAt: string;
+}
+
+type LocalTimes = "date" | "startTime" | "endTime";
+
+/** A Session's stored fields - everything but its derived local times. */
+export type StoredLogSession = Omit<LogSession, LocalTimes>;
+
+/** Derives the Session's day and wall-clock times from its own timezone. */
+export function withLocalTimes(session: StoredLogSession): LogSession {
+	const { startAt, endAt, timeZone } = session;
+	return {
+		...session,
+		date: dayKeyIn(startAt, timeZone),
+		startTime: timeIn(startAt, timeZone),
+		endTime: endAt === null ? null : timeIn(endAt, timeZone)
+	};
+}
+
+/** A Session persisted before Sessions carried instants and a timezone. */
+export type LegacyLogSession = Omit<
+	LogSession,
+	"startAt" | "endAt" | "timeZone"
+>;
+
+/** Persisted Sessions of either shape, as the current shape. */
+export function upgradeSession(
+	session: LogSession | LegacyLogSession
+): LogSession {
+	if ("startAt" in session) return withLocalTimes(session);
+	const timeZone = LEGACY_TIME_ZONE;
+	return withLocalTimes({
+		...session,
+		startAt: instantOf(session.date, session.startTime, timeZone).toISOString(),
+		endAt:
+			session.endTime === null
+				? null
+				: instantOf(session.date, session.endTime, timeZone).toISOString(),
+		timeZone
+	});
 }
 
 export interface LogClient {
@@ -59,31 +104,26 @@ export type LogOp =
 			kind: "start";
 			input: {
 				id: string;
-				date: string;
-				startTime: string;
+				startAt: string;
+				timeZone: string;
 				clientIds: string[];
 				updatedAt: string;
 			};
 	  }
 	| {
 			kind: "end";
-			input: { id: string; endTime: string; updatedAt: string };
+			input: { id: string; endAt: string; updatedAt: string };
 	  }
 	| {
 			kind: "edit";
 			input: {
 				id: string;
-				date: string;
-				startTime: string;
-				endTime: string | null;
+				startAt: string;
+				endAt: string | null;
+				timeZone: string;
 				clientIds: string[];
 				/** Full-replace of the captured trips/costs; omit to leave them alone. */
-				transportItems?: {
-					id?: string;
-					type: LogTransportItemType;
-					amount: number;
-					note?: string;
-				}[];
+				transportItems?: TransportItemInput[];
 				updatedAt: string;
 			};
 	  }
@@ -93,7 +133,7 @@ export type LogOp =
 			input: {
 				workSessionId: string;
 				clientId: string;
-				at: string;
+				pivotAt: string;
 				newWorkSessionId: string;
 				updatedAt: string;
 			};
@@ -129,14 +169,66 @@ export type LogOp =
 			};
 	  };
 
+interface TransportItemInput {
+	id?: string;
+	type: LogTransportItemType;
+	amount: number;
+	note?: string;
+}
+
+/**
+ * An op queued before Sessions carried instants, in the old wall-clock shape.
+ * It may still sit in a device's queue, so it replays as-is and the router
+ * reads it in the Session's timezone (LEGACY_TIME_ZONE for a new Session).
+ */
+export type LegacyLogOp =
+	| {
+			kind: "start";
+			input: {
+				id: string;
+				date: string;
+				startTime: string;
+				clientIds: string[];
+				updatedAt: string;
+			};
+	  }
+	| {
+			kind: "end";
+			input: { id: string; endTime: string; updatedAt: string };
+	  }
+	| {
+			kind: "edit";
+			input: {
+				id: string;
+				date: string;
+				startTime: string;
+				endTime: string | null;
+				clientIds: string[];
+				transportItems?: TransportItemInput[];
+				updatedAt: string;
+			};
+	  }
+	| {
+			kind: "addParticipant" | "removeParticipant";
+			input: {
+				workSessionId: string;
+				clientId: string;
+				at: string;
+				newWorkSessionId: string;
+				updatedAt: string;
+			};
+	  };
+
+export type QueuedLogOp = LogOp | LegacyLogOp;
+
 export interface LogState {
 	/** False until the persisted state has been loaded from IndexedDB. */
 	hydrated: boolean;
-	/** Sorted by date then startTime - the single source the UI renders from. */
+	/** Sorted by startAt - the single source the UI renders from. */
 	sessions: LogSession[];
 	clients: LogClient[];
 	/** Captures waiting to replay against the server, in tap order. */
-	queue: LogOp[];
+	queue: QueuedLogOp[];
 	online: boolean;
 	syncing: boolean;
 	/**
