@@ -8,6 +8,9 @@ const eslintConfig = defineConfig([
 	...nextTs,
 	prettier,
 	{
+		settings: {
+			next: { rootDir: "apps/web" }
+		},
 		rules: {
 			"@typescript-eslint/no-require-imports": "off",
 			"no-restricted-imports": [
@@ -29,18 +32,42 @@ const eslintConfig = defineConfig([
 			]
 		}
 	},
-	// Override default ignores of eslint-config-next.
+	{
+		files: ["packages/domain/src/**"],
+		rules: {
+			"no-restricted-imports": [
+				"error",
+				{
+					patterns: [
+						{
+							group: [
+								"@/*",
+								"@melvin/*",
+								"@prisma/*",
+								"@trpc/*",
+								"next",
+								"next/*",
+								"react",
+								"react-dom",
+								"react/*",
+								"node:*"
+							],
+							message:
+								"packages/domain is pure domain logic: it depends on nothing in the repo, no framework and no I/O."
+						}
+					]
+				}
+			]
+		}
+	},
 	globalIgnores([
-		// Default ignores of eslint-config-next:
-		".next/**",
-		"out/**",
-		"build/**",
-		"public/**",
-		"next-env.d.ts",
-		// Playwright artifacts (bundled report/trace JS trips dozens of rules):
-		"playwright-report/**",
-		"test-results/**",
-		// Agent worktrees (each is a full checkout with its own .next build):
+		"**/.next/**",
+		"**/out/**",
+		"**/build/**",
+		"apps/web/public/**",
+		"**/next-env.d.ts",
+		"**/playwright-report/**",
+		"**/test-results/**",
 		".claude/worktrees/**"
 	])
 ]);

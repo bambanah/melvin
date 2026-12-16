@@ -5,11 +5,11 @@ node_modules
 .next
 coverage/
 yarn-error.log
-/test-results/
-/playwright-report/
+test-results/
+playwright-report/
 __diff_output__/
-/playwright/.cache/
-e2e/setup/storage-state.json
+playwright/.cache/
+apps/web/e2e/setup/storage-state.json
 
 analyze/
 .idea/
