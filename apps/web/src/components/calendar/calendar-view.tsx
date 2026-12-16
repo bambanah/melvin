@@ -1,8 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/shared/layout";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
-import type { ActivityByDateRangeOutput } from "@/server/api/routers/activity-router";
+import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
 import {
 	addMonths,
 	format,
@@ -49,10 +50,14 @@ const CalendarView = () => {
 		data: activities,
 		isLoading,
 		refetch
-	} = trpc.activity.byDateRange.useQuery({
-		startDate,
-		endDate
-	});
+	} = useQuery(
+		orpc.activity.byDateRange.queryOptions({
+			input: {
+				startDate,
+				endDate
+			}
+		})
+	);
 
 	const activitiesByDate = useMemo(() => {
 		const map = new Map<string, ActivityByDateRangeOutput>();

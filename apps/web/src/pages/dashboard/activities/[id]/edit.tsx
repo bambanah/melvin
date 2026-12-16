@@ -1,8 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import Loading from "@/components/ui/loading";
 import NotFound from "@/components/ui/not-found";
 import ActivityForm from "@/components/activities/activity-form";
 import Layout from "@/components/shared/layout";
-import { trpc } from "@/lib/trpc";
+import { isNotFound, orpc } from "@/lib/orpc";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import Heading from "@/components/ui/heading";
@@ -13,12 +14,16 @@ const EditActivityContent = () => {
 		? router.query.id[0]
 		: router.query.id;
 
-	const { data: activity, error } = trpc.activity.byId.useQuery({
-		id: activityId ?? ""
-	});
+	const { data: activity, error } = useQuery(
+		orpc.activity.byId.queryOptions({
+			input: {
+				id: activityId ?? ""
+			}
+		})
+	);
 
 	if (error) {
-		return error.data?.code === "NOT_FOUND" ? (
+		return isNotFound(error) ? (
 			<NotFound />
 		) : (
 			<div>

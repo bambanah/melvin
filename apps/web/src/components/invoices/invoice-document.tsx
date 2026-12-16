@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -10,10 +11,10 @@ import {
 	useDownloadInvoicePdf,
 	useInvalidateInvoice
 } from "@/components/invoices/use-invoice-actions";
-import { InvoiceStatus } from "@/generated/browser";
-import { currentDisplayInvoiceNo } from "@/lib/invoice-utils";
-import { trpc } from "@/lib/trpc";
-import type { InvoiceByIdOutput } from "@/server/api/routers/invoice-router";
+import { InvoiceStatus } from "@melvin/contract/models";
+import { currentDisplayInvoiceNo } from "@melvin/domain/invoice-utils";
+import { orpc } from "@/lib/orpc";
+import type { InvoiceByIdOutput } from "@melvin/contract/outputs";
 import { ChevronDown, Download, Search } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
@@ -32,7 +33,7 @@ const PdfPreview = dynamic(() => import("@/components/invoices/pdf-preview"), {
 function InvoiceDocument({ invoice }: { invoice: InvoiceByIdOutput }) {
 	const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-	const sendMutation = trpc.invoice.send.useMutation();
+	const sendMutation = useMutation(orpc.invoice.send.mutationOptions());
 	const invalidateInvoice = useInvalidateInvoice(invoice.id);
 	const downloadPdf = useDownloadInvoicePdf(invoice.id);
 

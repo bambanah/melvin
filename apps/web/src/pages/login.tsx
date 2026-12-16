@@ -1,5 +1,5 @@
 import LoginPage from "@/components/auth/login-page";
-import { getServerAuthSession } from "@/server/auth";
+import { getServerAuthSession } from "@melvin/api/auth";
 import { GetServerSideProps } from "next";
 
 export default function Login() {

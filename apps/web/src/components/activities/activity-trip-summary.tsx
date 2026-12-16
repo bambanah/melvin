@@ -3,7 +3,7 @@ import {
 	sortActivitiesByTime,
 	type TransitValues
 } from "@melvin/domain/trip-utils";
-import type { ActivityByIdOutput } from "@/server/api/routers/activity-router";
+import type { ActivityByIdOutput } from "@melvin/contract/outputs";
 import { cn } from "@/lib/utils";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";

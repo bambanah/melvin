@@ -17,7 +17,7 @@
 		"format:write": "prettier . --write",
 		"test": "run-s test:unit test:e2e",
 		"test:unit": "pnpm -r test:unit",
-		"test:integration": "pnpm --filter @melvin/web test:integration",
+		"test:integration": "pnpm -r --workspace-concurrency=1 test:integration",
 		"test:e2e": "pnpm --filter @melvin/web test:e2e"
 	},
 	"devDependencies": {

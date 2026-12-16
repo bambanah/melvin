@@ -1,6 +1,6 @@
-import prisma from "@/server/prisma";
+import prisma from "@melvin/api/prisma";
 import { expect, test } from "@playwright/test";
-import { randomInvoice } from "./random/random-invoice";
+import { randomInvoice } from "@melvin/api/testing/random/random-invoice";
 import {
 	createRandomActivity,
 	createRandomClient,

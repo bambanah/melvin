@@ -1,6 +1,6 @@
 import { inlinePdfContentDisposition } from "@/lib/content-disposition";
-import generatePDF from "@/lib/pdf-generation";
-import { getServerAuthSession } from "@/server/auth";
+import { getServerAuthSession } from "@melvin/api/auth";
+import { invoicePdfFile } from "@melvin/api/pdf/pdf-file";
 import { NextApiRequest, NextApiResponse } from "next";
 
 const request = async (request: NextApiRequest, response: NextApiResponse) => {
@@ -16,37 +16,25 @@ const request = async (request: NextApiRequest, response: NextApiResponse) => {
 		return response.status(401).send("Unauthorized");
 	}
 
-	const { id, base64, versionNumber } = request.query;
+	const { id, versionNumber } = request.query;
 
-	const { pdfString, fileName } = await generatePDF(
-		String(id),
-		session.user.id,
-		{
-			versionNumber: versionNumber ? Number(versionNumber) : undefined
-		}
-	);
+	const pdf = await invoicePdfFile(String(id), session.user.id, {
+		versionNumber: versionNumber ? Number(versionNumber) : undefined
+	});
 
-	if (!pdfString || !fileName) {
+	if (!pdf) {
 		return response.status(404).send("Can't find PDF");
 	}
 
-	if (base64 === "true") {
-		return response
-			.status(200)
-			.setHeader("Content-Type", "application/pdf")
-			.setHeader("Content-Disposition", inlinePdfContentDisposition(fileName))
-			.send(pdfString);
-	}
-
-	const pdfContent = Buffer.from(pdfString, "base64").toString();
+	const bytes = Buffer.from(await pdf.arrayBuffer());
 
 	response.writeHead(200, {
 		"Content-Type": "application/pdf",
-		"Content-Length": pdfContent.length,
-		"Content-Disposition": inlinePdfContentDisposition(fileName)
+		"Content-Length": bytes.length,
+		"Content-Disposition": inlinePdfContentDisposition(pdf.name)
 	});
 
-	response.end(pdfContent);
+	response.end(bytes);
 };
 
 export default request;

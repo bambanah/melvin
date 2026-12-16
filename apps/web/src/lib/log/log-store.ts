@@ -1,28 +1,19 @@
-import type { AppRouter } from "@/server/api/app-router";
+import { client } from "@/lib/orpc";
 import { createLogStore, type LogServer } from "@melvin/domain/log/log-store";
 import type { QueuedLogOp } from "@melvin/domain/log/log-types";
-import { TRPCClientError, createTRPCClient, httpBatchLink } from "@trpc/client";
-import superjson from "superjson";
+import { ORPCError } from "@orpc/client";
 import { indexedDbLogStorage } from "./log-db";
-
-type Api = ReturnType<typeof createApi>;
-const createApi = () =>
-	createTRPCClient<AppRouter>({
-		links: [httpBatchLink({ url: "/api/trpc", transformer: superjson })]
-	});
-let apiInstance: Api | null = null;
-const api = () => (apiInstance ??= createApi());
 
 const instant = (iso: string) => new Date(iso);
 
 // Ops queued before Sessions carried instants replay in their wall-clock
-// shape, which the router still accepts.
+// shape, which the API still accepts.
 function send(op: QueuedLogOp) {
-	const log = api().log;
+	const { log } = client;
 	switch (op.kind) {
 		case "start": {
 			const { updatedAt, ...rest } = op.input;
-			return log.start.mutate(
+			return log.start(
 				"startAt" in rest
 					? {
 							...rest,
@@ -34,7 +25,7 @@ function send(op: QueuedLogOp) {
 		}
 		case "end": {
 			const { updatedAt, ...rest } = op.input;
-			return log.end.mutate(
+			return log.end(
 				"endAt" in rest
 					? {
 							...rest,
@@ -46,7 +37,7 @@ function send(op: QueuedLogOp) {
 		}
 		case "edit": {
 			const { updatedAt, ...rest } = op.input;
-			return log.edit.mutate(
+			return log.edit(
 				"startAt" in rest
 					? {
 							...rest,
@@ -58,7 +49,7 @@ function send(op: QueuedLogOp) {
 			);
 		}
 		case "delete":
-			return log.delete.mutate(op.input);
+			return log.delete(op.input);
 		case "addParticipant":
 		case "removeParticipant": {
 			const { updatedAt, ...rest } = op.input;
@@ -71,16 +62,16 @@ function send(op: QueuedLogOp) {
 						}
 					: { ...rest, updatedAt: instant(updatedAt) };
 			return op.kind === "addParticipant"
-				? log.addParticipant.mutate(input)
-				: log.removeParticipant.mutate(input);
+				? log.addParticipant(input)
+				: log.removeParticipant(input);
 		}
 		case "recordTrip":
-			return log.recordTrip.mutate(op.input);
+			return log.recordTrip(op.input);
 		case "recordCost":
-			return log.recordCost.mutate(op.input);
+			return log.recordCost(op.input);
 		case "captureHandover": {
 			const { updatedAt, ...rest } = op.input;
-			return log.captureHandover.mutate({
+			return log.captureHandover({
 				...rest,
 				updatedAt: instant(updatedAt)
 			});
@@ -89,7 +80,7 @@ function send(op: QueuedLogOp) {
 }
 
 async function pull() {
-	const rows = await api().log.listByClient.query();
+	const rows = await client.log.listByClient();
 	return {
 		sessions: rows.flatMap((row) =>
 			row.sessions.map((session) => ({
@@ -121,18 +112,16 @@ async function pull() {
 	};
 }
 
-const trpcLogServer: LogServer = {
+const apiLogServer: LogServer = {
 	send,
 	pull,
 	rejectionMessage: (error) =>
-		error instanceof TRPCClientError && error.data != null
-			? error.message
-			: null
+		error instanceof ORPCError ? error.message : null
 };
 
 const store = createLogStore({
 	storage: indexedDbLogStorage,
-	server: trpcLogServer,
+	server: apiLogServer,
 	isOnline: () => navigator.onLine,
 	// The column is a plain string, so this is a UUID rather than the cuid
 	// Prisma mints server-side - same guarantee, no extra dependency.

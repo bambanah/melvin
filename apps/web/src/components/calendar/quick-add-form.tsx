@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { standaloneTravelDefaults } from "@/components/activities/activity-form-model";
 import ClientSelect from "@/components/forms/client-select";
 import SupportItemSelect from "@/components/forms/support-item-select";
@@ -19,9 +20,12 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { stripTimezone } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
-import { type ActivitySchema, activitySchema } from "@/schema/activity-schema";
-import type { SupportItemListOutput } from "@/server/api/routers/support-item-router";
+import { orpc } from "@/lib/orpc";
+import {
+	type ActivitySchema,
+	activitySchema
+} from "@melvin/contract/activity-schema";
+import type { SupportItemListOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { endOfDay, format, startOfDay } from "date-fns";
 import { useEffect, useState } from "react";
@@ -38,9 +42,13 @@ interface Props {
 const QuickAddForm = ({ day, open, onOpenChange, onSuggestTrip }: Props) => {
 	const [supportItems, setSupportItems] = useState<SupportItemListOutput[]>();
 
-	const trpcUtils = trpc.useUtils();
-	const createActivityMutation = trpc.activity.add.useMutation();
-	const { data: { defaultSupportItemId } = {} } = trpc.user.fetch.useQuery();
+	const queryClient = useQueryClient();
+	const createActivityMutation = useMutation(
+		orpc.activity.add.mutationOptions()
+	);
+	const { data: { defaultSupportItemId } = {} } = useQuery(
+		orpc.user.fetch.queryOptions()
+	);
 
 	const form = useForm<ActivitySchema>({
 		resolver: zodResolver(activitySchema),
@@ -73,11 +81,12 @@ const QuickAddForm = ({ day, open, onOpenChange, onSuggestTrip }: Props) => {
 		}
 	}, [open, day, form, defaultSupportItemId]);
 
-	const { data: client, isFetching: isFetchingClient } =
-		trpc.clients.byId.useQuery(
-			{ id: form.watch("clientId") },
-			{ enabled: !!form.watch("clientId") }
-		);
+	const { data: client, isFetching: isFetchingClient } = useQuery(
+		orpc.clients.byId.queryOptions({
+			input: { id: form.watch("clientId") },
+			enabled: !!form.watch("clientId")
+		})
+	);
 
 	useEffect(() => {
 		if (!client || isFetchingClient) {
@@ -111,16 +120,19 @@ const QuickAddForm = ({ day, open, onOpenChange, onSuggestTrip }: Props) => {
 
 		await createActivityMutation.mutateAsync({ activity: activityData });
 
-		await trpcUtils.activity.byDateRange.invalidate();
-		trpcUtils.activity.list.invalidate();
-		trpcUtils.activity.pending.invalidate();
+		await queryClient.invalidateQueries({
+			queryKey: orpc.activity.byDateRange.key()
+		});
+		queryClient.invalidateQueries({ queryKey: orpc.activity.list.key() });
+		queryClient.invalidateQueries({ queryKey: orpc.activity.pending.key() });
 
 		const hasTimes = data.startTime && data.endTime;
 		if (hasTimes && onSuggestTrip && day) {
-			const activities = await trpcUtils.activity.byDateRange.fetch({
-				startDate: startOfDay(day),
-				endDate: endOfDay(day)
-			});
+			const activities = await queryClient.fetchQuery(
+				orpc.activity.byDateRange.queryOptions({
+					input: { startDate: startOfDay(day), endDate: endOfDay(day) }
+				})
+			);
 			const eligibleCount = activities.filter(
 				(a) => a.startTime && a.endTime && !a.tripId
 			).length;

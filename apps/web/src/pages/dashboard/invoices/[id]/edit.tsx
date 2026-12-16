@@ -1,9 +1,10 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Loading from "@/components/ui/loading";
 import InvoiceForm from "@/components/invoices/invoice-form";
 import Layout from "@/components/shared/layout";
-import { InvoiceSchema } from "@/schema/invoice-schema";
-import { InvoiceStatus } from "@/generated/browser";
-import { trpc } from "@/lib/trpc";
+import { InvoiceSchema } from "@melvin/contract/invoice-schema";
+import { InvoiceStatus } from "@melvin/contract/models";
+import { orpc } from "@/lib/orpc";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect } from "react";
@@ -15,12 +16,18 @@ const EditInvoice = () => {
 		? router.query.id[0]
 		: router.query.id;
 
-	const trpcUtils = trpc.useUtils();
-	const modifyInvoiceMutation = trpc.invoice.modify.useMutation();
+	const queryClient = useQueryClient();
+	const modifyInvoiceMutation = useMutation(
+		orpc.invoice.modify.mutationOptions()
+	);
 
-	const { data: invoice, error } = trpc.invoice.byId.useQuery({
-		id: invoiceId ?? ""
-	});
+	const { data: invoice, error } = useQuery(
+		orpc.invoice.byId.queryOptions({
+			input: {
+				id: invoiceId ?? ""
+			}
+		})
+	);
 
 	// A sent/paid invoice is locked — amend it
 	// first rather than editing it directly.
@@ -50,8 +57,10 @@ const EditInvoice = () => {
 		modifyInvoiceMutation
 			.mutateAsync({ id: invoice.id, invoice: invoiceData })
 			.then(() => {
-				trpcUtils.invoice.list.invalidate();
-				trpcUtils.invoice.byId.invalidate({ id: invoice.id });
+				queryClient.invalidateQueries({ queryKey: orpc.invoice.list.key() });
+				queryClient.invalidateQueries({
+					queryKey: orpc.invoice.byId.key({ input: { id: invoice.id } })
+				});
 
 				toast.success("Invoice updated");
 				router.back();

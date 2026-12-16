@@ -1,17 +1,17 @@
 import { activitySubLines } from "@/components/calendar/activity-sub-lines";
-import { Prisma, RateType } from "@/generated/client";
+import { RateType } from "@melvin/contract/models";
 import { expect, test } from "vitest";
 
 const baseSupportItem = {
 	description: "Support Item",
 	weekdayCode: "04_104_0125_6_1",
-	weekdayRate: new Prisma.Decimal(55.47),
+	weekdayRate: "55.47",
 	weeknightCode: "04_103_0125_6_1",
-	weeknightRate: new Prisma.Decimal(61.05),
+	weeknightRate: "61.05",
 	saturdayCode: "04_105_0125_6_1",
-	saturdayRate: new Prisma.Decimal(77.81),
+	saturdayRate: "77.81",
 	sundayCode: "04_106_0125_6_1",
-	sundayRate: new Prisma.Decimal(100.16),
+	sundayRate: "100.16",
 	rateType: RateType.HOUR,
 	isGroup: false
 };
@@ -21,13 +21,13 @@ const fullyLoadedActivity = {
 	date: new Date("2022-01-14"), // weekday
 	startTime: new Date("1970-01-01T09:00:00.000Z"),
 	endTime: new Date("1970-01-01T11:00:00.000Z"),
-	transitDuration: new Prisma.Decimal(25),
-	transitDistance: new Prisma.Decimal(18),
+	transitDuration: "25",
+	transitDistance: "18",
 	transportItems: [
-		{ type: "DISTANCE" as const, amount: new Prisma.Decimal(14) },
+		{ type: "DISTANCE" as const, amount: "14" },
 		{
 			type: "PARKING" as const,
-			amount: new Prisma.Decimal(8.5),
+			amount: "8.5",
 			note: "hospital carpark"
 		}
 	],
@@ -73,10 +73,10 @@ test("omits zero-value transport expenses, matching the invoice", () => {
 	const { transport } = activitySubLines({
 		...fullyLoadedActivity,
 		transportItems: [
-			{ type: "DISTANCE" as const, amount: new Prisma.Decimal(0) },
+			{ type: "DISTANCE" as const, amount: "0" },
 			{
 				type: "TOLL" as const,
-				amount: new Prisma.Decimal(4.2),
+				amount: "4.2",
 				note: null
 			}
 		]

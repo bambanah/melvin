@@ -1,4 +1,4 @@
-import { auth } from "@/server/auth";
+import { auth } from "@melvin/api/auth";
 import { toNodeHandler } from "better-auth/node";
 
 // better-auth parses the request body itself.

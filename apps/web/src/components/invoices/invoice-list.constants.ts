@@ -1,4 +1,4 @@
-import { InvoiceStatus } from "@/generated/browser";
+import { InvoiceStatus } from "@melvin/contract/models";
 
 const STATUS_CONFIGS = {
 	UNPAID: {

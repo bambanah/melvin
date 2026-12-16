@@ -1,9 +1,10 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { decimalToCurrencyString } from "@/lib/utils";
-import { SupportItem, SupportItemRates } from "@/generated/browser";
+import type { Outputs } from "@melvin/contract/contract";
 import { Check, Pencil, Trash, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -29,18 +30,20 @@ function CustomRatesCell({ value, setValue }: CustomRatesCellProps) {
 
 interface CustomRatesRowProps {
 	clientId: string;
-	rate: SupportItemRates & { supportItem: Pick<SupportItem, "description"> };
+	rate: Outputs["supportItem"]["getCustomRatesForClient"][number];
 }
 
 export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 	const [isEditing, setIsEditing] = useState(false);
 
-	const trpcUtils = trpc.useUtils();
+	const queryClient = useQueryClient();
 
-	const { mutateAsync: deleteCustomRate } =
-		trpc.supportItem.deleteCustomRate.useMutation();
-	const { mutateAsync: updateCustomRate } =
-		trpc.supportItem.updateCustomRate.useMutation();
+	const { mutateAsync: deleteCustomRate } = useMutation(
+		orpc.supportItem.deleteCustomRate.mutationOptions()
+	);
+	const { mutateAsync: updateCustomRate } = useMutation(
+		orpc.supportItem.updateCustomRate.mutationOptions()
+	);
 
 	const [weekdayRate, setWeekdayRate] = useState<string>();
 	const [weeknightRate, setWeeknightRate] = useState("");
@@ -92,16 +95,24 @@ export function CustomRatesRow({ clientId, rate }: CustomRatesRowProps) {
 			}
 		}).then(() => {
 			handleEditChange(false);
-			trpcUtils.supportItem.getCustomRatesForClient.invalidate({
-				id: clientId
+			queryClient.invalidateQueries({
+				queryKey: orpc.supportItem.getCustomRatesForClient.key({
+					input: {
+						id: clientId
+					}
+				})
 			});
 		});
 	}
 
 	function onDelete() {
 		deleteCustomRate({ id: rate.id }).then(() =>
-			trpcUtils.supportItem.getCustomRatesForClient.invalidate({
-				id: clientId
+			queryClient.invalidateQueries({
+				queryKey: orpc.supportItem.getCustomRatesForClient.key({
+					input: {
+						id: clientId
+					}
+				})
 			})
 		);
 	}

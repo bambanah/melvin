@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRateContext } from "@/components/shared/use-rate-context";
 import TripEditorModal from "@/components/trips/trip-editor-modal";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +11,14 @@ import {
 	DialogTitle
 } from "@/components/ui/dialog";
 import { getTotalCostOfActivities } from "@melvin/domain/activity-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import {
 	formatActivityDuration,
 	isHoliday,
 	utcDate
 } from "@melvin/domain/date-utils";
 import { cn } from "@/lib/utils";
-import type { ActivityByDateRangeOutput } from "@/server/api/routers/activity-router";
+import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
 import { Car, Clock, Link2, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
@@ -46,9 +47,11 @@ const CalendarDayModal = ({
 	const rateContext = useRateContext();
 
 	const existingTripId = activities.find((a) => a.tripId)?.tripId;
-	const { data: existingTrip } = trpc.trip.getByDate.useQuery(
-		{ date: day ?? new Date() },
-		{ enabled: !!day && !!existingTripId }
+	const { data: existingTrip } = useQuery(
+		orpc.trip.getByDate.queryOptions({
+			input: { date: day ?? new Date() },
+			enabled: !!day && !!existingTripId
+		})
 	);
 
 	if (!day) return null;

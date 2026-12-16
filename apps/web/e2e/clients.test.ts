@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { randomClient } from "./random/random-client";
+import { randomClient } from "@melvin/api/testing/random/random-client";
 import { waitForAlert } from "./test-utils";
 
 test("Can create, edit, and delete clients", async ({ page }) => {

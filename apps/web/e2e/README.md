@@ -2,11 +2,11 @@
 
 ## Layers
 
-| Layer                                                 | Command          | Where snapshots live              |
-| ----------------------------------------------------- | ---------------- | --------------------------------- |
-| Pricing unit tests + PDF text golden masters          | `pnpm test:unit` | `src/lib/__pdf_text__/*.txt`      |
-| PDF visual snapshots (PNG renders of sample invoices) | `pnpm test:unit` | `src/lib/__pdf_snapshots__/*.png` |
-| e2e invoice → PDF flow                                | `pnpm test:e2e`  | —                                 |
+| Layer                                                 | Command          | Where snapshots live                           |
+| ----------------------------------------------------- | ---------------- | ---------------------------------------------- |
+| Pricing unit tests + PDF text golden masters          | `pnpm test:unit` | `packages/api/src/pdf/__pdf_text__/*.txt`      |
+| PDF visual snapshots (PNG renders of sample invoices) | `pnpm test:unit` | `packages/api/src/pdf/__pdf_snapshots__/*.png` |
+| e2e invoice → PDF flow                                | `pnpm test:e2e`  | —                                              |
 
 The `.txt` golden masters are the correctness guarantee: each one is a
 human-readable rendering of an invoice's full text (line items, codes, rates,
@@ -32,22 +32,22 @@ machines.
 ## Updating baselines
 
 **Text golden masters** update locally like any Vitest snapshot:
-`pnpm --filter @melvin/web exec vitest run src/lib/pdf-generation.text.test.ts -u`. Review every
+`pnpm --filter @melvin/api exec vitest run src/pdf/pdf-generation.text.test.ts -u`. Review every
 changed line — these files encode NDIS pricing.
 
-**PDF PNGs locally (optional):** `pnpm --filter @melvin/web test:pdf-snapshots:update` works on
+**PDF PNGs locally (optional):** `pnpm --filter @melvin/api test:pdf-snapshots:update` works on
 any OS (renders are platform-stable, see above). To be strict about
 generating them on Linux, use docker:
 
 ```bash
-docker run --rm -v "$PWD":/repo -w /repo -v melvin_nm:/repo/node_modules -v melvin_web_nm:/repo/apps/web/node_modules -v melvin_domain_nm:/repo/packages/domain/node_modules node:24-bookworm \
-  bash -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @melvin/web test:pdf-snapshots:update"
+docker run --rm -v "$PWD":/repo -w /repo -v melvin_nm:/repo/node_modules -v melvin_web_nm:/repo/apps/web/node_modules -v melvin_domain_nm:/repo/packages/domain/node_modules -v melvin_contract_nm:/repo/packages/contract/node_modules -v melvin_api_nm:/repo/packages/api/node_modules node:24-bookworm \
+  bash -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @melvin/api test:pdf-snapshots:update"
 ```
 
 Run it from the repo root. The named volumes keep Linux `node_modules` out of the Windows host tree;
 `prisma generate` runs via postinstall and needs no database. On comparison
 failure, the actual and diff images land in
-`src/lib/__pdf_snapshots__/__diff_output__/` (gitignored).
+`packages/api/src/pdf/__pdf_snapshots__/__diff_output__/` (gitignored).
 
 ## pdfjs version pin
 

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import prisma from "@/server/prisma";
+import prisma from "@melvin/api/prisma";
 import { FullConfig, chromium } from "@playwright/test";
 import { createSignInableUser, signIn, testUser } from "../test-utils";
 

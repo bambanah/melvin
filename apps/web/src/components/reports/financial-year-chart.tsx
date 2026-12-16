@@ -3,7 +3,7 @@ import {
 	ChartTooltip,
 	ChartTooltipContent
 } from "@/components/ui/chart";
-import type { FinancialYearTotal } from "@/lib/billing-report";
+import type { FinancialYearTotal } from "@melvin/contract/outputs";
 import { formatCurrency } from "@/lib/utils";
 import { Bar, BarChart, Cell, XAxis, YAxis } from "recharts";
 import { formatAxisCurrency, reportChartConfig } from "./report-chart";

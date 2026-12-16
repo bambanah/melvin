@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { FormSelect, FormSelectProps } from "@/components/ui/select";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { useMemo } from "react";
 
 interface ClientSelectProps extends Omit<
@@ -15,7 +16,9 @@ function ClientSelect({
 	excludeClientIds,
 	...props
 }: ClientSelectProps) {
-	const { data: { clients } = {} } = trpc.clients.list.useQuery({});
+	const { data: { clients } = {} } = useQuery(
+		orpc.clients.list.queryOptions({ input: {} })
+	);
 
 	const options = useMemo(() => {
 		const excluded = new Set([excludeClientId, ...(excludeClientIds ?? [])]);

@@ -1,5 +1,5 @@
 import { utcDate } from "@melvin/domain/date-utils";
-import type { InvoiceByIdOutput } from "@/server/api/routers/invoice-router";
+import type { InvoiceByIdOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
 import Link from "next/link";
 

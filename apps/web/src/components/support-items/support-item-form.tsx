@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -18,15 +19,15 @@ import {
 	SelectTrigger,
 	SelectValue
 } from "@/components/ui/select";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import type {
 	SupportItemFormValues,
 	SupportItemSchema
-} from "@/schema/support-item-schema";
-import { supportItemSchema } from "@/schema/support-item-schema";
-import { SupportItemByIdOutput } from "@/server/api/routers/support-item-router";
+} from "@melvin/contract/support-item-schema";
+import { supportItemSchema } from "@melvin/contract/support-item-schema";
+import { SupportItemByIdOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { RateType } from "@/generated/browser";
+import { RateType } from "@melvin/contract/models";
 import { useRouter } from "next/router";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
@@ -40,9 +41,13 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 
 	const router = useRouter();
 
-	const trpcUtils = trpc.useUtils();
-	const createSupportItemMutation = trpc.supportItem.create.useMutation();
-	const updateSupportItemMutation = trpc.supportItem.update.useMutation();
+	const queryClient = useQueryClient();
+	const createSupportItemMutation = useMutation(
+		orpc.supportItem.create.mutationOptions()
+	);
+	const updateSupportItemMutation = useMutation(
+		orpc.supportItem.update.mutationOptions()
+	);
 
 	const form = useForm<SupportItemFormValues, unknown, SupportItemSchema>({
 		resolver: zodResolver(supportItemSchema),
@@ -69,9 +74,15 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 				.then(() => {
 					toast.success("Support Item updated");
 
-					trpcUtils.supportItem.list.invalidate();
-					trpcUtils.supportItem.byId.invalidate({
-						id: existingSupportItem.id
+					queryClient.invalidateQueries({
+						queryKey: orpc.supportItem.list.key()
+					});
+					queryClient.invalidateQueries({
+						queryKey: orpc.supportItem.byId.key({
+							input: {
+								id: existingSupportItem.id
+							}
+						})
 					});
 					router.push("/dashboard/support-items");
 				});
@@ -83,7 +94,9 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 				.then(() => {
 					toast.success("Support Item created");
 
-					trpcUtils.supportItem.list.invalidate();
+					queryClient.invalidateQueries({
+						queryKey: orpc.supportItem.list.key()
+					});
 					router.push("/dashboard/support-items");
 				});
 		}

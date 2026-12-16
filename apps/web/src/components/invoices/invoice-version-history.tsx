@@ -1,12 +1,13 @@
+import { useMutation } from "@tanstack/react-query";
 import {
 	useDownloadInvoicePdf,
 	useInvalidateInvoice
 } from "@/components/invoices/use-invoice-actions";
 import { Button } from "@/components/ui/button";
 import { utcDate } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { formatCurrency } from "@/lib/utils";
-import type { InvoiceByIdOutput } from "@/server/api/routers/invoice-router";
+import type { InvoiceByIdOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
 import { Download, Trash2 } from "lucide-react";
 
@@ -16,7 +17,9 @@ import { Download, Trash2 } from "lucide-react";
  * would misalign every later version's suffix.
  */
 function InvoiceVersionHistory({ invoice }: { invoice: InvoiceByIdOutput }) {
-	const deleteVersionMutation = trpc.invoice.deleteVersion.useMutation();
+	const deleteVersionMutation = useMutation(
+		orpc.invoice.deleteVersion.mutationOptions()
+	);
 	const invalidateInvoice = useInvalidateInvoice(invoice.id);
 	const downloadPdf = useDownloadInvoicePdf(invoice.id);
 

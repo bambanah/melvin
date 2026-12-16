@@ -1,4 +1,4 @@
-import type { Prisma } from "@/generated/client";
+import type { DecimalLike } from "@melvin/domain/types";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -14,6 +14,6 @@ export function formatCurrency(value: number, minimumFractionDigits = 2) {
 	});
 }
 
-export function decimalToCurrencyString(value: Prisma.Decimal) {
+export function decimalToCurrencyString(value: DecimalLike) {
 	return formatCurrency(Number(value), 0);
 }

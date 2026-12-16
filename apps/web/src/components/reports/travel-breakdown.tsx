@@ -1,4 +1,4 @@
-import type { BillingReport } from "@/lib/billing-report";
+import type { BillingReport } from "@melvin/contract/outputs";
 import { formatCurrency } from "@/lib/utils";
 import { DetailSection } from "@/components/shared/detail-page";
 

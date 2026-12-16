@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { FormSelect, FormSelectProps } from "@/components/ui/select";
-import { trpc } from "@/lib/trpc";
-import { SupportItemListOutput } from "@/server/api/routers/support-item-router";
+import { orpc } from "@/lib/orpc";
+import { SupportItemListOutput } from "@melvin/contract/outputs";
 import { Users } from "lucide-react";
 import { Dispatch, SetStateAction, useEffect, useMemo } from "react";
 
@@ -17,7 +18,9 @@ const SupportItemSelect = ({
 	setSupportItems,
 	...props
 }: SupportItemSelectProps) => {
-	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
+	const { data: { supportItems } = {} } = useQuery(
+		orpc.supportItem.list.queryOptions({ input: {} })
+	);
 
 	const options = useMemo(
 		() =>

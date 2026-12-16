@@ -3,7 +3,7 @@ import {
 	removeParticipantAt,
 	setParticipantAt
 } from "@/lib/group-participants";
-import { MAX_ADDITIONAL_GROUP_PARTICIPANTS } from "@/schema/invoice-schema";
+import { MAX_ADDITIONAL_GROUP_PARTICIPANTS } from "@melvin/contract/invoice-schema";
 import { expect, test } from "vitest";
 
 test("setParticipantAt replaces the id at the given index", () => {

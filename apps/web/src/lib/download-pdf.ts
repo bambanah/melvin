@@ -3,12 +3,10 @@
  * available (mobile browsers) — used for the send/download flows.
  */
 export async function downloadOrSharePdf(
-	base64DataUrl: string,
+	pdf: Blob,
 	fileName: string
 ): Promise<void> {
-	const base64 = base64DataUrl.replace(/^data:application\/pdf;base64,/, "");
-	const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-	const file = new File([bytes], fileName, { type: "application/pdf" });
+	const file = new File([pdf], fileName, { type: "application/pdf" });
 
 	if (
 		typeof navigator !== "undefined" &&

@@ -1,7 +1,8 @@
 import InfiniteList from "@/components/shared/infinite-list";
 import ListPage from "@/components/shared/list-page";
-import type { SupportItemListOutput } from "@/server/api/routers/support-item-router";
-import { trpc } from "@/lib/trpc";
+import type { SupportItemListOutput } from "@melvin/contract/outputs";
+import { orpc } from "@/lib/orpc";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { formatCurrency } from "@/lib/utils";
 import { Users } from "lucide-react";
 
@@ -14,11 +15,12 @@ const extraRateCount = (supportItem: SupportItemListOutput) =>
 	].filter(Boolean).length;
 
 function SupportItemList() {
-	const queryResult = trpc.supportItem.list.useInfiniteQuery(
-		{},
-		{
+	const queryResult = useInfiniteQuery(
+		orpc.supportItem.list.infiniteOptions({
+			input: (cursor: string | undefined) => ({ cursor }),
+			initialPageParam: undefined,
 			getNextPageParam: (lastPage) => lastPage.nextCursor
-		}
+		})
 	);
 
 	return (

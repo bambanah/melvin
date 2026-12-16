@@ -1,7 +1,7 @@
 import { ModeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/ui/logo";
-import { getServerAuthSession } from "@/server/auth";
+import { getServerAuthSession } from "@melvin/api/auth";
 import {
 	BookOpenCheck,
 	Car,

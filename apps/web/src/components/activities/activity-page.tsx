@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ActivityBreakdown from "@/components/activities/activity-breakdown";
 import ActivityTripSummary from "@/components/activities/activity-trip-summary";
 import { DetailHeader, DetailPage } from "@/components/shared/detail-page";
@@ -13,12 +14,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import Loading from "@/components/ui/loading";
 import { getRateForActivity } from "@melvin/domain/billing-lines";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import {
 	calculateTripTransit,
 	standaloneTransit
 } from "@melvin/domain/trip-utils";
-import { InvoiceStatus } from "@/generated/browser";
+import { InvoiceStatus } from "@melvin/contract/models";
 import {
 	Car,
 	Clock,
@@ -47,19 +48,25 @@ const formatDuration = (minutes: number) => {
 const ActivityPage = ({ activityId }: { activityId: string }) => {
 	const router = useRouter();
 
-	const trpcUtils = trpc.useUtils();
+	const queryClient = useQueryClient();
 	const rateContext = useRateContext();
-	const { data: activity, error } = trpc.activity.byId.useQuery({
-		id: activityId
-	});
-	const deleteActivityMutation = trpc.activity.delete.useMutation();
+	const { data: activity, error } = useQuery(
+		orpc.activity.byId.queryOptions({
+			input: {
+				id: activityId
+			}
+		})
+	);
+	const deleteActivityMutation = useMutation(
+		orpc.activity.delete.mutationOptions()
+	);
 
 	const deleteActivity = () => {
 		if (confirm("Are you sure?"))
 			deleteActivityMutation
 				.mutateAsync({ id: activityId })
 				.then(() => {
-					trpcUtils.activity.list.invalidate();
+					queryClient.invalidateQueries({ queryKey: orpc.activity.list.key() });
 					toast.success("Activity deleted");
 					router.push("/dashboard/activities");
 				})

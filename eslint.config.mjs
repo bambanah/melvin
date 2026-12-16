@@ -44,7 +44,7 @@ const eslintConfig = defineConfig([
 								"@/*",
 								"@melvin/*",
 								"@prisma/*",
-								"@trpc/*",
+								"@orpc/*",
 								"next",
 								"next/*",
 								"react",
@@ -60,12 +60,71 @@ const eslintConfig = defineConfig([
 			]
 		}
 	},
+	{
+		files: ["packages/contract/src/**"],
+		rules: {
+			"no-restricted-imports": [
+				"error",
+				{
+					patterns: [
+						{
+							group: [
+								"@/*",
+								"@melvin/api",
+								"@melvin/api/*",
+								"@melvin/web",
+								"@melvin/web/*",
+								"@prisma/*",
+								"@orpc/server",
+								"@orpc/server/*",
+								"next",
+								"next/*",
+								"react",
+								"react-dom",
+								"react/*",
+								"node:*"
+							],
+							message:
+								"packages/contract holds the API's schemas: it depends only on packages/domain."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		files: ["packages/api/src/**", "packages/api/prisma/**"],
+		rules: {
+			"no-restricted-imports": [
+				"error",
+				{
+					patterns: [
+						{
+							group: [
+								"@/*",
+								"@melvin/web",
+								"@melvin/web/*",
+								"next",
+								"next/*",
+								"react",
+								"react-dom",
+								"react/*"
+							],
+							message:
+								"packages/api implements the contract without Next or the web app, so a standalone server can host it."
+						}
+					]
+				}
+			]
+		}
+	},
 	globalIgnores([
 		"**/.next/**",
 		"**/out/**",
 		"**/build/**",
 		"apps/web/public/**",
 		"**/next-env.d.ts",
+		"**/generated/**",
 		"**/playwright-report/**",
 		"**/test-results/**",
 		".claude/worktrees/**"

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import ClientSelect from "@/components/forms/client-select";
 import { GroupParticipantsEditor } from "@/components/forms/group-participants-editor";
 import SupportItemSelect from "@/components/forms/support-item-select";
@@ -17,9 +18,9 @@ import {
 	PopoverTrigger
 } from "@/components/ui/popover";
 import { stripTimezone } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
-import { InvoiceFormValues } from "@/schema/invoice-schema";
+import { InvoiceFormValues } from "@melvin/contract/invoice-schema";
 import { format } from "date-fns";
 import {
 	ArrowRight,
@@ -52,8 +53,9 @@ const InvoiceActivityCreationForm = ({
 	setValue,
 	watch
 }: Props) => {
-	const { data: { supportItems: groupSupportItems } = {} } =
-		trpc.supportItem.list.useQuery({ isGroup: true });
+	const { data: { supportItems: groupSupportItems } = {} } = useQuery(
+		orpc.supportItem.list.queryOptions({ input: { isGroup: true } })
+	);
 
 	const groupSupportItemIds = useMemo(
 		() => groupSupportItems?.map((item) => item.id),
