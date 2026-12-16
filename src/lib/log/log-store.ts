@@ -129,7 +129,6 @@ export function startSession(input: {
 	const clientIds = participantIds(input.clientIds);
 	if (clientIds.length === 0) throw new Error("Pick at least one Client");
 
-	// Closing the Open Session at this start has to land on its own day.
 	const open = openSessionOf(state.sessions);
 	if (open && dayKeyIn(startAt, open.timeZone) !== open.date) {
 		throw new Error(
@@ -253,15 +252,19 @@ export function editSession(input: {
 		? state.sessions.find((s) => s.id === input.id)
 		: undefined;
 	const timeZone = existing?.timeZone ?? deviceTimeZone();
-	const startAt = instantOf(
-		input.date,
-		input.startTime,
-		timeZone
-	).toISOString();
+	// A time left as it was keeps the instant stamped at the tap, seconds and
+	// all, so a Handover's end-to-start link still lines up.
+	const unchanged = existing?.date === input.date ? existing : undefined;
+	const startAt =
+		unchanged?.startTime === input.startTime
+			? unchanged.startAt
+			: instantOf(input.date, input.startTime, timeZone).toISOString();
 	const endAt =
 		input.endTime === null
 			? null
-			: instantOf(input.date, input.endTime, timeZone).toISOString();
+			: unchanged?.endTime === input.endTime && unchanged.endAt !== null
+				? unchanged.endAt
+				: instantOf(input.date, input.endTime, timeZone).toISOString();
 	if (endAt !== null && !endsSameDayAfterStart(startAt, endAt, timeZone)) {
 		throw new Error(END_AFTER_START_MESSAGE);
 	}
@@ -312,6 +315,7 @@ export function editSession(input: {
 	// Saving an edit is exactly the review the auto-end nudge asks for.
 	if (state.autoEnded.includes(session.id)) dismissAutoEnded(session.id);
 }
+
 export function deleteSession(id: string) {
 	enqueue(
 		state.sessions

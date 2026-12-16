@@ -42,7 +42,6 @@ type LocalTimes = "date" | "startTime" | "endTime";
 /** A Session's stored fields - everything but its derived local times. */
 export type StoredLogSession = Omit<LogSession, LocalTimes>;
 
-/** Derives the Session's day and wall-clock times from its own timezone. */
 export function withLocalTimes(session: StoredLogSession): LogSession {
 	const { startAt, endAt, timeZone } = session;
 	return {
@@ -59,7 +58,6 @@ export type LegacyLogSession = Omit<
 	"startAt" | "endAt" | "timeZone"
 >;
 
-/** Persisted Sessions of either shape, as the current shape. */
 export function upgradeSession(
 	session: LogSession | LegacyLogSession
 ): LogSession {

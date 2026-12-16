@@ -331,6 +331,31 @@ describe("editing a capture", () => {
 		expect(queuedKinds(store)).toEqual(["edit"]);
 	});
 
+	test("a time left as it was keeps the instant stamped at the tap", async () => {
+		// Tapped at 09:00:37 and 10:00:12 on the device (Perth, UTC+8).
+		const store = await hydratedStore(
+			seedOf([
+				session({
+					startAt: "2020-01-01T01:00:37.000Z",
+					endAt: "2020-01-01T02:00:12.000Z"
+				})
+			])
+		);
+
+		store.editSession({
+			id: "session-1",
+			date: "2020-01-01",
+			startTime: "09:00",
+			endTime: "10:30",
+			clientIds: [ALICE, BOB]
+		});
+
+		expect(store.getLogState().sessions[0]).toMatchObject({
+			startAt: "2020-01-01T01:00:37.000Z",
+			endAt: "2020-01-01T02:30:00.000Z"
+		});
+	});
+
 	test("deleting a Session also drops the handover that pointed at it", async () => {
 		const store = await hydratedStore(
 			seedOf([
@@ -433,10 +458,17 @@ describe("persistence", () => {
 		const store = await hydratedStore(
 			seedOf([
 				{
-					...base,
+					id: "session-1",
 					date: "2020-01-01",
 					startTime: "09:00",
-					endTime: "10:00"
+					endTime: "10:00",
+					clientIds: [ALICE],
+					precededById: null,
+					handoverType: null,
+					interClientDistance: null,
+					interClientDuration: null,
+					transportItems: [],
+					updatedAt: "2020-01-01T00:00:00.000Z"
 				}
 			])
 		);
