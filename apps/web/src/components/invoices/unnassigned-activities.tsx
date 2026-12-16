@@ -1,8 +1,8 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import Heading from "@/components/ui/heading";
 import { cn } from "@/lib/utils";
-import { InvoiceFormValues } from "@/schema/invoice-schema";
-import { ActivityListOutput } from "@/server/api/routers/activity-router";
+import { InvoiceFormValues } from "@melvin/contract/invoice-schema";
+import { ActivityListOutput } from "@melvin/contract/outputs";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";
 import { Calendar, Car, Clock } from "lucide-react";

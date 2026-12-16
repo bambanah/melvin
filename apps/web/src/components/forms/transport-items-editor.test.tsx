@@ -1,4 +1,4 @@
-import type { ActivityTransportItemSchema } from "@/schema/activity-schema";
+import type { ActivityTransportItemSchema } from "@melvin/contract/activity-schema";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";

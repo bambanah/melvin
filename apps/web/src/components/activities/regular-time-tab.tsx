@@ -1,7 +1,8 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatTimeSpan, stripTimezone } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { format, isToday, startOfDay, subDays } from "date-fns";
 import { Loader2 } from "lucide-react";
@@ -24,9 +25,11 @@ export function RegularTimeTab({
 	date: Date;
 	onDone: () => void;
 }) {
-	const trpcUtils = trpc.useUtils();
-	const { data: regularTimes } = trpc.regularTime.list.useQuery();
-	const applyMutation = trpc.regularTime.applyToDates.useMutation();
+	const queryClient = useQueryClient();
+	const { data: regularTimes } = useQuery(orpc.regularTime.list.queryOptions());
+	const applyMutation = useMutation(
+		orpc.regularTime.applyToDates.mutationOptions()
+	);
 
 	const [clientId, setClientId] = useState<string>();
 	const [dayCount, setDayCount] = useState(PAGE_DAYS);
@@ -37,11 +40,12 @@ export function RegularTimeTab({
 	const days = Array.from({ length: dayCount }, (_, i) => subDays(today, i));
 	const openedKey = dateKey(date > today ? today : date);
 
-	const { data: datesWithActivity } =
-		trpc.regularTime.datesWithActivity.useQuery(
-			{ clientId: clientId ?? "", dates: days.map(stripTimezone) },
-			{ enabled: !!clientId }
-		);
+	const { data: datesWithActivity } = useQuery(
+		orpc.regularTime.datesWithActivity.queryOptions({
+			input: { clientId: clientId ?? "", dates: days.map(stripTimezone) },
+			enabled: !!clientId
+		})
+	);
 	const existing = new Set(datesWithActivity);
 
 	const isTicked = (key: string) =>
@@ -63,8 +67,10 @@ export function RegularTimeTab({
 				dates: ticked.map(stripTimezone)
 			});
 
-			await trpcUtils.activity.invalidate();
-			trpcUtils.regularTime.datesWithActivity.invalidate();
+			await queryClient.invalidateQueries({ queryKey: orpc.activity.key() });
+			queryClient.invalidateQueries({
+				queryKey: orpc.regularTime.datesWithActivity.key()
+			});
 
 			toast.success(
 				`${count} ${count === 1 ? "activity" : "activities"} created`

@@ -1,0 +1,51 @@
+{
+	"name": "@melvin/api",
+	"private": true,
+	"exports": {
+		"./generated": "./generated/prisma/client.ts",
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"postinstall": "prisma generate",
+		"type-check": "tsc --pretty --noEmit",
+		"test:unit": "vitest run",
+		"test:integration": "vitest run --config vitest.integration.config.mts",
+		"test:pdf-snapshots:update": "cross-env UPDATE_PDF_SNAPSHOTS=1 vitest run src/pdf/pdf-generation.render.test.ts",
+		"prisma:push": "prisma db push",
+		"prisma:seed": "prisma db seed",
+		"prisma:generate": "prisma generate",
+		"prisma:migrate": "prisma migrate dev",
+		"prisma:deploy": "prisma migrate deploy"
+	},
+	"dependencies": {
+		"@melvin/contract": "workspace:*",
+		"@melvin/domain": "workspace:*",
+		"@orpc/server": "1.17.4",
+		"@prisma/adapter-pg": "7.8.0",
+		"@prisma/client": "7.8.0",
+		"better-auth": "1.7.7",
+		"date-fns": "4.1.0",
+		"dotenv": "17.3.1",
+		"jspdf": "4.2.1",
+		"jspdf-autotable": "5.0.8",
+		"nodemailer": "10.1.4",
+		"pg": "8.22.0",
+		"zod": "4.6.6"
+	},
+	"devDependencies": {
+		"@faker-js/faker": "10.5.0",
+		"@napi-rs/canvas": "0.1.100",
+		"@types/node": "24.12.0",
+		"@types/nodemailer": "8.0.1",
+		"@types/pg": "8.20.0",
+		"@types/pngjs": "6.0.5",
+		"cross-env": "10.1.0",
+		"pdfjs-dist": "5.4.296",
+		"pixelmatch": "7.2.0",
+		"pngjs": "7.0.0",
+		"prisma": "7.8.0",
+		"tsx": "4.22.4",
+		"typescript": "5.9.3",
+		"vitest": "4.1.9"
+	}
+}

@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ClientSelect from "@/components/forms/client-select";
 import SupportItemSelect from "@/components/forms/support-item-select";
 import TransportItemsEditor from "@/components/forms/transport-items-editor";
@@ -20,9 +21,12 @@ import {
 	PopoverTrigger
 } from "@/components/ui/popover";
 import { stripTimezone } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
-import { ActivitySchema, activitySchema } from "@/schema/activity-schema";
+import {
+	ActivitySchema,
+	activitySchema
+} from "@melvin/contract/activity-schema";
 import {
 	ABT_DISTANCE_FIELD,
 	activityFormDefaults,
@@ -31,8 +35,8 @@ import {
 	standaloneTravelDefaults,
 	toActivityPayload
 } from "@/components/activities/activity-form-model";
-import { ActivityByIdOutput } from "@/server/api/routers/activity-router";
-import { SupportItemListOutput } from "@/server/api/routers/support-item-router";
+import { ActivityByIdOutput } from "@melvin/contract/outputs";
+import { SupportItemListOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import {
@@ -64,11 +68,19 @@ const ActivityForm = ({ existingActivity }: Props) => {
 	const [supportItems, setSupportItems] = useState<SupportItemListOutput[]>();
 	const searchParams = useSearchParams();
 
-	const trpcUtils = trpc.useUtils();
-	const createActivityMutation = trpc.activity.add.useMutation();
-	const modifyActivityMutation = trpc.activity.modify.useMutation();
-	const removeFromTripMutation = trpc.trip.removeActivity.useMutation();
-	const { data: { defaultSupportItemId } = {} } = trpc.user.fetch.useQuery();
+	const queryClient = useQueryClient();
+	const createActivityMutation = useMutation(
+		orpc.activity.add.mutationOptions()
+	);
+	const modifyActivityMutation = useMutation(
+		orpc.activity.modify.mutationOptions()
+	);
+	const removeFromTripMutation = useMutation(
+		orpc.trip.removeActivity.mutationOptions()
+	);
+	const { data: { defaultSupportItemId } = {} } = useQuery(
+		orpc.user.fetch.queryOptions()
+	);
 
 	const handleRemoveFromTrip = async () => {
 		if (!existingActivity?.tripId || !existingActivity?.id) return;
@@ -79,9 +91,13 @@ const ActivityForm = ({ existingActivity }: Props) => {
 				activityId: existingActivity.id
 			});
 
-			trpcUtils.activity.byId.invalidate({ id: existingActivity.id });
-			trpcUtils.activity.list.invalidate();
-			trpcUtils.activity.byDateRange.invalidate();
+			queryClient.invalidateQueries({
+				queryKey: orpc.activity.byId.key({ input: { id: existingActivity.id } })
+			});
+			queryClient.invalidateQueries({ queryKey: orpc.activity.list.key() });
+			queryClient.invalidateQueries({
+				queryKey: orpc.activity.byDateRange.key()
+			});
 
 			if (result.dissolved) {
 				toast.success("Activity removed and trip dissolved");
@@ -110,8 +126,12 @@ const ActivityForm = ({ existingActivity }: Props) => {
 		(i) => i.id === supportItemId
 	)?.rateType;
 
-	const { data: client, isFetching: isFetchingClient } =
-		trpc.clients.byId.useQuery({ id: clientId }, { enabled: !!clientId });
+	const { data: client, isFetching: isFetchingClient } = useQuery(
+		orpc.clients.byId.queryOptions({
+			input: { id: clientId },
+			enabled: !!clientId
+		})
+	);
 
 	// The Provider's default Support Item is a starting point for a new Activity
 	// only — never an override of the one an Activity is already billed under.
@@ -156,8 +176,12 @@ const ActivityForm = ({ existingActivity }: Props) => {
 			modifyActivityMutation
 				.mutateAsync({ id: existingActivity.id, activity: activityData })
 				.then(() => {
-					trpcUtils.activity.list.invalidate();
-					trpcUtils.activity.byId.invalidate({ id: existingActivity.id });
+					queryClient.invalidateQueries({ queryKey: orpc.activity.list.key() });
+					queryClient.invalidateQueries({
+						queryKey: orpc.activity.byId.key({
+							input: { id: existingActivity.id }
+						})
+					});
 
 					toast.success("Activity updated");
 					router.back();
@@ -166,8 +190,10 @@ const ActivityForm = ({ existingActivity }: Props) => {
 			createActivityMutation
 				.mutateAsync({ activity: activityData })
 				.then(() => {
-					trpcUtils.activity.list.invalidate();
-					trpcUtils.activity.pending.invalidate();
+					queryClient.invalidateQueries({ queryKey: orpc.activity.list.key() });
+					queryClient.invalidateQueries({
+						queryKey: orpc.activity.pending.key()
+					});
 
 					toast.success("Activity created");
 

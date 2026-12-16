@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "@/components/account/account-form";
 import Layout from "@/components/shared/layout";
 import {
@@ -14,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import Heading from "@/components/ui/heading";
 import Loading from "@/components/ui/loading";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { ChevronRight } from "lucide-react";
 import Head from "next/head";
@@ -27,16 +28,16 @@ const AccountPage = () => {
 
 	const [isAdvancedExpanded, setAdvancedExpanded] = useState(false);
 
-	const { data: user, error } = trpc.user.fetch.useQuery();
-	const resetAccountMutation = trpc.user.reset.useMutation();
-	const trpcUtils = trpc.useUtils();
+	const { data: user, error } = useQuery(orpc.user.fetch.queryOptions());
+	const resetAccountMutation = useMutation(orpc.user.reset.mutationOptions());
+	const queryClient = useQueryClient();
 
 	const resetAccount = () => {
 		resetAccountMutation
-			.mutateAsync()
+			.mutateAsync(undefined)
 			.then(() => {
 				toast.error("Account has been reset.");
-				trpcUtils.user.fetch.invalidate();
+				queryClient.invalidateQueries({ queryKey: orpc.user.fetch.key() });
 				router.reload();
 			})
 			.catch((error) => {

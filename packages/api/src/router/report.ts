@@ -1,0 +1,44 @@
+import { buildBillingReport, type ReportInvoice } from "../billing-report";
+import { invoiceVersionContentSchema } from "@melvin/contract/invoice-version-schema";
+import { authed } from "../orpc";
+
+export const reportRouter = {
+	/**
+	 * Total Billed and its breakdowns for one Financial Year. Reads each Sent or
+	 * Paid Invoice's *latest* frozen version only - versions are never summed
+	 * across an Amendment - and leaves every figure to the pure aggregator.
+	 */
+	billing: authed.report.billing.handler(async ({ context: ctx, input }) => {
+		const invoices = await ctx.owned.invoice.findMany({
+			where: { status: { in: ["SENT", "PAID"] } },
+			select: {
+				date: true,
+				client: { select: { id: true, name: true } },
+				versions: {
+					select: { content: true },
+					orderBy: { versionNumber: "desc" },
+					take: 1
+				}
+			}
+		});
+
+		const reportInvoices = invoices.flatMap<ReportInvoice>((invoice) => {
+			const latest = invoice.versions[0];
+			if (!latest) return [];
+
+			return [
+				{
+					date: invoice.date,
+					clientId: invoice.client.id,
+					clientName: invoice.client.name,
+					content: invoiceVersionContentSchema.parse(latest.content)
+				}
+			];
+		});
+
+		return buildBillingReport(reportInvoices, {
+			today: new Date(),
+			financialYear: input.financialYear
+		});
+	})
+};

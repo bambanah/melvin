@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -6,7 +7,7 @@ import {
 	PopoverTrigger
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { Check, ChevronsUpDown, X } from "lucide-react";
 import * as React from "react";
 
@@ -60,7 +61,9 @@ export function ClientQuickSelect({
 		setRecentIds(getRecentClientIds());
 	}, []);
 
-	const { data: { clients } = {} } = trpc.clients.list.useQuery({});
+	const { data: { clients } = {} } = useQuery(
+		orpc.clients.list.queryOptions({ input: {} })
+	);
 
 	const selectedClient = clients?.find((c) => c.id === value);
 

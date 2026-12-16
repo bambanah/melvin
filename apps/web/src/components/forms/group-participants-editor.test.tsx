@@ -1,4 +1,4 @@
-import { MAX_ADDITIONAL_GROUP_PARTICIPANTS } from "@/schema/invoice-schema";
+import { MAX_ADDITIONAL_GROUP_PARTICIPANTS } from "@melvin/contract/invoice-schema";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";

@@ -1,3 +1,4 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import InfiniteList from "@/components/shared/infinite-list";
 import { useRateContext } from "@/components/shared/use-rate-context";
 import { Badge } from "@/components/ui/badge";
@@ -7,9 +8,9 @@ import {
 	isHoliday,
 	utcDate
 } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import type { TransitRateContext } from "@melvin/domain/billing-lines";
-import type { ActivityUnbilledListOutput } from "@/server/api/routers/activity-router";
+import type { ActivityUnbilledListOutput } from "@melvin/contract/outputs";
 import { format, parse } from "date-fns";
 import { Car, CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
@@ -47,11 +48,16 @@ function groupByDate(activities: UnbilledActivities) {
 const CalendarAgenda = () => {
 	const rateContext = useRateContext();
 
-	const queryResult = trpc.activity.unbilledList.useInfiniteQuery(
-		{},
-		{ getNextPageParam: (lastPage) => lastPage.nextCursor }
+	const queryResult = useInfiniteQuery(
+		orpc.activity.unbilledList.infiniteOptions({
+			input: (cursor: string | undefined) => ({ cursor }),
+			initialPageParam: undefined,
+			getNextPageParam: (lastPage) => lastPage.nextCursor
+		})
 	);
-	const { data: summary } = trpc.activity.unbilledSummary.useQuery();
+	const { data: summary } = useQuery(
+		orpc.activity.unbilledSummary.queryOptions()
+	);
 
 	const isEmpty =
 		queryResult.isSuccess &&

@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DetailSection } from "@/components/shared/detail-page";
 import { Fact, FactList } from "@/components/shared/fact";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "@/components/ui/select";
 import { formatTimeSpan, utcDate } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import {
 	regularTimeSchema,
 	type RegularTimeSchema
-} from "@/schema/regular-time-schema";
-import type { ClientByIdOutput } from "@/server/api/routers/client-router";
+} from "@melvin/contract/regular-time-schema";
+import type { ClientByIdOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { CalendarClock, Pencil, X } from "lucide-react";
@@ -31,14 +32,16 @@ type RegularTime = NonNullable<ClientByIdOutput["regularTime"]>;
 
 export function RegularTimeSection({ client }: { client: ClientByIdOutput }) {
 	const [editing, setEditing] = useState(false);
-	const trpcUtils = trpc.useUtils();
-	const clearMutation = trpc.regularTime.clear.useMutation();
+	const queryClient = useQueryClient();
+	const clearMutation = useMutation(orpc.regularTime.clear.mutationOptions());
 	const { regularTime } = client;
 
 	const clear = () =>
 		clearMutation.mutateAsync({ clientId: client.id }).then(() => {
-			trpcUtils.clients.byId.invalidate({ id: client.id });
-			trpcUtils.regularTime.list.invalidate();
+			queryClient.invalidateQueries({
+				queryKey: orpc.clients.byId.key({ input: { id: client.id } })
+			});
+			queryClient.invalidateQueries({ queryKey: orpc.regularTime.list.key() });
 			toast.success("Regular time cleared");
 		});
 
@@ -126,10 +129,12 @@ function RegularTimeEditor({
 	client: ClientByIdOutput;
 	onDone: () => void;
 }) {
-	const trpcUtils = trpc.useUtils();
-	const setMutation = trpc.regularTime.set.useMutation();
-	const { data: user } = trpc.user.fetch.useQuery();
-	const { data: { supportItems } = {} } = trpc.supportItem.list.useQuery({});
+	const queryClient = useQueryClient();
+	const setMutation = useMutation(orpc.regularTime.set.mutationOptions());
+	const { data: user } = useQuery(orpc.user.fetch.queryOptions());
+	const { data: { supportItems } = {} } = useQuery(
+		orpc.supportItem.list.queryOptions({ input: {} })
+	);
 
 	const soloHourlyItems = (supportItems ?? []).filter(
 		(item) => item.rateType === "HOUR" && !item.isGroup
@@ -148,8 +153,12 @@ function RegularTimeEditor({
 		setMutation
 			.mutateAsync({ clientId: client.id, regularTime })
 			.then(() => {
-				trpcUtils.clients.byId.invalidate({ id: client.id });
-				trpcUtils.regularTime.list.invalidate();
+				queryClient.invalidateQueries({
+					queryKey: orpc.clients.byId.key({ input: { id: client.id } })
+				});
+				queryClient.invalidateQueries({
+					queryKey: orpc.regularTime.list.key()
+				});
 				toast.success("Regular time saved");
 				onDone();
 			})

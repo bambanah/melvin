@@ -1,6 +1,6 @@
 import { floorToCent } from "@melvin/domain/generic-utils";
-import { extractPdfText } from "@/lib/testing/pdf-test-utils";
-import prisma from "@/server/prisma";
+import { extractPdfText } from "@melvin/api/testing/pdf-test-utils";
+import prisma from "@melvin/api/prisma";
 import { expect, test } from "@playwright/test";
 import { createRealisticInvoice, createRichInvoice } from "./test-utils";
 
@@ -20,15 +20,15 @@ test("Invoice PDF flow: page total, preview, and generated PDF content", async (
 		`$${expectedPageTotal.toFixed(2)}`
 	);
 
-	// The base64 endpoint carries the content assertions: its body is the
-	// clean base64 PDF, unlike the streaming path below
-	const base64Response = await page.request.get(
-		`/api/invoices/generate-pdf/${invoice.id}?base64=true`
+	const pdfResponse = await page.request.get(
+		`/api/invoices/generate-pdf/${invoice.id}`
 	);
-	expect(base64Response.status()).toBe(200);
-	expect(base64Response.headers()["content-type"]).toContain("application/pdf");
+	expect(pdfResponse.status()).toBe(200);
+	expect(pdfResponse.headers()["content-type"]).toContain("application/pdf");
 
-	const text = await extractPdfText(await base64Response.text());
+	const text = await extractPdfText(
+		(await pdfResponse.body()).toString("base64")
+	);
 	expect(text).toContain(`Invoice Number: ${invoice.invoiceNo}`);
 	expect(text).toContain(`Participant Name: ${client.name}`);
 	expect(text).toContain("04_104_0125_6_1"); // main support item (weekday)
@@ -55,11 +55,11 @@ test("Realistic plan-managed invoice: group and solo travel codes in the PDF", a
 	);
 
 	const response = await page.request.get(
-		`/api/invoices/generate-pdf/${invoice.id}?base64=true`
+		`/api/invoices/generate-pdf/${invoice.id}`
 	);
 	expect(response.status()).toBe(200);
 
-	const text = await extractPdfText(await response.text());
+	const text = await extractPdfText((await response.body()).toString("base64"));
 	expect(text).toContain(`Participant Number: ${client.number}`);
 	expect(text).toContain(`Bill To: ${invoice.billTo}`);
 

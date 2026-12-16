@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	DetailHeader,
 	DetailPage,
@@ -21,9 +22,9 @@ import {
 	TableRow
 } from "@/components/ui/table";
 import { getPriceLimit } from "@melvin/domain/support-item-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { formatCurrency } from "@/lib/utils";
-import type { SupportItemByIdOutput } from "@/server/api/routers/support-item-router";
+import type { SupportItemByIdOutput } from "@melvin/contract/outputs";
 import { EllipsisVertical, Pencil, Trash } from "lucide-react";
 import Head from "next/head";
 import Link from "next/link";
@@ -115,8 +116,10 @@ const DayRates = ({
 );
 
 const ClientOverrides = ({ supportItemId }: { supportItemId: string }) => {
-	const { data: customRates } = trpc.supportItem.getCustomRatesForItem.useQuery(
-		{ id: supportItemId }
+	const { data: customRates } = useQuery(
+		orpc.supportItem.getCustomRatesForItem.queryOptions({
+			input: { id: supportItemId }
+		})
 	);
 
 	if (!customRates) return null;
@@ -164,19 +167,27 @@ const ClientOverrides = ({ supportItemId }: { supportItemId: string }) => {
 const SupportItemPage = ({ supportItemId }: { supportItemId: string }) => {
 	const router = useRouter();
 
-	const trpcUtils = trpc.useUtils();
-	const { data: supportItem, error } = trpc.supportItem.byId.useQuery({
-		id: supportItemId ?? ""
-	});
-	const { data: user } = trpc.user.fetch.useQuery();
-	const deletesupportItemMutation = trpc.supportItem.delete.useMutation();
+	const queryClient = useQueryClient();
+	const { data: supportItem, error } = useQuery(
+		orpc.supportItem.byId.queryOptions({
+			input: {
+				id: supportItemId ?? ""
+			}
+		})
+	);
+	const { data: user } = useQuery(orpc.user.fetch.queryOptions());
+	const deletesupportItemMutation = useMutation(
+		orpc.supportItem.delete.mutationOptions()
+	);
 
 	const deletesupportItem = () => {
 		if (confirm("Are you sure?"))
 			deletesupportItemMutation
 				.mutateAsync({ id: supportItemId })
 				.then(() => {
-					trpcUtils.supportItem.list.invalidate();
+					queryClient.invalidateQueries({
+						queryKey: orpc.supportItem.list.key()
+					});
 					toast.success("Support Item deleted");
 					router.push("/dashboard/support-items");
 				})

@@ -1,4 +1,4 @@
-import { MAX_ADDITIONAL_GROUP_PARTICIPANTS } from "@/schema/invoice-schema";
+import { MAX_ADDITIONAL_GROUP_PARTICIPANTS } from "@melvin/contract/invoice-schema";
 
 /**
  * The add/update/remove transforms for a group activity's "other participants"

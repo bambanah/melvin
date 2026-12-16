@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
 	Form,
@@ -10,10 +11,10 @@ import {
 } from "@/components/ui/form";
 import Heading from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
-import { trpc } from "@/lib/trpc";
-import type { ClientSchema } from "@/schema/client-schema";
-import { clientSchema } from "@/schema/client-schema";
-import { ClientByIdOutput } from "@/server/api/routers/client-router";
+import { orpc } from "@/lib/orpc";
+import type { ClientSchema } from "@melvin/contract/client-schema";
+import { clientSchema } from "@melvin/contract/client-schema";
+import { ClientByIdOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -29,9 +30,13 @@ const ClientForm = ({ existingClient }: Props) => {
 
 	const router = useRouter();
 
-	const trpcUtils = trpc.useUtils();
-	const updateClientMutation = trpc.clients.update.useMutation();
-	const createClientMutation = trpc.clients.create.useMutation();
+	const queryClient = useQueryClient();
+	const updateClientMutation = useMutation(
+		orpc.clients.update.mutationOptions()
+	);
+	const createClientMutation = useMutation(
+		orpc.clients.create.mutationOptions()
+	);
 
 	const form = useForm<ClientSchema>({
 		resolver: zodResolver(clientSchema),
@@ -48,7 +53,7 @@ const ClientForm = ({ existingClient }: Props) => {
 	});
 
 	const submitCallback = (successMessage: string) => {
-		trpcUtils.clients.list.invalidate();
+		queryClient.invalidateQueries({ queryKey: orpc.clients.list.key() });
 		toast.success(successMessage);
 
 		router.back();

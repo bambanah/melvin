@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DeleteEntityButton } from "@/components/shared/delete-entity-button";
 import ListPage from "@/components/shared/list-page";
 import { useRateContext } from "@/components/shared/use-rate-context";
@@ -17,10 +18,10 @@ import {
 	SelectValue
 } from "@/components/ui/select";
 import Tooltip from "@/components/ui/tooltip";
-import { InvoiceStatus } from "@/generated/browser";
+import { InvoiceStatus } from "@melvin/contract/models";
 import { getTotalCostOfActivities } from "@melvin/domain/activity-utils";
-import { trpc } from "@/lib/trpc";
-import { InvoiceListOutput } from "@/server/api/routers/invoice-router";
+import { orpc } from "@/lib/orpc";
+import { InvoiceListOutput } from "@melvin/contract/outputs";
 import { utcDate } from "@melvin/domain/date-utils";
 import { ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
@@ -157,24 +158,34 @@ export default function InvoiceList({ clientId: propClientId }: Props) {
 	const effectiveClientId = propClientId ?? (urlClientId || undefined);
 
 	// Use debounced value for API query (immediate feedback)
-	const { data: invoices } = trpc.invoice.list.useQuery({
-		clientId: effectiveClientId,
-		status: getStatusStatuses(status),
-		search: debouncedSearch || undefined
-	});
+	const { data: invoices } = useQuery(
+		orpc.invoice.list.queryOptions({
+			input: {
+				clientId: effectiveClientId,
+				status: getStatusStatuses(status),
+				search: debouncedSearch || undefined
+			}
+		})
+	);
 
-	const { data: clientsData } = trpc.clients.list.useQuery({});
+	const { data: clientsData } = useQuery(
+		orpc.clients.list.queryOptions({ input: {} })
+	);
 	const clients = clientsData?.clients ?? [];
 
-	const trpcUtils = trpc.useUtils();
-	const sendMutation = trpc.invoice.send.useMutation();
-	const amendMutation = trpc.invoice.amend.useMutation();
-	const markPaidMutation = trpc.invoice.markPaid.useMutation();
-	const unmarkPaidMutation = trpc.invoice.unmarkPaid.useMutation();
+	const queryClient = useQueryClient();
+	const sendMutation = useMutation(orpc.invoice.send.mutationOptions());
+	const amendMutation = useMutation(orpc.invoice.amend.mutationOptions());
+	const markPaidMutation = useMutation(orpc.invoice.markPaid.mutationOptions());
+	const unmarkPaidMutation = useMutation(
+		orpc.invoice.unmarkPaid.mutationOptions()
+	);
 
 	const invalidateInvoice = (invoiceId: string) => {
-		trpcUtils.invoice.byId.invalidate({ id: invoiceId });
-		trpcUtils.invoice.list.invalidate();
+		queryClient.invalidateQueries({
+			queryKey: orpc.invoice.byId.key({ input: { id: invoiceId } })
+		});
+		queryClient.invalidateQueries({ queryKey: orpc.invoice.list.key() });
 	};
 
 	// Maps the status the user picked in the dropdown onto the intent-named

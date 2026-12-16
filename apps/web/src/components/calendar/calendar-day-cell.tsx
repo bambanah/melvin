@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { ActivityByDateRangeOutput } from "@/server/api/routers/activity-router";
+import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format, getDate, getDay } from "date-fns";
 import Link from "next/link";

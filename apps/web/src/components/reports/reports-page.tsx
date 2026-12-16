@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
 	DetailHeader,
 	DetailPage,
@@ -12,9 +13,9 @@ import {
 	SelectTrigger,
 	SelectValue
 } from "@/components/ui/select";
-import type { BillingReport } from "@/lib/billing-report";
-import { financialYearLabel } from "@/lib/financial-year";
-import { trpc } from "@/lib/trpc";
+import type { BillingReport } from "@melvin/contract/outputs";
+import { financialYearLabel } from "@melvin/domain/financial-year";
+import { orpc } from "@/lib/orpc";
 import { formatCurrency } from "@/lib/utils";
 import {
 	FileText,
@@ -118,9 +119,13 @@ function EmptyYear({ label }: { label: string }) {
 
 export default function ReportsPage() {
 	const { financialYear, select } = useSelectedFinancialYear();
-	const { data: report, error } = trpc.report.billing.useQuery({
-		financialYear
-	});
+	const { data: report, error } = useQuery(
+		orpc.report.billing.queryOptions({
+			input: {
+				financialYear
+			}
+		})
+	);
 
 	if (error) {
 		console.error(error);

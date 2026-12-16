@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClientQuickSelect } from "@/components/forms/client-quick-select";
 import { GroupParticipantsEditor } from "@/components/forms/group-participants-editor";
 import { SummingDistanceInput } from "@/components/forms/summing-distance-input";
@@ -14,7 +15,7 @@ import {
 	DialogTitle
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -55,10 +56,10 @@ export function MultiActivityForm({
 	onOpenChange,
 	onSuccess
 }: Props) {
-	const trpcUtils = trpc.useUtils();
+	const queryClient = useQueryClient();
 	const { data: { defaultSupportItemId, defaultGroupSupportItemId } = {} } =
-		trpc.user.fetch.useQuery();
-	const bulkAddMutation = trpc.activity.bulkAdd.useMutation();
+		useQuery(orpc.user.fetch.queryOptions());
+	const bulkAddMutation = useMutation(orpc.activity.bulkAdd.mutationOptions());
 	const [tab, setTab] = useState<"activities" | "regular">("activities");
 
 	const form = useForm<MultiActivityFormModel>({
@@ -103,7 +104,7 @@ export function MultiActivityForm({
 		try {
 			const result = await bulkAddMutation.mutateAsync(payload);
 
-			await trpcUtils.activity.invalidate();
+			await queryClient.invalidateQueries({ queryKey: orpc.activity.key() });
 
 			const tripMessage = result.tripId ? " · Linked as trip" : "";
 			toast.success(

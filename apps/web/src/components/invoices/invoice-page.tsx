@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import InvoiceActivities from "@/components/invoices/invoice-activities";
 import InvoiceDocument from "@/components/invoices/invoice-document";
 import InvoiceVersionHistory from "@/components/invoices/invoice-version-history";
@@ -14,11 +15,11 @@ import {
 	DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import Loading from "@/components/ui/loading";
-import { InvoiceStatus } from "@/generated/browser";
+import { InvoiceStatus } from "@melvin/contract/models";
 import { getTotalCostOfActivities } from "@melvin/domain/activity-utils";
 import { utcDate } from "@melvin/domain/date-utils";
-import { currentDisplayInvoiceNo } from "@/lib/invoice-utils";
-import { trpc } from "@/lib/trpc";
+import { currentDisplayInvoiceNo } from "@melvin/domain/invoice-utils";
+import { orpc } from "@/lib/orpc";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 import {
@@ -40,15 +41,21 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 	const router = useRouter();
 	const rateContext = useRateContext();
 
-	const trpcUtils = trpc.useUtils();
-	const { data: invoice, error } = trpc.invoice.byId.useQuery({
-		id: invoiceId
-	});
-	const sendMutation = trpc.invoice.send.useMutation();
-	const amendMutation = trpc.invoice.amend.useMutation();
-	const markPaidMutation = trpc.invoice.markPaid.useMutation();
-	const unmarkPaidMutation = trpc.invoice.unmarkPaid.useMutation();
-	const deleteMutation = trpc.invoice.delete.useMutation();
+	const queryClient = useQueryClient();
+	const { data: invoice, error } = useQuery(
+		orpc.invoice.byId.queryOptions({
+			input: {
+				id: invoiceId
+			}
+		})
+	);
+	const sendMutation = useMutation(orpc.invoice.send.mutationOptions());
+	const amendMutation = useMutation(orpc.invoice.amend.mutationOptions());
+	const markPaidMutation = useMutation(orpc.invoice.markPaid.mutationOptions());
+	const unmarkPaidMutation = useMutation(
+		orpc.invoice.unmarkPaid.mutationOptions()
+	);
+	const deleteMutation = useMutation(orpc.invoice.delete.mutationOptions());
 	const invalidateInvoice = useInvalidateInvoice(invoiceId);
 
 	const sendInvoice = () => {
@@ -78,7 +85,7 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 			.mutateAsync({ id: invoiceId })
 			.then(() => {
 				// Only the list - the detail query would refetch a gone invoice.
-				trpcUtils.invoice.list.invalidate();
+				queryClient.invalidateQueries({ queryKey: orpc.invoice.list.key() });
 				toast.success("Invoice deleted");
 				router.push("/dashboard/invoices");
 			})

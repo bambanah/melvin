@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as renderUi, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mutateAsync } = vi.hoisted(() => ({
-	mutateAsync: vi.fn()
+const { bulkAdd } = vi.hoisted(() => ({
+	bulkAdd: vi.fn()
 }));
 
 vi.mock("react-toastify", () => ({
@@ -28,34 +29,26 @@ vi.mock("@/components/forms/client-quick-select", () => ({
 	)
 }));
 
-vi.mock("@/lib/trpc", () => ({
-	trpc: {
-		useUtils: () => ({
-			activity: {
-				byDateRange: { invalidate: vi.fn() },
-				list: { invalidate: vi.fn() },
-				pending: { invalidate: vi.fn() }
-			}
-		}),
+vi.mock("@/lib/orpc", async () => {
+	const { createTanstackQueryUtils } = await import("@orpc/tanstack-query");
+	const client = {
 		user: {
-			fetch: {
-				useQuery: () => ({
-					data: {
-						defaultSupportItemId: "default-item",
-						defaultGroupSupportItemId: "group-item"
-					}
-				})
-			}
+			fetch: async () => ({
+				defaultSupportItemId: "default-item",
+				defaultGroupSupportItemId: "group-item"
+			})
 		},
-		activity: {
-			bulkAdd: {
-				useMutation: () => ({ mutateAsync, isPending: false })
-			}
-		}
-	}
-}));
+		activity: { bulkAdd: bulkAdd }
+	};
+	return { client, orpc: createTanstackQueryUtils(client as never) };
+});
 
 import { MultiActivityForm } from "./multi-activity-form";
+
+const render = (ui: React.ReactElement) =>
+	renderUi(
+		<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
+	);
 
 async function fillRow(
 	user: ReturnType<typeof userEvent.setup>,
@@ -72,8 +65,8 @@ async function fillRow(
 
 describe("MultiActivityForm", () => {
 	beforeEach(() => {
-		mutateAsync.mockReset();
-		mutateAsync.mockResolvedValue({ activities: [{}], tripId: null });
+		bulkAdd.mockReset();
+		bulkAdd.mockResolvedValue({ activities: [{}], tripId: null });
 	});
 
 	it("blocks submit and shows a row error when a row ends before it starts", async () => {
@@ -98,7 +91,7 @@ describe("MultiActivityForm", () => {
 				screen.getByText(/End time must be after start time/)
 			).toBeInTheDocument()
 		);
-		expect(mutateAsync).not.toHaveBeenCalled();
+		expect(bulkAdd).not.toHaveBeenCalled();
 	});
 
 	it("submits the built payload when every row is valid", async () => {
@@ -118,9 +111,9 @@ describe("MultiActivityForm", () => {
 
 		await user.click(screen.getByRole("button", { name: /save all/i }));
 
-		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(bulkAdd).toHaveBeenCalledTimes(1));
 
-		const payload = mutateAsync.mock.calls[0][0];
+		const payload = bulkAdd.mock.calls[0][0];
 		expect(payload.autoCreateTrip).toBe(true);
 		expect(payload.activities).toHaveLength(2);
 		expect(payload.activities[0]).toMatchObject({
@@ -172,6 +165,6 @@ describe("MultiActivityForm", () => {
 		await waitFor(() =>
 			expect(toast.error).toHaveBeenCalledWith("Add at least one activity")
 		);
-		expect(mutateAsync).not.toHaveBeenCalled();
+		expect(bulkAdd).not.toHaveBeenCalled();
 	});
 });

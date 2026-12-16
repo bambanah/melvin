@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { debounce } from "@/lib/generic-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";
@@ -37,12 +38,14 @@ const LogPaymentDialog = () => {
 		data: { invoiceIds, invoiceDetails } = {},
 		refetch: fetchMatchingInvoiceIds,
 		isPending
-	} = trpc.invoice.matchByPayment.useQuery(
-		{ paymentAmount: amountPaid ?? 0 },
-		{ enabled: false }
+	} = useQuery(
+		orpc.invoice.matchByPayment.queryOptions({
+			input: { paymentAmount: amountPaid ?? 0 },
+			enabled: false
+		})
 	);
-	const trpcUtils = trpc.useUtils();
-	const markPaidMutation = trpc.invoice.markPaid.useMutation();
+	const queryClient = useQueryClient();
+	const markPaidMutation = useMutation(orpc.invoice.markPaid.mutationOptions());
 
 	const updateAmountPaid = debounce(
 		(value: number) => setAmountPaid(value),
@@ -56,8 +59,10 @@ const LogPaymentDialog = () => {
 				ids: invoicesToUpdate
 			})
 			.then(() => {
-				trpcUtils.invoice.list.invalidate();
-				trpcUtils.invoice.matchByPayment.invalidate();
+				queryClient.invalidateQueries({ queryKey: orpc.invoice.list.key() });
+				queryClient.invalidateQueries({
+					queryKey: orpc.invoice.matchByPayment.key()
+				});
 				toast.success("Invoices updated");
 			});
 	};

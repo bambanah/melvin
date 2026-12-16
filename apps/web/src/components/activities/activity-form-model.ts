@@ -7,7 +7,7 @@ import type {
 	ActivitySchema,
 	ActivityTransportItemSchema,
 	ActivityTransportType
-} from "@/schema/activity-schema";
+} from "@melvin/contract/activity-schema";
 import { format } from "date-fns";
 
 /**

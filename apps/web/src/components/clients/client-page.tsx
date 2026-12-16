@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CustomRatesTable from "@/components/clients/custom-rates-table";
 import { RegularTimeSection } from "@/components/clients/regular-time-section";
 import SupportItemOverrideDialog from "@/components/clients/support-item-override-dialog";
@@ -17,7 +18,7 @@ import {
 	DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import Loading from "@/components/ui/loading";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import {
 	Archive,
 	ArchiveRestore,
@@ -41,20 +42,28 @@ const NotSet = ({ children = "Not set" }: { children?: string }) => (
 const ClientPage = ({ clientId }: { clientId: string }) => {
 	const router = useRouter();
 
-	const trpcUtils = trpc.useUtils();
-	const { data: client, error } = trpc.clients.byId.useQuery({
-		id: clientId ?? ""
-	});
+	const queryClient = useQueryClient();
+	const { data: client, error } = useQuery(
+		orpc.clients.byId.queryOptions({
+			input: {
+				id: clientId ?? ""
+			}
+		})
+	);
 
-	const deleteClientMutation = trpc.clients.delete.useMutation();
-	const updateClientMutation = trpc.clients.update.useMutation();
+	const deleteClientMutation = useMutation(
+		orpc.clients.delete.mutationOptions()
+	);
+	const updateClientMutation = useMutation(
+		orpc.clients.update.mutationOptions()
+	);
 
 	const deleteClient = () => {
 		if (confirm("Are you sure?"))
 			deleteClientMutation
 				.mutateAsync({ id: clientId })
 				.then(() => {
-					trpcUtils.clients.list.invalidate();
+					queryClient.invalidateQueries({ queryKey: orpc.clients.list.key() });
 					toast.success("Client deleted");
 					router.push("/dashboard/clients");
 				})
@@ -86,8 +95,10 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 				}
 			})
 			.then(() => {
-				trpcUtils.clients.byId.invalidate({ id: clientId });
-				trpcUtils.clients.list.invalidate();
+				queryClient.invalidateQueries({
+					queryKey: orpc.clients.byId.key({ input: { id: clientId } })
+				});
+				queryClient.invalidateQueries({ queryKey: orpc.clients.list.key() });
 				toast.success(
 					client.active ? "Client deactivated" : "Client reactivated"
 				);

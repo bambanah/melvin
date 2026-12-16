@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -16,9 +17,9 @@ import {
 	type InterClientLeg
 } from "@melvin/domain/trip-utils";
 import { cn } from "@/lib/utils";
-import { trpc } from "@/lib/trpc";
-import type { ActivityByDateRangeOutput } from "@/server/api/routers/activity-router";
-import type { TripRouterOutput } from "@/server/api/routers/trip-router";
+import { orpc } from "@/lib/orpc";
+import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
+import type { TripRouterOutput } from "@melvin/contract/outputs";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format, getHours, getMinutes } from "date-fns";
 import {
@@ -92,10 +93,12 @@ const TripEditorModal = (props: Props) => {
 		InterClientValues[]
 	>([]);
 
-	const createTripMutation = trpc.trip.create.useMutation();
-	const updateTripMutation = trpc.trip.update.useMutation();
-	const deleteTripMutation = trpc.trip.delete.useMutation();
-	const removeActivityMutation = trpc.trip.removeActivity.useMutation();
+	const createTripMutation = useMutation(orpc.trip.create.mutationOptions());
+	const updateTripMutation = useMutation(orpc.trip.update.mutationOptions());
+	const deleteTripMutation = useMutation(orpc.trip.delete.mutationOptions());
+	const removeActivityMutation = useMutation(
+		orpc.trip.removeActivity.mutationOptions()
+	);
 
 	const eligibleActivities =
 		props.mode === "create"

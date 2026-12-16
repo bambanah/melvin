@@ -1,4 +1,4 @@
-import type { UnitPriceSuffix } from "@/schema/invoice-version-schema";
+import type { UnitPriceSuffix } from "@melvin/contract/invoice-version-schema";
 import {
 	billableLines,
 	DEFAULT_ACTIVITY_TRANSPORT_RATE,

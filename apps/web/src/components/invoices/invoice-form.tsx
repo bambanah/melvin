@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import ClientSelect from "@/components/forms/client-select";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -18,14 +19,14 @@ import {
 	PopoverTrigger
 } from "@/components/ui/popover";
 import { stripTimezone, utcDate } from "@melvin/domain/date-utils";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import {
 	InvoiceFormValues,
 	InvoiceSchema,
 	invoiceSchema
-} from "@/schema/invoice-schema";
-import { InvoiceByIdOutput } from "@/server/api/routers/invoice-router";
+} from "@melvin/contract/invoice-schema";
+import { InvoiceByIdOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
@@ -59,21 +60,24 @@ const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
 
 	const clientId = form.watch("clientId");
 
-	const { data: billTo, refetch: refetchBillTo } =
-		trpc.clients.getBillTo.useQuery(
-			{
+	const { data: billTo, refetch: refetchBillTo } = useQuery(
+		orpc.clients.getBillTo.queryOptions({
+			input: {
 				id: clientId
 			},
-			{ enabled: false }
-		);
+			enabled: false
+		})
+	);
 	const {
 		data: { nextInvoiceNo, latestInvoiceNo } = {},
 		refetch: refetchNextInvoiceNo
-	} = trpc.clients.getNextInvoiceNo.useQuery(
-		{
-			id: clientId
-		},
-		{ enabled: false }
+	} = useQuery(
+		orpc.clients.getNextInvoiceNo.queryOptions({
+			input: {
+				id: clientId
+			},
+			enabled: false
+		})
 	);
 
 	useEffect(() => {
@@ -90,10 +94,14 @@ const InvoiceForm = ({ existingInvoice, onSubmit }: Props) => {
 		form.setValue("billTo", billTo ?? "", { shouldValidate: true });
 	}, [billTo, existingInvoice, form, nextInvoiceNo]);
 
-	const { data: { activities } = {} } = trpc.activity.list.useQuery({
-		clientId,
-		assigned: false
-	});
+	const { data: { activities } = {} } = useQuery(
+		orpc.activity.list.queryOptions({
+			input: {
+				clientId,
+				assigned: false
+			}
+		})
+	);
 
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-3">

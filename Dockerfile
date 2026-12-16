@@ -18,7 +18,9 @@ FROM base AS deps
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/
-COPY apps/web/prisma/schema.prisma ./apps/web/prisma/
+COPY packages/api/package.json ./packages/api/
+COPY packages/api/prisma/schema.prisma ./packages/api/prisma/
+COPY packages/contract/package.json ./packages/contract/
 COPY packages/domain/package.json ./packages/domain/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store corepack enable pnpm && pnpm i --frozen-lockfile
 
@@ -57,7 +59,7 @@ RUN chown node:node apps/web/.next
 # https://nextjs.org/docs/advanced-features/output-file-tracing
 COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
-COPY --from=builder --chown=node:node /app/apps/web/prisma ./apps/web/prisma
+COPY --from=builder --chown=node:node /app/packages/api/prisma ./packages/api/prisma
 
 USER node
 

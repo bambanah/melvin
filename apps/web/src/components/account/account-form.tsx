@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import SupportItemSelect from "@/components/forms/support-item-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,9 +11,13 @@ import {
 } from "@/components/ui/form";
 import Heading from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
-import { trpc } from "@/lib/trpc";
-import { UserFormValues, UserSchema, userSchema } from "@/schema/user-schema";
-import { UserFetchOutput } from "@/server/api/routers/user-router";
+import { orpc } from "@/lib/orpc";
+import {
+	UserFormValues,
+	UserSchema,
+	userSchema
+} from "@melvin/contract/user-schema";
+import { UserFetchOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
@@ -22,8 +27,8 @@ interface Props {
 }
 
 const AccountForm = ({ existingUser }: Props) => {
-	const trpcUtils = trpc.useUtils();
-	const updateUserMutation = trpc.user.update.useMutation();
+	const queryClient = useQueryClient();
+	const updateUserMutation = useMutation(orpc.user.update.mutationOptions());
 
 	const existingUserWithDefaults = useMemo(
 		() => ({
@@ -61,7 +66,9 @@ const AccountForm = ({ existingUser }: Props) => {
 						values.defaultGroupSupportItemId || undefined
 				}
 			})
-			.then(() => trpcUtils.user.fetch.invalidate());
+			.then(() =>
+				queryClient.invalidateQueries({ queryKey: orpc.user.fetch.key() })
+			);
 	};
 
 	return (

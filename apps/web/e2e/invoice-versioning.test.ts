@@ -1,6 +1,6 @@
-import { extractPdfText } from "@/lib/testing/pdf-test-utils";
+import { extractPdfText } from "@melvin/api/testing/pdf-test-utils";
 import { expect, test } from "@playwright/test";
-import { randomInvoice } from "./random/random-invoice";
+import { randomInvoice } from "@melvin/api/testing/random/random-invoice";
 import {
 	createRandomActivity,
 	createRandomClient,
@@ -56,10 +56,12 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 	await page.getByRole("menuitem", { name: "Download draft" }).click();
 
 	const draftResponse = await page.request.get(
-		`/api/invoices/generate-pdf/${invoiceId}?base64=true`
+		`/api/invoices/generate-pdf/${invoiceId}`
 	);
 	expect(draftResponse.status()).toBe(200);
-	const draftText = await extractPdfText(await draftResponse.text());
+	const draftText = await extractPdfText(
+		(await draftResponse.body()).toString("base64")
+	);
 	expect(draftText).toContain("DRAFT");
 	expect(draftText).toContain(`Invoice Number: ${invoice.invoiceNo}`);
 	expect(draftText).not.toContain("supersedes");
@@ -76,13 +78,15 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 	).toBeVisible();
 
 	const v1Response = await page.request.get(
-		`/api/invoices/generate-pdf/${invoiceId}?base64=true`
+		`/api/invoices/generate-pdf/${invoiceId}`
 	);
 	expect(v1Response.status()).toBe(200);
 	expect(v1Response.headers()["content-disposition"]).toContain(
 		`${invoice.invoiceNo}.pdf`
 	);
-	const v1Text = await extractPdfText(await v1Response.text());
+	const v1Text = await extractPdfText(
+		(await v1Response.body()).toString("base64")
+	);
 	expect(v1Text).not.toContain("DRAFT");
 	expect(v1Text).not.toContain("supersedes");
 
@@ -119,12 +123,14 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 	).toBeVisible();
 
 	const v2Response = await page.request.get(
-		`/api/invoices/generate-pdf/${invoiceId}?base64=true`
+		`/api/invoices/generate-pdf/${invoiceId}`
 	);
 	expect(v2Response.headers()["content-disposition"]).toContain(
 		`${invoice.invoiceNo}a.pdf`
 	);
-	const v2Text = await extractPdfText(await v2Response.text());
+	const v2Text = await extractPdfText(
+		(await v2Response.body()).toString("base64")
+	);
 	expect(v2Text).toContain(`Invoice Number: ${invoice.invoiceNo}a`);
 	expect(v2Text).toContain(
 		`This invoice amends and supersedes ${invoice.invoiceNo}`
@@ -132,14 +138,14 @@ test("Invoice versioning journey: draft → send → amend → edit → re-send 
 
 	// --- Both versions stay downloadable, by explicit version number ---
 	const v1Again = await page.request.get(
-		`/api/invoices/generate-pdf/${invoiceId}?base64=true&versionNumber=1`
+		`/api/invoices/generate-pdf/${invoiceId}?versionNumber=1`
 	);
 	expect(v1Again.status()).toBe(200);
 	expect(v1Again.headers()["content-disposition"]).toContain(
 		`${invoice.invoiceNo}.pdf`
 	);
 	const v2Again = await page.request.get(
-		`/api/invoices/generate-pdf/${invoiceId}?base64=true&versionNumber=2`
+		`/api/invoices/generate-pdf/${invoiceId}?versionNumber=2`
 	);
 	expect(v2Again.status()).toBe(200);
 	expect(v2Again.headers()["content-disposition"]).toContain(

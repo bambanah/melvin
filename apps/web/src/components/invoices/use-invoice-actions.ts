@@ -1,5 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { downloadOrSharePdf } from "@/lib/download-pdf";
-import { trpc } from "@/lib/trpc";
+import { client, orpc } from "@/lib/orpc";
 
 /**
  * Invalidates the queries an invoice mutation goes stale against: the
@@ -7,12 +8,14 @@ import { trpc } from "@/lib/trpc";
  * have landed.
  */
 export function useInvalidateInvoice(invoiceId: string) {
-	const trpcUtils = trpc.useUtils();
+	const queryClient = useQueryClient();
 
 	return async () => {
 		await Promise.all([
-			trpcUtils.invoice.byId.invalidate({ id: invoiceId }),
-			trpcUtils.invoice.list.invalidate()
+			queryClient.invalidateQueries({
+				queryKey: orpc.invoice.byId.key({ input: { id: invoiceId } })
+			}),
+			queryClient.invalidateQueries({ queryKey: orpc.invoice.list.key() })
 		]);
 	};
 }
@@ -23,15 +26,9 @@ export function useInvalidateInvoice(invoiceId: string) {
  * resolves for the invoice.
  */
 export function useDownloadInvoicePdf(invoiceId: string) {
-	const trpcUtils = trpc.useUtils();
-
 	return async (fileName: string, versionNumber?: number) => {
-		const dataUrl = await trpcUtils.pdf.forInvoice.fetch({
-			invoiceId,
-			returnBase64: true,
-			versionNumber
-		});
+		const pdf = await client.pdf.forInvoice({ invoiceId, versionNumber });
 
-		await downloadOrSharePdf(dataUrl, `${fileName}.pdf`);
+		await downloadOrSharePdf(pdf, `${fileName}.pdf`);
 	};
 }

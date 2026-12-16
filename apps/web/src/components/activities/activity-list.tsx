@@ -10,8 +10,9 @@ import {
 	utcDate
 } from "@melvin/domain/date-utils";
 import { groupBy } from "@/lib/generic-utils";
-import { trpc } from "@/lib/trpc";
-import { ActivityListOutput } from "@/server/api/routers/activity-router";
+import { orpc } from "@/lib/orpc";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { ActivityListOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
 import { Car, CircleDollarSign, Clock, User } from "lucide-react";
 import Link from "next/link";
@@ -39,14 +40,16 @@ function ActivityList({
 	const [assignedFilter, setAssignedFilter] = useState<boolean | undefined>();
 	const rateContext = useRateContext();
 
-	const queryResult = trpc.activity.list.useInfiniteQuery(
-		{
-			assigned: groupByAssignedStatus ? assignedFilter : undefined,
-			invoiceId
-		},
-		{
+	const queryResult = useInfiniteQuery(
+		orpc.activity.list.infiniteOptions({
+			input: (cursor: string | undefined) => ({
+				assigned: groupByAssignedStatus ? assignedFilter : undefined,
+				invoiceId,
+				cursor
+			}),
+			initialPageParam: undefined,
 			getNextPageParam: (lastPage) => lastPage.nextCursor
-		}
+		})
 	);
 
 	return (

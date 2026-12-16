@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ActivityTransportItemSchema } from "@/schema/activity-schema";
+import type { ActivityTransportItemSchema } from "@melvin/contract/activity-schema";
 import { Trash2 } from "lucide-react";
 
 /**

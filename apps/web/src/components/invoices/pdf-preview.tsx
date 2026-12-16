@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import Loading from "@/components/ui/loading";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { FC, useEffect, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
 
@@ -41,7 +42,9 @@ const PdfPreview: FC<PdfProps> = ({ invoiceId, className }) => {
 		setNumPages(nextNumPages);
 	};
 
-	const pdf = trpc.pdf.forInvoice.useQuery({ invoiceId, returnBase64: true });
+	const pdf = useQuery(
+		orpc.pdf.forInvoice.queryOptions({ input: { invoiceId } })
+	);
 	if (pdf.error) {
 		console.error(pdf.error);
 		return <div>Error loading</div>;

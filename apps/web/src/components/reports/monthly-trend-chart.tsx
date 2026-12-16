@@ -3,7 +3,7 @@ import {
 	ChartTooltip,
 	ChartTooltipContent
 } from "@/components/ui/chart";
-import type { MonthTotal } from "@/lib/billing-report";
+import type { MonthTotal } from "@melvin/contract/outputs";
 import { formatCurrency } from "@/lib/utils";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { formatAxisCurrency, reportChartConfig } from "./report-chart";

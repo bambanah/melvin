@@ -1,8 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import Loading from "@/components/ui/loading";
 import NotFound from "@/components/ui/not-found";
 import ClientForm from "@/components/clients/client-form";
 import Layout from "@/components/shared/layout";
-import { trpc } from "@/lib/trpc";
+import { isNotFound, orpc } from "@/lib/orpc";
 import Head from "next/head";
 import { useRouter } from "next/router";
 
@@ -12,17 +13,19 @@ const EditClient = () => {
 		? router.query.id[0]
 		: router.query.id;
 
-	const { data: client, error } = trpc.clients.byId.useQuery(
-		{
-			id: clientId ?? ""
-		},
-		{ enabled: !!clientId }
+	const { data: client, error } = useQuery(
+		orpc.clients.byId.queryOptions({
+			input: {
+				id: clientId ?? ""
+			},
+			enabled: !!clientId
+		})
 	);
 
 	if (error) {
 		return (
 			<Layout>
-				{error.data?.code === "NOT_FOUND" ? (
+				{isNotFound(error) ? (
 					<NotFound />
 				) : (
 					<div>

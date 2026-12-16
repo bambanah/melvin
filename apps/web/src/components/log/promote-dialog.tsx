@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 // The day-Promotion review: every Session of the chosen day, the Support
 // Item each will bill (the Provider's default, overridable per Session), and
 // the one deliberate action that turns the day into Pending Activities plus
@@ -23,7 +24,7 @@ import { dropDay } from "@/lib/log/log-store";
 import { formatDayKey } from "@melvin/domain/log/log-time";
 import { isGroupSession, type LogSession } from "@melvin/domain/log/log-types";
 import type { Log } from "@/hooks/use-log";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import Link from "next/link";
 import { useState } from "react";
 import { SessionMeta } from "./session-meta";
@@ -41,18 +42,22 @@ export function PromoteDialog({
 	const sessions = log.sessionsByDay.get(dateKey) ?? [];
 	const hasOpen = sessions.some((session) => session.endTime === null);
 
-	const utils = trpc.useUtils();
-	const user = trpc.user.fetch.useQuery();
-	const supportItems = trpc.supportItem.list.useQuery({ limit: 100 });
+	const queryClient = useQueryClient();
+	const user = useQuery(orpc.user.fetch.queryOptions());
+	const supportItems = useQuery(
+		orpc.supportItem.list.queryOptions({ input: { limit: 100 } })
+	);
 	const [overrides, setOverrides] = useState<Record<string, string>>({});
-	const promote = trpc.log.promoteDay.useMutation({
-		onSuccess: () => {
-			// The server consumed the day; mirror that locally and refresh the
-			// Activity world the promoted Sessions now live in.
-			dropDay(dateKey);
-			void utils.invalidate();
-		}
-	});
+	const promote = useMutation(
+		orpc.log.promoteDay.mutationOptions({
+			onSuccess: () => {
+				// The server consumed the day; mirror that locally and refresh the
+				// Activity world the promoted Sessions now live in.
+				dropDay(dateKey);
+				void queryClient.invalidateQueries();
+			}
+		})
+	);
 	const result = promote.data;
 
 	const defaultItemIdFor = (session: LogSession) =>

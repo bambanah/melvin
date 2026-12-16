@@ -1,9 +1,10 @@
 import { ThemeProvider } from "@/components/theme-provider";
-import { trpc } from "@/lib/trpc";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { AppProps } from "next/app";
 import { Inter, Noto_Serif, Patua_One, Roboto_Mono } from "next/font/google";
 import Head from "next/head";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 
 import "@/styles/globals.css";
 
@@ -29,30 +30,32 @@ const robotoMono = Roboto_Mono({
 	variable: "--font-roboto-mono"
 });
 
-function App({ Component, pageProps }: AppProps) {
+export default function App({ Component, pageProps }: AppProps) {
+	const [queryClient] = useState(() => new QueryClient());
+
 	return (
-		<main className="min-h-screen antialiased">
-			<style jsx global>{`
-				:root {
-					--font-inter: ${inter.style.fontFamily};
-					--font-noto-serif: ${notoSerif.style.fontFamily};
-					--font-patua-one: ${patuaOne.style.fontFamily};
-					--font-roboto-mono: ${robotoMono.style.fontFamily};
-				}
-			`}</style>
-			<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-				<Head>
-					<title>Melvin</title>
-					<link rel="shortcut icon" type="image/png" href="/melvin.png" />
-				</Head>
-				<Component {...pageProps} />
+		<QueryClientProvider client={queryClient}>
+			<main className="min-h-screen antialiased">
+				<style jsx global>{`
+					:root {
+						--font-inter: ${inter.style.fontFamily};
+						--font-noto-serif: ${notoSerif.style.fontFamily};
+						--font-patua-one: ${patuaOne.style.fontFamily};
+						--font-roboto-mono: ${robotoMono.style.fontFamily};
+					}
+				`}</style>
+				<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+					<Head>
+						<title>Melvin</title>
+						<link rel="shortcut icon" type="image/png" href="/melvin.png" />
+					</Head>
+					<Component {...pageProps} />
 
-				<ToastContainer position="bottom-right" stacked={true} />
+					<ToastContainer position="bottom-right" stacked={true} />
 
-				<SpeedInsights />
-			</ThemeProvider>
-		</main>
+					<SpeedInsights />
+				</ThemeProvider>
+			</main>
+		</QueryClientProvider>
 	);
 }
-
-export default trpc.withTRPC(App);

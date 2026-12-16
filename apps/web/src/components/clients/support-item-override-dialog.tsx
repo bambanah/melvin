@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import SupportItemSelect from "@/components/forms/support-item-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,13 +19,13 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { trpc } from "@/lib/trpc";
+import { orpc } from "@/lib/orpc";
 import { decimalToCurrencyString } from "@/lib/utils";
 import {
 	SupportItemRatesFormValues,
 	SupportItemRatesSchema,
 	supportItemRatesSchema
-} from "@/schema/support-item-rates-schema";
+} from "@melvin/contract/support-item-rates-schema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -49,16 +50,19 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 		}
 	});
 
-	const trpcUtils = trpc.useUtils();
+	const queryClient = useQueryClient();
 
-	const { data: supportItem } = trpc.supportItem.byId.useQuery(
-		{
-			id: form.watch("supportItemId")
-		},
-		{ enabled: !!form.watch("supportItemId") }
+	const { data: supportItem } = useQuery(
+		orpc.supportItem.byId.queryOptions({
+			input: {
+				id: form.watch("supportItemId")
+			},
+			enabled: !!form.watch("supportItemId")
+		})
 	);
-	const { mutateAsync: addCustomRates } =
-		trpc.supportItem.addCustomRates.useMutation();
+	const { mutateAsync: addCustomRates } = useMutation(
+		orpc.supportItem.addCustomRates.mutationOptions()
+	);
 
 	async function onSubmit(values: SupportItemRatesSchema) {
 		await addCustomRates(
@@ -73,7 +77,11 @@ const SupportItemOverrideDialog = ({ clientId }: Props) => {
 			}
 		);
 
-		trpcUtils.supportItem.getCustomRatesForClient.invalidate({ id: clientId });
+		queryClient.invalidateQueries({
+			queryKey: orpc.supportItem.getCustomRatesForClient.key({
+				input: { id: clientId }
+			})
+		});
 	}
 
 	function handleOpenChange(open: boolean) {

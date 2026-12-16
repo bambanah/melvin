@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { DeleteEntityButton } from "@/components/shared/delete-entity-button";
 import ListPage from "@/components/shared/list-page";
 import { Badge } from "@/components/ui/badge";
@@ -10,8 +11,8 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
-import { trpc } from "@/lib/trpc";
-import { ClientListOutput } from "@/server/api/routers/client-router";
+import { orpc } from "@/lib/orpc";
+import { ClientListOutput } from "@melvin/contract/outputs";
 import { ColumnDef } from "@tanstack/react-table";
 import { MoreHorizontal, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -81,7 +82,9 @@ const columns: ColumnDef<ClientListOutput>[] = [
 
 const ClientList = () => {
 	const [includeInactive, setIncludeInactive] = useState(false);
-	const { data: clients } = trpc.clients.list.useQuery({ includeInactive });
+	const { data: clients } = useQuery(
+		orpc.clients.list.queryOptions({ input: { includeInactive } })
+	);
 
 	return (
 		<ListPage>

@@ -1,5 +1,5 @@
 import { dayKeyIn, instantOf } from "@melvin/domain/log/log-time";
-import prisma from "@/server/prisma";
+import prisma from "@melvin/api/prisma";
 import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { subDays } from "date-fns";
 import {

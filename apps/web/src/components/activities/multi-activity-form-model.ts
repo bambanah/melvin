@@ -4,8 +4,8 @@ import {
 	activityTransportItemSchema,
 	type ActivitySchema,
 	type ActivityTransportItemSchema
-} from "@/schema/activity-schema";
-import { totalGroupSize } from "@/schema/invoice-schema";
+} from "@melvin/contract/activity-schema";
+import { totalGroupSize } from "@melvin/contract/invoice-schema";
 import { z } from "zod";
 
 /**
