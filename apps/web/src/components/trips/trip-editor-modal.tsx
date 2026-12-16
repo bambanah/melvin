@@ -18,8 +18,10 @@ import {
 } from "@melvin/domain/trip-utils";
 import { cn } from "@/lib/utils";
 import { orpc } from "@/lib/orpc";
-import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
-import type { TripRouterOutput } from "@melvin/contract/outputs";
+import type {
+	ActivityByDateRangeOutput,
+	TripRouterOutput
+} from "@melvin/contract/outputs";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format, getHours, getMinutes } from "date-fns";
 import {

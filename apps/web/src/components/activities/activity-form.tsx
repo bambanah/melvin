@@ -35,8 +35,10 @@ import {
 	standaloneTravelDefaults,
 	toActivityPayload
 } from "@/components/activities/activity-form-model";
-import { ActivityByIdOutput } from "@melvin/contract/outputs";
-import { SupportItemListOutput } from "@melvin/contract/outputs";
+import {
+	ActivityByIdOutput,
+	SupportItemListOutput
+} from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import {

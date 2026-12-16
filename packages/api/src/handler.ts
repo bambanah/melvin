@@ -16,10 +16,6 @@ const rpcHandler = new RPCHandler(router, {
 			: []
 });
 
-/**
- * Serves an oRPC request mounted at `prefix`. Answers false when the path
- * names no procedure, leaving the response to the caller.
- */
 export async function handleRpcRequest(
 	req: IncomingMessage,
 	res: ServerResponse,

@@ -116,7 +116,7 @@ const apiLogServer: LogServer = {
 	send,
 	pull,
 	rejectionMessage: (error) =>
-		error instanceof ORPCError ? error.message : null
+		error instanceof ORPCError && error.status < 500 ? error.message : null
 };
 
 const store = createLogStore({

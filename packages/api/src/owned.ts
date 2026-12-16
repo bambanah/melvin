@@ -12,7 +12,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client";
 //     assert is the scoping and the mutation itself stays raw, by id only
 // Run:
 //   grep -n "ctx\.prisma\.\(client\|invoice\|activity\|supportItem\|supportItemRates\)\." \
-//     src/server/api/routers/{invoice,activity,client,support-item}-router.ts
+//     src/router/{invoice,activity,client,support-item}.ts
 
 function notFound(message?: string): never {
 	throw new ORPCError("NOT_FOUND", { message });

@@ -14,11 +14,6 @@ import { supportItemContract } from "./procedures/support-item";
 import { tripContract } from "./procedures/trip";
 import { userContract } from "./procedures/user";
 
-/**
- * The one API every client calls. Installed app builds lag the server, so it
- * changes additively only: new inputs are optional, outputs only gain fields,
- * and no procedure is renamed or removed while a supported build calls it.
- */
 export const contract = {
 	user: userContract,
 	invoice: invoiceContract,

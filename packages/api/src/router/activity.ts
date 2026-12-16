@@ -290,10 +290,6 @@ export const activityRouter = {
 				}
 			});
 
-			if (activities.length === 0) {
-				throw new ORPCError("NOT_FOUND");
-			}
-
 			return { activities };
 		}
 	),
