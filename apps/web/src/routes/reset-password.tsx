@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import Heading from "@/components/ui/heading";
 import { authClient } from "@/lib/auth-client";
+import { searchText } from "@/lib/list-search";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
@@ -23,7 +24,7 @@ type ResetPasswordSchema = z.infer<typeof resetPasswordSchema>;
 
 export const Route = createFileRoute("/reset-password")({
 	validateSearch: z.object({
-		token: z.string().optional().catch(undefined)
+		token: searchText()
 	}),
 	component: ResetPassword
 });

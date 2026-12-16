@@ -6,15 +6,17 @@ import * as Sentry from "@sentry/node";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApp } from "./app";
+import { parseEnv } from "./env";
+
+const env = parseEnv(process.env);
 
 Sentry.init({
 	dsn: "https://e44f99029b34cb860b4e62620da44faf@o4512211644383232.ingest.de.sentry.io/4512211653361744",
-	enabled: process.env.NODE_ENV === "production",
+	enabled: env.NODE_ENV === "production",
 	tracesSampleRate: 1
 });
 
-const webDist =
-	process.env.WEB_DIST ?? resolve(import.meta.dirname, "../../web/dist");
+const webDist = env.WEB_DIST ?? resolve(import.meta.dirname, "../../web/dist");
 
 const app = createApp({
 	webDist: existsSync(webDist) ? webDist : undefined,
@@ -31,11 +33,13 @@ app.onError((error, c) => {
 	return c.text("Internal Server Error", 500);
 });
 
-const port = Number(process.env.PORT ?? 3000);
-
 serve(
-	{ fetch: app.fetch, port, hostname: process.env.HOSTNAME ?? "0.0.0.0" },
+	{
+		fetch: app.fetch,
+		port: env.PORT,
+		hostname: process.env.HOSTNAME ?? "0.0.0.0"
+	},
 	() => {
-		console.log(`Melvin listening on http://localhost:${port}`);
+		console.log(`Melvin listening on http://localhost:${env.PORT}`);
 	}
 );

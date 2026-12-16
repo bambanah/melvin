@@ -13,6 +13,10 @@ describe("invoice list search params", () => {
 		).toEqual({ status: "paid", client: "c1", q: "INV-1" });
 	});
 
+	it("keeps a search the router parsed as a number, as from a hand-typed ?q=14", () => {
+		expect(invoiceListSearch.parse({ q: 14 })).toEqual({ q: "14" });
+	});
+
 	it("drops a status it doesn't know instead of failing the page", () => {
 		expect(invoiceListSearch.parse({ status: "bogus", q: "INV" })).toEqual({
 			q: "INV"
