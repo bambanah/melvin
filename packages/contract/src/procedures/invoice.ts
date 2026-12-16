@@ -20,7 +20,6 @@ export const invoiceVersionSummary = z.object({
 	backfilled: z.boolean()
 });
 
-/** An Invoice's own date travels as its calendar day, yyyy-MM-dd. */
 const invoiceRow = invoiceModel.extend({ date: z.string() });
 
 const invoiceWithVersions = invoiceRow.extend({

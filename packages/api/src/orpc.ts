@@ -8,7 +8,6 @@ export interface ApiContext {
 	session: { user: { id: string; email: string } } | null;
 }
 
-/** Answers invalid input with the schema's own messages, not a generic one. */
 const describeInvalidInput = (error: unknown) => {
 	if (
 		error instanceof ORPCError &&

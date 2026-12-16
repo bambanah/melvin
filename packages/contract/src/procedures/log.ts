@@ -7,14 +7,9 @@ import {
 	workSessionEndSchema,
 	workSessionStartSchema
 } from "../log-schema";
-import { decimal, handoverTypeSchema, transportTypeSchema } from "../models";
+import { decimal, handoverTypeSchema, transportItemModel } from "../models";
 
-const transportItem = z.object({
-	id: z.string(),
-	type: transportTypeSchema,
-	amount: decimal,
-	note: z.string().nullable()
-});
+const transportItem = transportItemModel;
 
 export const workSession = z.object({
 	id: z.string(),
@@ -32,9 +27,6 @@ export const workSession = z.object({
 	transportItems: z.array(transportItem)
 });
 
-// Every Log mutation is idempotent on its client-generated ids, so the offline
-// queue can replay one any number of times. Inputs here only ever gain
-// optional fields: a queued op must still parse after a deploy.
 export const logContract = {
 	start: oc.input(workSessionStartSchema).output(workSession),
 	end: oc.input(workSessionEndSchema).output(workSession),

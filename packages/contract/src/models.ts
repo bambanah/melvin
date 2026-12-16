@@ -1,10 +1,6 @@
 import type { DecimalLike } from "@melvin/domain/types";
 import { z } from "zod";
 
-/**
- * A Decimal column as the server holds it, sent as its exact string form so no
- * client loses precision on a money amount.
- */
 export const decimal = z
 	.custom<DecimalLike>(
 		(value) =>

@@ -1,4 +1,3 @@
-import { parseUtcTime } from "@melvin/domain/date-utils";
 import {
 	billableTravelDuration,
 	defaultTravelDuration
@@ -19,8 +18,7 @@ import {
 import {
 	LEGACY_TIME_ZONE,
 	dayKeyIn,
-	instantOf,
-	timeIn
+	instantOf
 } from "@melvin/domain/log/log-time";
 import {
 	assertSupportItemsFit,
@@ -590,21 +588,10 @@ export const logRouter = {
 			orderBy: { name: "asc" }
 		});
 
-		const sessions = (
-			await ctx.owned.workSession.findMany({
-				select: workSessionSelect,
-				orderBy: { startAt: "asc" }
-			})
-		).map((session) => ({
-			...session,
-			// The wall-clock shape a browser tab still running the code from
-			// before Sessions carried instants reads; drop it once those are gone.
-			date: new Date(dayKeyIn(session.startAt, session.timeZone)),
-			startTime: parseUtcTime(timeIn(session.startAt, session.timeZone)),
-			endTime: session.endAt
-				? parseUtcTime(timeIn(session.endAt, session.timeZone))
-				: null
-		}));
+		const sessions = await ctx.owned.workSession.findMany({
+			select: workSessionSelect,
+			orderBy: { startAt: "asc" }
+		});
 
 		return clients.map((client) => ({
 			client,
