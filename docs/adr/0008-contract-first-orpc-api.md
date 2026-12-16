@@ -19,6 +19,6 @@ We chose oRPC over tRPC because the contract gives one place to review the chang
 ## Consequences
 
 - Outputs are validated against the contract on the way out, so a procedure sends only the fields its schema names.
-- Decimal columns are sent as their exact strings, so no client loses precision on a money amount.
+- Decimal columns, and the ABN and bank account number, are sent as their exact strings. No client loses precision on a money amount, and every output converts to an OpenAPI document, which a contract test generates.
 - Invoice PDFs come back from `pdf.forInvoice` as a file rather than a base64 string inside JSON.
 - Invalid input is answered with the schema's own messages, so the Log can show the Provider why the server rejected a queued capture.

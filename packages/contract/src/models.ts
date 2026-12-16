@@ -1,14 +1,24 @@
 import type { DecimalLike } from "@melvin/domain/types";
 import { z } from "zod";
 
-export const decimal = z
-	.custom<DecimalLike>(
-		(value) =>
-			typeof value === "number" ||
-			typeof value === "string" ||
-			(typeof value === "object" && value !== null && "toNumber" in value)
-	)
-	.transform((value) => value.toString());
+const isDecimalLike = (value: unknown): value is DecimalLike =>
+	typeof value === "number" ||
+	typeof value === "string" ||
+	(typeof value === "object" && value !== null && "toNumber" in value);
+
+export const decimal = z.codec(
+	z.custom<DecimalLike>(isDecimalLike),
+	z.string(),
+	{
+		decode: (value) => value.toString(),
+		encode: (value) => value
+	}
+);
+
+export const bigintString = z.codec(z.bigint(), z.string(), {
+	decode: (value) => value.toString(),
+	encode: (value) => BigInt(value)
+});
 
 export const invoiceStatusSchema = z.enum(["CREATED", "SENT", "PAID"]);
 export const InvoiceStatus = invoiceStatusSchema.enum;
