@@ -2,16 +2,13 @@ import ActivityForm from "@/components/activities/activity-form";
 import { DocumentTitle } from "@/components/shared/document-title";
 import Layout from "@/components/shared/layout";
 import Heading from "@/components/ui/heading";
+import { internalPath } from "@/lib/list-search";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 export const Route = createFileRoute("/dashboard/activities/create")({
 	validateSearch: z.object({
-		redirectUrl: z
-			.string()
-			.regex(/^\/(?!\/)/)
-			.optional()
-			.catch(undefined)
+		redirectUrl: internalPath()
 	}),
 	component: CreateActivity
 });

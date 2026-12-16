@@ -1,9 +1,18 @@
 import { z } from "zod";
 
+export const searchText = () => z.coerce.string().optional().catch(undefined);
+
+export const internalPath = () =>
+	z
+		.string()
+		.regex(/^\/(?!\/)/)
+		.optional()
+		.catch(undefined);
+
 export const invoiceListSearch = z.object({
 	status: z.enum(["unpaid", "paid"]).optional().catch(undefined),
-	client: z.string().optional().catch(undefined),
-	q: z.string().optional().catch(undefined)
+	client: searchText(),
+	q: searchText()
 });
 export type InvoiceListSearch = z.infer<typeof invoiceListSearch>;
 
