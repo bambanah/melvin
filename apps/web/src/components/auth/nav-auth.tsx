@@ -10,12 +10,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { ExternalLink, File, LogOut, Settings, User } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 const NavAuth = () => {
 	const { data: session } = authClient.useSession();
-	const router = useRouter();
+	const navigate = useNavigate();
 
 	const user = session?.user;
 
@@ -30,26 +29,26 @@ const NavAuth = () => {
 				{user?.email && <DropdownMenuLabel>{user.email}</DropdownMenuLabel>}
 				<DropdownMenuSeparator />
 				<DropdownMenuGroup>
-					<Link href="/dashboard/account">
+					<Link to="/dashboard/account">
 						<DropdownMenuItem className="cursor-pointer">
 							<Settings className="mr-2 h-4 w-4" />
 							<span>Settings</span>
 						</DropdownMenuItem>
 					</Link>
-					<Link href="/price-guide-24-25.pdf" target="_blank">
+					<a href="/price-guide-24-25.pdf" target="_blank">
 						<DropdownMenuItem className="cursor-pointer">
 							<File className="mr-2 h-4 w-4" />
 							<span>Price Guide</span>
 							<ExternalLink className="ml-2 h-4 w-4" />
 						</DropdownMenuItem>
-					</Link>
+					</a>
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					className="cursor-pointer"
 					onClick={async () => {
 						await authClient.signOut();
-						router.push("/");
+						navigate({ to: "/" });
 					}}
 				>
 					<LogOut className="mr-2 h-4 w-4" />

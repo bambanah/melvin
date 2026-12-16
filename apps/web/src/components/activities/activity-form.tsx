@@ -48,12 +48,10 @@ import {
 	Link2,
 	Unlink
 } from "lucide-react";
-import { useRouter } from "next/router";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "react-toastify";
-
-import { useSearchParams } from "next/navigation";
 
 interface Props {
 	existingActivity?: Partial<ActivityByIdOutput> & {
@@ -68,7 +66,8 @@ const ActivityForm = ({ existingActivity }: Props) => {
 	const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
 
 	const [supportItems, setSupportItems] = useState<SupportItemListOutput[]>();
-	const searchParams = useSearchParams();
+	const { redirectUrl } = useSearch({ strict: false });
+	const navigate = useNavigate();
 
 	const queryClient = useQueryClient();
 	const createActivityMutation = useMutation(
@@ -107,7 +106,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 				toast.success("Activity removed from back-to-back trip");
 			}
 
-			router.reload();
+			window.location.reload();
 		} catch {
 			toast.error("Failed to remove from trip");
 		}
@@ -186,7 +185,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 					});
 
 					toast.success("Activity updated");
-					router.back();
+					router.history.back();
 				});
 		} else {
 			createActivityMutation
@@ -199,8 +198,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 
 					toast.success("Activity created");
 
-					const redirectUrl = searchParams?.get("redirectUrl");
-					if (redirectUrl) router.push(redirectUrl);
+					if (redirectUrl) navigate({ to: redirectUrl });
 				});
 		}
 	};
@@ -498,7 +496,7 @@ const ActivityForm = ({ existingActivity }: Props) => {
 					</Button>
 					<Button
 						type="button"
-						onClick={() => router.back()}
+						onClick={() => router.history.back()}
 						variant="secondary"
 					>
 						Cancel

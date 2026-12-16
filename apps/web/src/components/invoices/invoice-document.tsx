@@ -16,12 +16,9 @@ import { currentDisplayInvoiceNo } from "@melvin/domain/invoice-utils";
 import { orpc } from "@/lib/orpc";
 import type { InvoiceByIdOutput } from "@melvin/contract/outputs";
 import { ChevronDown, Download, Search } from "lucide-react";
-import dynamic from "next/dynamic";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
-const PdfPreview = dynamic(() => import("@/components/invoices/pdf-preview"), {
-	ssr: false
-});
+const PdfPreview = lazy(() => import("@/components/invoices/pdf-preview"));
 
 /**
  * The invoice's rendered PDF: a thumbnail that expands into a full preview,
@@ -102,7 +99,9 @@ function InvoiceDocument({ invoice }: { invoice: InvoiceByIdOutput }) {
 				<div className="group bg-foreground/10 relative h-48 cursor-pointer overflow-hidden shadow-inner">
 					<div className="pointer-events-none absolute inset-0 flex justify-center overflow-hidden">
 						<div className="w-full">
-							<PdfPreview invoiceId={invoice.id} />
+							<Suspense>
+								<PdfPreview invoiceId={invoice.id} />
+							</Suspense>
 						</div>
 					</div>
 					<div
@@ -125,7 +124,9 @@ function InvoiceDocument({ invoice }: { invoice: InvoiceByIdOutput }) {
 			<Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
 				<DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto p-0">
 					<DialogTitle className="sr-only">Invoice preview</DialogTitle>
-					<PdfPreview invoiceId={invoice.id} />
+					<Suspense>
+						<PdfPreview invoiceId={invoice.id} />
+					</Suspense>
 				</DialogContent>
 			</Dialog>
 		</section>

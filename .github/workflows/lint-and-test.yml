@@ -52,7 +52,7 @@ jobs:
       - name: Initialise database
         run: pnpm --filter @melvin/db db:migrate
 
-      - name: Build application
+      - name: Build web app
         run: pnpm build
 
       - name: Run tests

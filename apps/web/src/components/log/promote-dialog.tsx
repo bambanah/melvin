@@ -25,7 +25,7 @@ import { formatDayKey } from "@melvin/domain/log/log-time";
 import { isGroupSession, type LogSession } from "@melvin/domain/log/log-types";
 import type { Log } from "@/hooks/use-log";
 import { orpc } from "@/lib/orpc";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { SessionMeta } from "./session-meta";
 import { WarningNote } from "./warning-note";
@@ -117,7 +117,7 @@ export function PromoteDialog({
 							{result.tripId ? " and a Trip" : ""}.
 						</p>
 						<Button asChild>
-							<Link href="/dashboard/activities">View Activities</Link>
+							<Link to="/dashboard/activities">View Activities</Link>
 						</Button>
 					</div>
 				) : (

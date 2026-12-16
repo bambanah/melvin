@@ -2,7 +2,7 @@ node_modules
 .env*
 !.env.template
 .eslintcache
-.next
+dist/
 coverage/
 yarn-error.log
 test-results/
@@ -15,8 +15,6 @@ analyze/
 .idea/
 tsconfig.tsbuildinfo
 
-next-env.d.ts
-.vercel
 generated/
 
 .DS_Store

@@ -82,7 +82,7 @@ export async function runMigrations(connectionString: string) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-	config({ path: ["../../apps/web/.env"], quiet: true });
+	config({ path: ["../../apps/api/.env"], quiet: true });
 	const url = process.env.DATABASE_URL;
 	if (!url) throw new Error("DATABASE_URL is not set.");
 	await runMigrations(url);

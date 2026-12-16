@@ -4,14 +4,14 @@ import { Icons } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/ui/logo";
 import { authClient } from "@/lib/auth-client";
-import { useRouter } from "next/router";
+import { useSearch } from "@tanstack/react-router";
 
 const LoginPage = () => {
-	const router = useRouter();
+	const search = useSearch({ from: "/login" });
 
-	let callbackUrl = String(router.query.callbackUrl ?? "/dashboard");
+	let callbackUrl = search.callbackUrl ?? "/dashboard";
 
-	if (router.query.callbackUrl === "/login") callbackUrl = "/dashboard";
+	if (callbackUrl === "/login") callbackUrl = "/dashboard";
 
 	return (
 		<AuthModal>

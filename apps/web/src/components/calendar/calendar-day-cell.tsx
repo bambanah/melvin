@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format, getDate, getDay } from "date-fns";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 
 const MAX_VISIBLE_ACTIVITIES = 3;
 
@@ -105,7 +105,8 @@ const ActivityCard = ({ activity }: ActivityCardProps) => {
 
 	return (
 		<Link
-			href={`/dashboard/activities/${activity.id}`}
+			to="/dashboard/activities/$id"
+			params={{ id: activity.id }}
 			onClick={(e) => e.stopPropagation()}
 			className={cn(
 				"bg-primary/10 hover:bg-primary/20 truncate rounded px-1 py-0.5 text-xs leading-tight transition-colors",

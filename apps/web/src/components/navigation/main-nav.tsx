@@ -1,32 +1,31 @@
 import React, { useState } from "react";
 import { navConfig } from "./nav.config";
-import Link from "next/link";
+import { Link, useLocation } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
-import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { MultiActivityForm } from "@/components/activities/multi-activity-form";
 
 const MainNav = () => {
-	const pathname = usePathname();
+	const pathname = useLocation({ select: (location) => location.pathname });
 	const [quickAddOpen, setQuickAddOpen] = useState(false);
 
 	return (
 		<div className="mr-4 hidden md:flex">
 			<nav className="flex items-center gap-4 lg:gap-6">
 				<Link
-					href="/dashboard"
+					to="/dashboard"
 					className="font-display -mt-1 text-2xl text-[#ff8484]"
 				>
 					melvin
 				</Link>
-				{navConfig.map(({ href, title }) => (
+				{navConfig.map(({ to, title }) => (
 					<Link
 						key={title}
-						href={href}
+						to={to}
 						className={cn(
 							"transition-colors",
-							pathname?.startsWith(href)
+							pathname.startsWith(to)
 								? "text-foreground hover:text-foreground font-semibold"
 								: "text-foreground/75 hover:text-foreground"
 						)}

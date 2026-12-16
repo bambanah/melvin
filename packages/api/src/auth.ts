@@ -1,8 +1,6 @@
 import { betterAuth } from "better-auth";
 import { account, db, session, user, verification } from "@melvin/db";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { fromNodeHeaders } from "better-auth/node";
-import type { IncomingMessage } from "node:http";
 import { sendMail } from "./email";
 
 export const auth = betterAuth({
@@ -54,9 +52,5 @@ export const auth = betterAuth({
 	advanced: { database: { generateId: false } }
 });
 
-/**
- * Reads the session for a Node request. The `fromNodeHeaders` bridge is
- * throwaway Next glue - #419 deletes it - so it lives behind this one call.
- */
-export const getServerAuthSession = (req: IncomingMessage) =>
-	auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+export const getSessionFromHeaders = (headers: Headers) =>
+	auth.api.getSession({ headers });

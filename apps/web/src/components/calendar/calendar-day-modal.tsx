@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import type { ActivityByDateRangeOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
 import { Car, Clock, Link2, Pencil, Plus } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import ActivitySubLines from "./activity-sub-lines";
 
@@ -154,7 +154,8 @@ const ActivityRow = ({ activity, rateContext }: ActivityRowProps) => {
 
 	return (
 		<Link
-			href={`/dashboard/activities/${activity.id}`}
+			to="/dashboard/activities/$id"
+			params={{ id: activity.id }}
 			className={cn(
 				"hover:bg-muted/50 flex items-center justify-between gap-4 rounded-md px-2 py-3 transition-colors",
 				isInvoiced && "opacity-50",

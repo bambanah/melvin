@@ -30,17 +30,27 @@ import {
 	Route,
 	Trash
 } from "lucide-react";
-import Head from "next/head";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { DocumentTitle } from "@/components/shared/document-title";
+import type { InvoiceListSearch } from "@/lib/list-search";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "react-toastify";
 
 const NotSet = ({ children = "Not set" }: { children?: string }) => (
 	<span className="text-foreground/50">{children}</span>
 );
 
-const ClientPage = ({ clientId }: { clientId: string }) => {
-	const router = useRouter();
+interface Props {
+	clientId: string;
+	invoiceSearch: InvoiceListSearch;
+	onInvoiceSearchChange: (search: InvoiceListSearch) => void;
+}
+
+const ClientPage = ({
+	clientId,
+	invoiceSearch,
+	onInvoiceSearchChange
+}: Props) => {
+	const navigate = useNavigate();
 
 	const queryClient = useQueryClient();
 	const { data: client, error } = useQuery(
@@ -65,7 +75,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 				.then(() => {
 					queryClient.invalidateQueries({ queryKey: orpc.client.list.key() });
 					toast.success("Client deleted");
-					router.push("/dashboard/clients");
+					navigate({ to: "/dashboard/clients" });
 				})
 				.catch((error) => {
 					toast.error(
@@ -113,9 +123,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 
 	return (
 		<DetailPage>
-			<Head>
-				<title>{`${client.name} | Melvin`}</title>
-			</Head>
+			<DocumentTitle title={`${client.name} | Melvin`} />
 
 			<DetailHeader
 				title={client.name}
@@ -129,7 +137,7 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
-							<Link href={`/dashboard/clients/${client.id}/edit`}>
+							<Link to="/dashboard/clients/$id/edit" params={{ id: client.id }}>
 								<DropdownMenuItem className="cursor-pointer">
 									<Pencil className="mr-2 h-4 w-4" />
 									<span>Edit</span>
@@ -236,7 +244,11 @@ const ClientPage = ({ clientId }: { clientId: string }) => {
 				</div>
 			</DetailSection>
 
-			<InvoiceList clientId={client.id} />
+			<InvoiceList
+				clientId={client.id}
+				search={invoiceSearch}
+				onSearchChange={onInvoiceSearchChange}
+			/>
 		</DetailPage>
 	);
 };

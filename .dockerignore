@@ -1,4 +1,7 @@
 node_modules
 **/node_modules
 **/dist
-**/.next
+**/.env*
+!**/.env.template
+**/test-results
+**/playwright-report

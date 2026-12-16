@@ -3,7 +3,7 @@ import { OpenSessionBanner } from "@/components/log/open-session-banner";
 import Navbar from "@/components/navigation/navbar";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/router";
+import { Navigate, useLocation } from "@tanstack/react-router";
 import { ReactNode } from "react";
 import SkeletonLayout from "./skeleton-layout";
 
@@ -15,7 +15,7 @@ interface Props {
 
 const Layout = ({ children, isLoading, className }: Props) => {
 	const { data: session, isPending } = authClient.useSession();
-	const router = useRouter();
+	const pathname = useLocation({ select: (location) => location.pathname });
 
 	let content: ReactNode;
 
@@ -25,8 +25,7 @@ const Layout = ({ children, isLoading, className }: Props) => {
 	if (isPending || isLoading) {
 		content = <SkeletonLayout />;
 	} else if (!session) {
-		content = <p>Redirecting...</p>;
-		router.push("/");
+		content = <Navigate to="/" />;
 	} else {
 		content = children;
 	}
@@ -44,7 +43,7 @@ const Layout = ({ children, isLoading, className }: Props) => {
 
 			{/* The Log tab has its own capture affordances - the Activities FAB
 			    would overlap the console's bottom actions on a phone. */}
-			{session && router.pathname !== "/dashboard/log" && <QuickAddFab />}
+			{session && pathname !== "/dashboard/log" && <QuickAddFab />}
 		</div>
 	);
 };

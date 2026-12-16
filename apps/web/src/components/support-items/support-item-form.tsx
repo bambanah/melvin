@@ -28,7 +28,7 @@ import { supportItemSchema } from "@melvin/contract/support-item-schema";
 import { SupportItemByIdOutput } from "@melvin/contract/outputs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { RateType } from "@melvin/contract/models";
-import { useRouter } from "next/router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
@@ -40,6 +40,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 	const formPurpose = existingSupportItem ? "update" : "create";
 
 	const router = useRouter();
+	const navigate = useNavigate();
 
 	const queryClient = useQueryClient();
 	const createSupportItemMutation = useMutation(
@@ -84,7 +85,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 							}
 						})
 					});
-					router.push("/dashboard/support-items");
+					navigate({ to: "/dashboard/support-items" });
 				});
 		} else {
 			createSupportItemMutation
@@ -97,7 +98,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 					queryClient.invalidateQueries({
 						queryKey: orpc.supportItem.list.key()
 					});
-					router.push("/dashboard/support-items");
+					navigate({ to: "/dashboard/support-items" });
 				});
 		}
 	};
@@ -243,7 +244,7 @@ const SupportItemForm = ({ existingSupportItem }: Props) => {
 						<Button
 							type="button"
 							variant="secondary"
-							onClick={() => router.back()}
+							onClick={() => router.history.back()}
 						>
 							Cancel
 						</Button>

@@ -15,11 +15,16 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { ActivityListOutput } from "@melvin/contract/outputs";
 import { format } from "date-fns";
 import { Car, CircleDollarSign, Clock, User } from "lucide-react";
-import Link from "next/link";
-import { useState } from "react";
-import { assignedFilterMap, assignedFilters } from "./activity-list.constants";
+import type { ActivityListSearch } from "@/lib/list-search";
+import { Link, linkOptions } from "@tanstack/react-router";
+import {
+	assignedFilterSearch,
+	assignedFilters
+} from "./activity-list.constants";
 
 interface Props {
+	assigned?: ActivityListSearch["assigned"];
+	onAssignedChange: (assigned: ActivityListSearch["assigned"]) => void;
 	invoiceId?: string;
 	displayCreateButton?: boolean;
 	groupByAssignedStatus?: boolean;
@@ -33,17 +38,21 @@ const groupActivitiesByDate = (
 		: {};
 
 function ActivityList({
+	assigned,
+	onAssignedChange,
 	invoiceId,
 	displayCreateButton = true,
 	groupByAssignedStatus = true
 }: Props) {
-	const [assignedFilter, setAssignedFilter] = useState<boolean | undefined>();
 	const rateContext = useRateContext();
 
 	const queryResult = useInfiniteQuery(
 		orpc.activity.list.infiniteOptions({
 			input: (cursor: string | undefined) => ({
-				assigned: groupByAssignedStatus ? assignedFilter : undefined,
+				assigned:
+					groupByAssignedStatus && assigned
+						? assigned === "assigned"
+						: undefined,
 				invoiceId,
 				cursor
 			}),
@@ -56,19 +65,22 @@ function ActivityList({
 		<ListPage>
 			<ListPage.Header
 				title="Activities"
-				createNewHref={
+				createNew={
 					displayCreateButton
-						? "/dashboard/activities/create?redirectUrl=/dashboard/activities"
+						? linkOptions({
+								to: "/dashboard/activities/create",
+								search: { redirectUrl: "/dashboard/activities" }
+							})
 						: undefined
 				}
 			/>
 
 			{groupByAssignedStatus && (
 				<ListFilterRow
-					items={assignedFilters.map((assigned) => ({
-						onClick: () => setAssignedFilter(assignedFilterMap[assigned]),
-						active: assignedFilter === assignedFilterMap[assigned],
-						children: assigned
+					items={assignedFilters.map((filter) => ({
+						onClick: () => onAssignedChange(assignedFilterSearch[filter]),
+						active: assigned === assignedFilterSearch[filter],
+						children: filter
 					}))}
 				/>
 			)}
@@ -92,7 +104,10 @@ function ActivityList({
 											className="flex w-full flex-col justify-between border-dashed p-4 md:flex-row"
 										>
 											<div className="flex flex-col gap-2 overflow-hidden">
-												<Link href={`/dashboard/activities/${activity.id}`}>
+												<Link
+													to="/dashboard/activities/$id"
+													params={{ id: activity.id }}
+												>
 													<p className="truncate text-lg font-semibold">
 														{activity.supportItem.description}
 													</p>
@@ -130,7 +145,8 @@ function ActivityList({
 											<div className="flex flex-col items-start justify-between gap-2 md:items-end">
 												{activity.client && (
 													<Link
-														href={`/dashboard/clients/${activity.client.id}`}
+														to="/dashboard/clients/$id"
+														params={{ id: activity.client.id }}
 													>
 														<div className="flex items-center gap-2 md:flex-row-reverse md:font-semibold">
 															<User className="h-4 w-4" />

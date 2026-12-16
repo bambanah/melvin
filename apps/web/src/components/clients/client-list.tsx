@@ -15,8 +15,7 @@ import { orpc } from "@/lib/orpc";
 import { ClientListOutput } from "@melvin/contract/outputs";
 import { ColumnDef } from "@tanstack/react-table";
 import { MoreHorizontal, Pencil } from "lucide-react";
-import Link from "next/link";
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 
 const columns: ColumnDef<ClientListOutput>[] = [
 	{
@@ -24,10 +23,11 @@ const columns: ColumnDef<ClientListOutput>[] = [
 		header: ({ column }) => <SortingHeader column={column}>Name</SortingHeader>,
 		cell: ({ row }) => (
 			<Link
-				href={`/dashboard/clients/${row.original.id}`}
+				to="/dashboard/clients/$id"
+				params={{ id: row.original.id }}
 				className="flex items-center gap-2"
 			>
-				{row.getValue("name")}
+				{row.original.name}
 				{!row.original.active && <Badge variant="secondary">Inactive</Badge>}
 			</Link>
 		)
@@ -65,7 +65,7 @@ const columns: ColumnDef<ClientListOutput>[] = [
 						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent>
-						<Link href={`/dashboard/clients/${client.id}/edit`}>
+						<Link to="/dashboard/clients/$id/edit" params={{ id: client.id }}>
 							<DropdownMenuItem className="cursor-pointer">
 								<Pencil className="mr-2 h-4 w-4" />
 								<span>Edit</span>
@@ -80,8 +80,12 @@ const columns: ColumnDef<ClientListOutput>[] = [
 	}
 ];
 
-const ClientList = () => {
-	const [includeInactive, setIncludeInactive] = useState(false);
+interface Props {
+	includeInactive: boolean;
+	onIncludeInactiveChange: (includeInactive: boolean) => void;
+}
+
+const ClientList = ({ includeInactive, onIncludeInactiveChange }: Props) => {
 	const { data: clients } = useQuery(
 		orpc.client.list.queryOptions({ input: { includeInactive } })
 	);
@@ -90,13 +94,13 @@ const ClientList = () => {
 		<ListPage>
 			<ListPage.Header
 				title="Clients"
-				createNewHref="/dashboard/clients/create"
+				createNew={{ to: "/dashboard/clients/create" }}
 				extraButtons={
 					<label className="flex items-center gap-2 text-sm whitespace-nowrap">
 						<Checkbox
 							checked={includeInactive}
 							onCheckedChange={(checked) =>
-								setIncludeInactive(checked === true)
+								onIncludeInactiveChange(checked === true)
 							}
 						/>
 						Show inactive

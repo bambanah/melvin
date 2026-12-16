@@ -7,7 +7,7 @@ import type { ActivityByIdOutput } from "@melvin/contract/outputs";
 import { cn } from "@/lib/utils";
 import { utcDate } from "@melvin/domain/date-utils";
 import { format } from "date-fns";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 
 type Trip = NonNullable<ActivityByIdOutput["trip"]>;
 type Leg = Trip["activities"][number];
@@ -95,7 +95,8 @@ function LegRow({
 				<div className="min-w-0 flex-1 pb-4">{content}</div>
 			) : (
 				<Link
-					href={`/dashboard/activities/${leg.id}`}
+					to="/dashboard/activities/$id"
+					params={{ id: leg.id }}
 					className="min-w-0 flex-1 pb-4"
 				>
 					{content}

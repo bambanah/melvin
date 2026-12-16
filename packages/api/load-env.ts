@@ -1,3 +1,3 @@
 import { config } from "dotenv";
 
-config({ path: ["../../apps/web/.env"], quiet: true });
+config({ path: ["../../apps/api/.env"], quiet: true });

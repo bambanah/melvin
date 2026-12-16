@@ -32,13 +32,12 @@ import {
 	Undo,
 	User
 } from "lucide-react";
-import Head from "next/head";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { DocumentTitle } from "@/components/shared/document-title";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "react-toastify";
 
 const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
-	const router = useRouter();
+	const navigate = useNavigate();
 	const rateContext = useRateContext();
 
 	const queryClient = useQueryClient();
@@ -87,7 +86,7 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 				// Only the list - the detail query would refetch a gone invoice.
 				queryClient.invalidateQueries({ queryKey: orpc.invoice.list.key() });
 				toast.success("Invoice deleted");
-				router.push("/dashboard/invoices");
+				navigate({ to: "/dashboard/invoices" });
 			})
 			.catch(() => {
 				toast.error("An error occurred. Please refresh and try again.");
@@ -117,9 +116,7 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 
 	return (
 		<DetailPage>
-			<Head>
-				<title>{`${displayNo} | Melvin`}</title>
-			</Head>
+			<DocumentTitle title={`${displayNo} | Melvin`} />
 			<DetailHeader
 				eyebrow={format(utcDate(invoice.date), "EEEE, d MMMM yyyy")}
 				title={displayNo}
@@ -162,7 +159,10 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
 								{isDraft && (
-									<Link href={`/dashboard/invoices/${invoice.id}/edit`}>
+									<Link
+										to="/dashboard/invoices/$id/edit"
+										params={{ id: invoice.id }}
+									>
 										<DropdownMenuItem className="cursor-pointer">
 											<Pencil className="mr-2 h-4 w-4" />
 											<span>Edit</span>
@@ -213,7 +213,8 @@ const InvoicePage = ({ invoiceId }: { invoiceId: string }) => {
 
 					<Fact icon={User} label="Client">
 						<Link
-							href={`/dashboard/clients/${invoice.client.id}`}
+							to="/dashboard/clients/$id"
+							params={{ id: invoice.client.id }}
 							className="decoration-foreground/30 hover:decoration-foreground underline underline-offset-4 transition-colors"
 						>
 							{invoice.client.name}
