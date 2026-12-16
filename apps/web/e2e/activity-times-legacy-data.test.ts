@@ -9,7 +9,7 @@ import {
 /**
  * The schema now rejects end-before-start times on write,
  * but rows written before that fix can still exist. This seeds one directly
- * directly in the database — bypassing the app layer, the only way such a row can exist —
+ * in the database - bypassing the app layer, the only way such a row can exist -
  * to prove the activities list degrades instead of crashing on it.
  */
 test("Activities list degrades gracefully on a legacy reversed-time activity", async ({

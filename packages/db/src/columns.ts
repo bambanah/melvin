@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { customType, text, timestamp } from "drizzle-orm/pg-core";
 
-export type DecimalInput = number | string | { toString(): string };
+export type DecimalInput = number | string;
 
 export function normalizeDecimal(value: string): string {
 	if (!value.includes(".") || /e/i.test(value)) return value;
@@ -10,7 +10,6 @@ export function normalizeDecimal(value: string): string {
 	return trimmed === "-0" ? "0" : trimmed;
 }
 
-/** A decimal column's write value: numbers and Decimal-likes as their string. */
 export function toDecimal<T extends DecimalInput | null | undefined>(
 	value: T
 ): T extends DecimalInput ? string : Exclude<T, DecimalInput> {
@@ -40,10 +39,6 @@ export const timeOfDay = customType<{
 
 let idCounter = 0;
 
-/**
- * Prisma's cuid layout - "c", the millisecond timestamp, a counter, then
- * randomness - so new ids sort after existing ones and in creation order.
- */
 export function createId(): string {
 	idCounter = (idCounter + 1) % 36 ** 4;
 	const random = BigInt(`0x${randomBytes(8).toString("hex")}`)
@@ -66,10 +61,12 @@ export const instant = (name?: string) =>
 export const createdAt = (name?: string) =>
 	instant(name)
 		.default(sql`CURRENT_TIMESTAMP`)
-		.notNull();
+		.notNull()
+		.$defaultFn(() => new Date());
 
 export const updatedAt = () =>
 	instant()
 		.default(sql`CURRENT_TIMESTAMP`)
 		.notNull()
+		.$defaultFn(() => new Date())
 		.$onUpdate(() => new Date());

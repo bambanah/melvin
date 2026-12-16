@@ -65,11 +65,6 @@ function scopeWhere<K extends OwnedKey>(owner: SQL, where: Where<K>): Where<K> {
 	return and(owner, where);
 }
 
-/**
- * The relational `findMany`/`findFirst` for a tenant table, with the caller's
- * `where` always ANDed with the owner's id, plus an `assert` that throws
- * NOT_FOUND for an id the owner does not hold.
- */
 function ownedTable<K extends OwnedKey>(
 	db: DbExecutor,
 	key: K,
@@ -83,7 +78,6 @@ function ownedTable<K extends OwnedKey>(
 	const owner = eq(table.ownerId, ownerId);
 
 	return {
-		/** The owner condition ANDed with `conditions`, for core queries. */
 		where(...conditions: (SQL | undefined)[]) {
 			return and(owner, ...conditions) as SQL;
 		},
@@ -197,11 +191,6 @@ export interface SortKey {
 	direction: "asc" | "desc";
 }
 
-/**
- * Rows at or after the cursor row in `keys` order, with `id` as the final
- * tiebreak. Postgres sorts NULLs last ascending and first descending, and the
- * comparison follows suit.
- */
 function atOrAfter(
 	keys: SortKey[],
 	idColumn: PgColumn,
@@ -237,12 +226,6 @@ function atOrAfter(
 	return or(...branches, exact) as SQL;
 }
 
-/**
- * Cursor pagination over `table` in `orderBy` order. `query` receives the
- * keyset condition to AND into its own `where`, the full ORDER BY, and the
- * row limit; the cursor row itself starts the next page, as Prisma's `cursor`
- * did. A cursor whose row no longer exists yields an empty page.
- */
 export async function paginate<T extends { id: string }>(params: {
 	db: DbExecutor;
 	table: PgTable & { id: PgColumn };
