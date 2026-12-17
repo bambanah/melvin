@@ -201,14 +201,13 @@ test("Adding an activity refreshes the dashboard list view", async ({
 }) => {
 	const client = await createRandomClient();
 	const supportItem = await createDefaultSupportItem();
-	// The summary only renders once there is something unbilled
+	// The list only renders once there is something unbilled
 	await createRandomActivity(client.id, supportItem.id);
 
 	await page.goto("/dashboard");
 	await page.getByRole("button", { name: "List" }).click();
-	const summary = page.getByText(/^\d+ activit(y|ies) · /);
-	await expect(summary).toBeVisible();
-	const countBefore = parseInt((await summary.textContent()) ?? "");
+	const clientRows = page.getByRole("link").filter({ hasText: client.name });
+	await expect(clientRows).toHaveCount(1);
 
 	await page.getByRole("button", { name: "Add Activity" }).click();
 	await page.getByTestId("client-search-input").click();
@@ -218,5 +217,5 @@ test("Adding an activity refreshes the dashboard list view", async ({
 	await page.getByRole("button", { name: "Save all" }).click();
 
 	await waitForAlert(page, "saved");
-	await expect(summary).toHaveText(new RegExp(`^${countBefore + 1} activit`));
+	await expect(clientRows).toHaveCount(2);
 });
