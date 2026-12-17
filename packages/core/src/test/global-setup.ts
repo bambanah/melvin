@@ -28,7 +28,7 @@ export default async function setup() {
 		await admin.connect();
 	} catch (error) {
 		throw new Error(
-			`Could not connect to Postgres — is \`pnpm db:up\` running? ${
+			`Could not connect to Postgres — is \`pnpm --filter @melvin/api db:up\` running? ${
 				error instanceof Error ? error.message : String(error)
 			}`
 		);

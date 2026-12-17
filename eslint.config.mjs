@@ -165,6 +165,8 @@ const eslintConfig = defineConfig([
 						},
 						{
 							group: [
+								"@melvin/core",
+								"@melvin/core/*",
 								"@melvin/db",
 								"@melvin/db/*",
 								"drizzle-orm",

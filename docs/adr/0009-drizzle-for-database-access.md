@@ -10,7 +10,7 @@ Postgres 16 runs as a Coolify-managed database on the same server as the app and
 
 ## Decision
 
-All database access goes through Drizzle. `packages/db` (`@melvin/db`) owns the schema, its relations, the migrations and a pooled `pg` client created once per process; client apps never depend on it, and the web app's own source is barred from importing it - only its database-backed tests do. `packages/api` queries through it, and better-auth uses its Drizzle adapter over the same tables.
+All database access goes through Drizzle. `packages/db` (`@melvin/db`) owns the schema, its relations, the migrations and a pooled `pg` client created once per process; client apps never depend on it, and the web app's own source is barred from importing it - only its database-backed tests do. `packages/core` queries through it, and better-auth uses its Drizzle adapter over the same tables.
 
 The schema keeps Prisma's field names and column types, so the database did not change: the first Drizzle migration is a baseline of the schema Prisma left behind. The migrator adopts a database Prisma migrated by recording that baseline as applied, and refuses one that is behind Prisma's last migration or has no migration history. The production image runs the migrator before the server starts, so production and preview migrate on deploy.
 
@@ -20,5 +20,5 @@ Decimal columns read as strings in the form Prisma's `Decimal` printed (`"0.99"`
 
 - There is no generate step; the schema in `packages/db/src/schema.ts` is the source of truth, and `pnpm --filter @melvin/db db:generate` writes a new migration from it.
 - Queries read close to the SQL they run. Relation filters that Prisma expressed as `some`/`none` are written as `EXISTS` subqueries.
-- Scoped finders and asserts for the tenant tables, and cursor pagination, live in `packages/api/src/owned.ts`; pagination is keyset-based with `id` as the final tiebreak.
+- Scoped finders and asserts for the tenant tables, and cursor pagination, live in `packages/core/src/owned.ts`; pagination is keyset-based with `id` as the final tiebreak.
 - better-auth's packages still install Prisma as a peer dependency; nothing in the repo imports it.

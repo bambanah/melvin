@@ -27,7 +27,7 @@ async function adoptPrismaDatabase(db: Executor) {
 			!(await tableExists(db, "drizzle.__drizzle_migrations"))
 		) {
 			throw new Error(
-				"This database has tables but no migration history (it was likely built with `prisma db push`). Recreate it, for example with `pnpm db:nuke`, then migrate again."
+				"This database has tables but no migration history (it was likely built with `prisma db push`). Recreate it, for example with `pnpm --filter @melvin/api db:nuke`, then migrate again."
 			);
 		}
 		return;
